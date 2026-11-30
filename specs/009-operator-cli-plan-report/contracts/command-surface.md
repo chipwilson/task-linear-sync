@@ -58,6 +58,7 @@ refusing plan with apply flag(s): --apply, --accept-low-confidence — plan is r
 | 6 | `LOCK_HELD` | frozen `LOCK_HELD` — report and exit, never wait/steal |
 | 7 | `SURFACE_UNAVAILABLE` | `QueueSurfaceUnavailableError` (010 module absent, queue-surface.md §3) |
 | 8 | `CHECK_FINDINGS` | `check` only: report carries ≥1 unresolved-conflict awaiting-human entry or ≥1 failed security assertion (§4) |
+| 9 | `RUN_DEGRADED` | `ApplyResult.status === "degraded"` (025 `run-verdict-and-exit.md` C3): completed run with ≥1 `DegradationFinding` — counters and report paths print, then exit 9; never thrown, never on read-only lanes |
 
 FR-001/SC-002 quantifier: every command exhibits 0 on success and a non-zero member of
 this map on every refusal/abort/failure fixture. No code outside this table may be

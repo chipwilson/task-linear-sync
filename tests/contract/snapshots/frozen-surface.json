@@ -168,6 +168,7 @@
   "ports/engine": [
     "ApplyResult",
     "BuildPlanOptions",
+    "DegradationFinding",
     "EngineDependencies",
     "OperationOutcome",
     "RollbackResult",

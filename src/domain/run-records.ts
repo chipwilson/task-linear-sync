@@ -40,7 +40,15 @@ export interface AuditManifest {
   readonly operations: readonly AuditOperation[];
 }
 
-export type CreateIntentStatus = "pending" | "confirmed-created" | "indeterminate" | "reconciled";
+/**
+ * 025 R4: `failed` is terminal, audit-retained, and NOT replay-blocking — written ONLY
+ * when the create call threw an error recognized by name as `TrackerConfigError` (a
+ * nothing-dispatched, pre-dispatch identity failure). The replay guard consults
+ * `pending`/`indeterminate` only, so a `failed` intent never blocks a fresh attempt; the
+ * row is never deleted (append-only audit posture). `indeterminate` stays reserved for
+ * genuine post-dispatch ambiguity (FR-003/FR-009).
+ */
+export type CreateIntentStatus = "pending" | "confirmed-created" | "indeterminate" | "reconciled" | "failed";
 
 /**
  * Create-intent bookkeeping (FR-004, R10). `pending` persisted durably BEFORE the create

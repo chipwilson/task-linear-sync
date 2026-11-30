@@ -38,6 +38,12 @@
  * terminal `indeterminate`: the subtree is skipped, the run CONTINUES (containment, not
  * abort — healthy tasks still land), and no replay EVER re-issues the create (resume
  * consults the terminal intent BEFORE any attempt; no second intent is ever written).
+ * 025 R3 refines the taxonomy: an error recognized by NAME as `TrackerConfigError` is a
+ * known NOTHING-DISPATCHED pre-dispatch failure — the intent goes terminal `failed`
+ * (replay allowed — R4), the reconcile is skipped, and `indeterminate` stays reserved for
+ * genuine post-dispatch ambiguity. Checked creates resolve their completion state through
+ * the live-snapshot name path BEFORE the intent (025 R1) — the hard-coded `stateType:
+ * "done"` that silently lost every checked create (TLF-001) is deleted.
  *
  * A mapped `fail` action aborts BEFORE the failing task's mutation ⇒ `status:"aborted"`:
  * applied steps stay journaled `applied`, nothing is auto-rolled-back (R6 — zero
@@ -73,6 +79,7 @@ import type { StateStore } from "../state/paths.js";
 import type {
   ApplyResult,
   EngineDependencies,
+  DegradationFinding,
   OperationOutcome,
   SecurityScreener,
 } from "../ports/engine.js";
@@ -134,8 +141,9 @@ import {
   renderPlanReportMarkdown,
   writeRunReportWithMarker,
   type PlanReportAssertion,
+  type RunDegradations,
 } from "./report.js";
-import { desiredCompletionStateName, resolveLaneState, resolveWorkflowStateId, stateMappingActive } from "./completion.js";
+import { desiredCompletionStateName, resolveCompletionState, resolveLaneState, resolveWorkflowStateId, stateMappingActive } from "./completion.js";
 import { resolveConfiguredNormalizer } from "./classify.js";
 import { normalizedContentHash } from "./normalize.js";
 import { synthesizeConflictMarkerBlock } from "./markers.js";
@@ -208,6 +216,14 @@ interface RunContext {
   mutationsLanded: boolean;
   aborted: boolean;
   screeningBlocked: boolean;
+  /**
+   * 025 T022/T023 — `channel-not-applied` findings collected DURING the mutation pass
+   * (a planned channel the apply pass early-returned around; contracts/run-verdict-and-exit.md C2).
+   * Outcome-derived findings (`create-lost` / `create-indeterminate`) are seeded at run
+   * END by `deriveDegradationFindings` from the cell outcomes (data-model §3) — this list
+   * carries only what only the mutation pass can know, in mutation (flow) order.
+   */
+  degradations: DegradationFinding[];
 }
 
 /**
@@ -390,6 +406,7 @@ async function runUnderLock(
     mutationsLanded: false,
     aborted: false,
     screeningBlocked: false,
+    degradations: [],
   };
   const ledger = buildLedger(planned.ops);
 
@@ -406,9 +423,13 @@ async function runUnderLock(
   }
 
   const reportPaths = await writeRunReport(context);
+  // 025 T024 (data-model §4; contracts/run-verdict-and-exit.md C1) — the engine owns the
+  // verdict: a completed run with ≥1 finding is `degraded`, never plain `applied`. The
+  // aborted lane keeps its shape (C4); `refused` returned earlier at the gates.
+  const findings = context.aborted ? [] : runDegradationFindings(context);
   return {
     runId,
-    status: context.aborted ? "aborted" : "applied",
+    status: context.aborted ? "aborted" : deriveRunVerdict(findings),
     gateFailures: [],
     operations: orderedOutcomes(context),
     ...(reportPaths !== null ? { reportPaths } : {}),
@@ -875,13 +896,25 @@ function screenText(screener: SecurityScreener, text: string): string {
   return screener.screen(text).output;
 }
 
+/**
+ * Error recognition by stable `name` (025 R3) — the frozen cross-module convention from
+ * `src/cli/exit-codes.ts`: tracker error classes override `name` at construction, and
+ * the engine stays off the tracker's concrete import graph (frozen-imports contract).
+ */
+function isErrorNamed(error: unknown, ...names: string[]): boolean {
+  return error instanceof Error && names.includes(error.name);
+}
+
 // ─────────────────────────────────────────────────────────── create flow
 
 async function runCreateFlow(context: RunContext, flow: TaskFlow, ledger: StepLedger): Promise<void> {
   const uuid = flow.task.stableUuid;
 
   // ── Replay guard FIRST (FR-012): a terminal `indeterminate` intent forbids ANY
-  //    further attempt AND any second intent — a resume consults this and stops. ───────
+  //    further attempt AND any second intent — a resume consults this and stops.
+  //    025 R4: a terminal `failed` intent (nothing-dispatched pre-dispatch refusal) is
+  //    DELIBERATELY NOT consulted — the guard reads `pending`/`indeterminate` only, so a
+  //    failed uuid re-attempts cleanly on a later run. ─────────────────────────────────
   const intents = await listIntentsByTask(context.deps.state, uuid);
   const open = intents.find((i) => i.status === "pending");
   const terminal = intents.find((i) => i.status === "indeterminate");
@@ -962,6 +995,31 @@ async function runCreateFlow(context: RunContext, flow: TaskFlow, ledger: StepLe
     }
   }
 
+  // 025 R1/T013 — the CHECKED-create completion state resolves through the same
+  // live-snapshot, name-based path the update flow uses, BEFORE the intent (mirroring the
+  // lane block above): mapping active ⇒ pass the snapshot-resolved REAL state type
+  // (parity with the lane path; a lane label keeps C6.1 authority — no double resolve);
+  // mapping inactive ⇒ omit `stateType` (tracker default; a checkbox derives no state
+  // when mapping is off — C3.2 parity with the update side); unresolvable configured
+  // name ⇒ the cell fails with a sanitized detail, NO intent is written, and ZERO port
+  // calls happen for this cell (contract C1.1–C1.3). The deleted hard-coded
+  // (TLF-001) never returns: only snapshot-resolved real values ride
+  // the create input.
+  let checkedStateType: string | undefined;
+  if (flow.task.checked === true && createLaneLabel === undefined && stateMappingActive(context.config, teamKey)) {
+    try {
+      checkedStateType = resolveCompletionState(context.config, context.snapshot, teamKey, true).stateType;
+    } catch {
+      context.outcomes.set(uuid, {
+        taskUuid: uuid,
+        decision: "create",
+        status: "failed",
+        detail: "completion mapping: the live workflow snapshot does not resolve the configured completion state — no issue was created",
+      });
+      return;
+    }
+  }
+
   // ── (a) Intent BEFORE attempt (durable; the crash window is an intent without result).
   const intent = await writeCreateIntentBeforeAttempt(context.deps.state, {
     intentId: intentIdFor(context.plan.planId, uuid),
@@ -980,10 +1038,31 @@ async function runCreateFlow(context: RunContext, flow: TaskFlow, ledger: StepLe
       projectId,
       title,
       description,
-      ...(laneStateType !== undefined ? { stateType: laneStateType } : flow.task.checked === true ? { stateType: "done" } : {}),
+      ...(laneStateType !== undefined ? { stateType: laneStateType } : checkedStateType !== undefined ? { stateType: checkedStateType } : {}),
       ...(parentId !== undefined ? { parentId } : {}),
     });
-  } catch {
+  } catch (error) {
+    if (isErrorNamed(error, "TrackerConfigError")) {
+      // 025 R3/T014 — an error recognized by stable NAME (the exit-codes.ts cross-module
+      // convention; the engine never imports tracker classes) is a KNOWN nothing-dispatched
+      // pre-dispatch failure: the tracker never received the request, so the intent goes
+      // terminal `failed` (audit-retained, replay allowed — R4) and the carrier reconcile
+      // is SKIPPED entirely (zero carriers are guaranteed). `indeterminate` stays reserved
+      // for genuine post-dispatch ambiguity (FR-003; the crash-window branch below is
+      // byte-identical).
+      await updateCreateIntentStatus(context.deps.state, intent.intentId, "failed");
+      context.outcomes.set(uuid, {
+        taskUuid: uuid,
+        decision: "create",
+        status: "failed",
+        detail: screenText(
+          context.screener,
+          `create refused before dispatch (TrackerConfigError: ${error instanceof Error ? error.message : String(error)}) — ` +
+            "nothing was dispatched, no reconcile is attempted; the intent is terminal 'failed' and a later run re-attempts (025 R3)",
+        ),
+      });
+      return;
+    }
     view = null; // The outcome is UNKNOWN (crash window) — reconcile, never re-attempt.
   }
 
@@ -1182,7 +1261,29 @@ async function runUpdateFlow(context: RunContext, flow: TaskFlow, ledger: StepLe
     const checkpoint = context.checkpointMap[uuid];
     const trackerNewer = checkpoint !== undefined && issue.updatedAt > checkpoint.issueUpdatedAt;
     if (trackerNewer) {
-      await renderConflictFile(context, flow, issue, ledger);
+      // 025 T023 (contracts/run-verdict-and-exit.md C2; plan-entry contract C3): the plan
+      // could not have known — a PLANNED title channel (025 US2 rides conflict pushes)
+      // now early-returns to the render-file effect, and the marker block embeds only the
+      // description sides. The title is "planned, not applied": surfaced as a
+      // channel-not-applied finding + outcome detail (reporting only — the containment
+      // itself keeps its matrix §2 posture, FR-007). The description channel CONVERGES into
+      // the marker block; pre-025 classes stay byte-identical, so no finding for it.
+      const titlePlanned = flow.entry.changedFields.includes("title");
+      await renderConflictFile(
+        context,
+        flow,
+        issue,
+        ledger,
+        titlePlanned ? "title: planned, not applied (prefer-newer resolved tracker-newer — conflict markers rendered)" : undefined,
+      );
+      if (titlePlanned) {
+        context.degradations.push({
+          taskUuid: uuid,
+          kind: "channel-not-applied",
+          field: "title",
+          cause: "prefer-newer resolved tracker-newer — conflict markers rendered",
+        });
+      }
       return;
     }
   }
@@ -1311,6 +1412,9 @@ async function renderConflictFile(
   flow: TaskFlow,
   issue: IssueView,
   ledger: StepLedger,
+  /** 025 T023 — when a planned channel was bounded out by this apply-time winner
+   *  resolution, the surface text appended to the outcome detail (reporting only). */
+  plannedNotApplied?: string,
 ): Promise<void> {
   const uuid = flow.task.stableUuid;
   const abs = join(context.plan.repositoryRoot, flow.filePath);
@@ -1363,7 +1467,9 @@ async function renderConflictFile(
     decision: "conflict",
     status: "applied",
     issueId: issue.id,
-    detail: "conflict-marker block rendered into the spec file; the tracker was never mutated (matrix §2 overwrite-spec)",
+    detail:
+      "conflict-marker block rendered into the spec file; the tracker was never mutated (matrix §2 overwrite-spec)" +
+      (plannedNotApplied !== undefined ? `; ${plannedNotApplied}` : ""),
   });
 }
 
@@ -1875,12 +1981,15 @@ function desiredIssueDescription(context: RunContext, flow: TaskFlow): string {
 // ───────────────────────────────────────────────────────────────── report
 
 async function writeRunReport(context: RunContext): Promise<LastRunMarker["reportPaths"]> {
-  const base = buildPlanReportJson(context.plan);
+  // 025 T024 — the findings drive BOTH the JSON projection and the markdown section;
+  // aborted runs report none (C4 keeps the aborted report shape byte-stable).
+  const findings = context.aborted ? [] : runDegradationFindings(context);
+  const base = buildPlanReportJson(context.plan, findings.length > 0 ? { degradations: degradationsProjection(findings) } : undefined);
   const report = {
     ...base,
-    securityAssertions: [...base.securityAssertions, ...runSecurityAssertions(context)],
+    securityAssertions: [...base.securityAssertions, ...runSecurityAssertions(context, findings)],
   };
-  const markdown = renderRunMarkdown(context, report);
+  const markdown = renderRunMarkdown(context, report, findings);
   const marker: Omit<LastRunMarker, "reportPaths" | "completedAt"> = {
     runId: context.runId,
     outcome: context.aborted ? "aborted" : "completed",
@@ -1897,7 +2006,7 @@ async function writeRunReport(context: RunContext): Promise<LastRunMarker["repor
   return written.reportPaths;
 }
 
-function runSecurityAssertions(context: RunContext): PlanReportAssertion[] {
+function runSecurityAssertions(context: RunContext, findings: readonly DegradationFinding[]): PlanReportAssertion[] {
   const assertions: PlanReportAssertion[] = [
     {
       guarantee: "gates-precede-mutation",
@@ -1941,15 +2050,56 @@ function runSecurityAssertions(context: RunContext): PlanReportAssertion[] {
       detail: "at least one operation was blocked pre-transmission by security screening — categories are named in the operation outcome only",
     });
   }
+  // 025 T024 (contracts/run-verdict-and-exit.md C1.4/C2) — self-checking surfacing:
+  // FAIL whenever findings exist (no finding may be dropped), with per-kind counts;
+  // PASS on a clean verdict (and on aborted runs, whose shape C4 keeps verbatim).
+  if (findings.length > 0) {
+    const byKind = degradationsProjection(findings).byKind;
+    assertions.push({
+      guarantee: "convergence-honesty",
+      status: "fail",
+      detail: `the run did not converge — ${findings.length} degradation(s): ${Object.entries(byKind)
+        .map(([kind, count]) => `${kind}=${count}`)
+        .join(", ")}`,
+    });
+  } else {
+    assertions.push({
+      guarantee: "convergence-honesty",
+      status: "pass",
+      detail: context.aborted
+        ? "the run aborted — the degraded verdict derives for completed runs only; no finding was dropped"
+        : "every planned outcome and channel either landed or converged — the run fully converged",
+    });
+  }
   return assertions;
 }
 
-function renderRunMarkdown(context: RunContext, report: ReturnType<typeof buildPlanReportJson>): string {
+/** 025 T024 — the `degradations` JSON projection (contracts/run-verdict-and-exit.md C1.3). */
+function degradationsProjection(findings: readonly DegradationFinding[]): RunDegradations {
+  const byKind: Record<string, number> = {};
+  for (const finding of findings) byKind[finding.kind] = (byKind[finding.kind] ?? 0) + 1;
+  return {
+    count: findings.length,
+    byKind,
+    entries: findings.map((finding) => ({
+      taskUuid: finding.taskUuid,
+      kind: finding.kind,
+      ...(finding.field !== null ? { field: finding.field } : {}),
+      cause: finding.cause,
+    })),
+  };
+}
+
+function renderRunMarkdown(
+  context: RunContext,
+  report: ReturnType<typeof buildPlanReportJson>,
+  findings: readonly DegradationFinding[],
+): string {
   const lines = [
     `# Sync Run Report — ${context.runId}`,
     "",
     `- Plan: \`${context.plan.planId}\``,
-    `- Outcome: **${context.aborted ? "aborted" : "applied"}**`,
+    `- Outcome: **${context.aborted ? "aborted" : deriveRunVerdict(findings)}**`,
     "",
     "## Operations",
     "",
@@ -1961,6 +2111,16 @@ function renderRunMarkdown(context: RunContext, report: ReturnType<typeof buildP
         (o.detail !== undefined ? ` — ${o.detail}` : ""),
     );
   }
+  // 025 T024 — one bullet per finding (kind, taskUuid, field if any, sanitized cause);
+  // the section is ABSENT (not empty) when the run converged (FR-009).
+  if (findings.length > 0) {
+    lines.push("", "## Degradations", "");
+    for (const f of findings) {
+      lines.push(
+        `- \`${f.taskUuid}\` — **${f.kind}**${f.field !== null ? ` (\`${f.field}\`)` : ""} — ${f.cause}`,
+      );
+    }
+  }
   lines.push("", "## Security assertions", "");
   for (const a of report.securityAssertions) {
     lines.push(`- **${a.status}** — ${a.guarantee}${a.detail !== undefined ? `: ${a.detail}` : ""}`);
@@ -1971,6 +2131,53 @@ function renderRunMarkdown(context: RunContext, report: ReturnType<typeof buildP
 function orderedOutcomes(context: RunContext): OperationOutcome[] {
   const order = new Map(context.flows.map((f, i) => [f.task.stableUuid, i]));
   return [...context.outcomes.values()].sort((a, b) => (order.get(a.taskUuid) ?? 0) - (order.get(b.taskUuid) ?? 0));
+}
+
+// ────────────────────────────────────────────── 025 US3: verdict derivation (T022/T024)
+
+/**
+ * 025 data-model §3 (T022) — pure seeding of DegradationFindings from cell outcomes:
+ * every `status: "failed"` outcome yields exactly one `create-lost` finding, every
+ * indeterminate-containment outcome exactly one `create-indeterminate`. Details are
+ * already screened/sanitized at the outcome sites (R12 posture); the derivation adds
+ * no new strings beyond the discriminator selection.
+ */
+export function deriveDegradationFindings(outcomes: readonly OperationOutcome[]): DegradationFinding[] {
+  const findings: DegradationFinding[] = [];
+  for (const outcome of outcomes) {
+    if (outcome.status !== "failed") continue; // applied AND skipped (incl. live-already-equal convergence) yield nothing
+    const cause = outcome.detail ?? "operation failed";
+    // The containment discriminator is the engine-owned indeterminate detail shape
+    // (`indeterminateDetail`); genuine post-dispatch ambiguity reports as
+    // `create-indeterminate`, every other failed cell as `create-lost` (data-model §3).
+    const kind = cause.includes("outcome indeterminate") ? "create-indeterminate" : "create-lost";
+    findings.push({ taskUuid: outcome.taskUuid, kind, field: null, cause });
+  }
+  return findings;
+}
+
+/**
+ * 025 data-model §4 (T024) — the engine-owned verdict: `findings.isEmpty ? applied :
+ * degraded`. Worst cell wins; surfaces pass the value through with zero
+ * surface-specific logic (Principle V).
+ */
+export function deriveRunVerdict(findings: readonly DegradationFinding[]): "applied" | "degraded" {
+  return findings.length === 0 ? "applied" : "degraded";
+}
+
+/**
+ * The run's full finding set (025 T024): outcome-seeded findings (data-model §3) merged
+ * with the mutation-pass channel findings, in deterministic cell order (flow order, then
+ * per-cell outcome-then-channel). Aborted runs report NONE (C4: the aborted report shape
+ * is unchanged; verdict derivation is defined for completed runs only).
+ */
+function runDegradationFindings(context: RunContext): DegradationFinding[] {
+  const findings: DegradationFinding[] = [];
+  for (const outcome of orderedOutcomes(context)) {
+    findings.push(...deriveDegradationFindings([outcome]));
+    findings.push(...context.degradations.filter((finding) => finding.taskUuid === outcome.taskUuid));
+  }
+  return findings;
 }
 
 // ────────────────────────────────────────────────────────────────── utils

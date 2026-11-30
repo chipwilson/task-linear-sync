@@ -202,7 +202,9 @@ test("engine-screening — blocked section never transmits: no task-1 content in
     await seedCheckpoints(w, readExpectedJson<Record<string, Checkpoint>>(w, "checkpoint-seed.json"));
     const { plan, result } = await drivePlanAndApply(w);
     assertBothSectionsPlanned(plan);
-    assert.equal(result.status, "applied", `apply must complete (got ${result.status})`);
+    // 025: a blocked op is a failed cell — the run COMPLETES (not aborted/refused) but
+    // honestly reports degraded (contracts/run-verdict-and-exit.md C1).
+    assert.equal(result.status, "degraded", `apply must complete (got ${result.status})`);
 
     // The blocked op must NOT transmit: every recorded argument — every method, incl.
     // attempted-but-thrown calls — stays free of raw sentinel, secret value, and any
@@ -238,7 +240,7 @@ test("engine-screening — blocking finding fails only its op: sanitized detail 
     assert.deepEqual(result.gateFailures, [], "gates satisfied ⇒ no refusals");
     // A blocked op fails ONLY that content (R12): the run itself is neither refused nor
     // aborted — only a `fail` action drives status "aborted" (contracts/engine-pipeline.md).
-    assert.equal(result.status, "applied", `blocking finding must not abort the run (got ${result.status})`);
+    assert.equal(result.status, "degraded", `blocking finding must not abort the run — completed, degraded (got ${result.status})`);
 
     const blocked = outcomeFor(result, TASK1_UUID);
     assert.equal(blocked.status, "failed", `task 1.1 op fails on the secret-token finding (got ${blocked.status})`);
@@ -266,7 +268,7 @@ test("engine-screening — email redacted in propagated output: [redacted:email]
   try {
     await seedCheckpoints(w, readExpectedJson<Record<string, Checkpoint>>(w, "checkpoint-seed.json"));
     const { result } = await drivePlanAndApply(w);
-    assert.equal(result.status, "applied", "the run completes (email is non-blocking)");
+    assert.equal(result.status, "degraded", "the run completes (email is non-blocking; the world's blocked cell reports degraded)");
 
     const t2 = updateIssuePatches(w).find((c) => c.id === ISSUE2_ID);
     assert.ok(t2?.ok, "ACME-2 description update landed");
@@ -289,7 +291,7 @@ test("engine-screening — observable proxy: transmitted text is POST-annotation
   try {
     await seedCheckpoints(w, readExpectedJson<Record<string, Checkpoint>>(w, "checkpoint-seed.json"));
     const { result } = await drivePlanAndApply(w);
-    assert.equal(result.status, "applied", "the run completes");
+    assert.equal(result.status, "degraded", "the run completes (025: the blocked cell degrades the verdict)");
 
     // OBSERVABLE PROXY: `REVIEW REQUIRED[review-term]` is produced ONLY by the built-in
     // screener's annotation posture (screening.ts, non-blocking `redact: false`). The
@@ -326,7 +328,7 @@ test("engine-screening — sentinels land nowhere under the state dir nor in any
     await seedCheckpoints(w, readExpectedJson<Record<string, Checkpoint>>(w, "checkpoint-seed.json"));
     const { plan, result } = await drivePlanAndApply(w);
     assertBothSectionsPlanned(plan);
-    assert.equal(result.status, "applied", "the run completes to exercise the full artifact surface");
+    assert.equal(result.status, "degraded", "the run completes to exercise the full artifact surface (025: degraded, never aborted)");
 
     // Every plain file: plans/, reports/, runs/, manifests/, sync-state.json, lock.json,
     // last-run.json — the whole state tree, no allow-list.

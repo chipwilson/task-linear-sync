@@ -1,8 +1,11 @@
 /**
  * T009 — `ExitCode` + pure `exitCodeForError` (contracts/command-surface.md §3;
  * data-model §3; research R3). Total function over the CLI taxonomy (data-model §2)
- * plus the frozen `GateFailureCode` union; no code outside the documented 0–8 table
- * is producible.
+ * plus the frozen `GateFailureCode` union; no code outside the documented table is
+ * producible. Feature 025 (contracts/run-verdict-and-exit.md C3) amends the table with
+ * the ONE additive value `RUN_DEGRADED = 9` — returned by the apply handler for a
+ * completed-with-degradations run, never by `exitCodeForError` (degraded is a status,
+ * never a thrown error). Codes 0–8 keep byte-identical semantics.
  */
 import type { GateFailureCode } from "../gates/gates.js";
 import {
@@ -13,7 +16,7 @@ import {
   UsageError,
 } from "./errors.js";
 
-/** Frozen 009 exit vocabulary (docs/cli.md reproduces this table verbatim). */
+/** Frozen 009 exit vocabulary + the additive 025 row (docs/cli.md reproduces this table verbatim). */
 export enum ExitCode {
   SUCCESS = 0,
   UNEXPECTED_ERROR = 1,
@@ -24,6 +27,8 @@ export enum ExitCode {
   LOCK_HELD = 6,
   SURFACE_UNAVAILABLE = 7,
   CHECK_FINDINGS = 8,
+  /** 025 C3: applying run COMPLETED but ≥1 degradation (failed/indeterminate create or a planned, not-applied channel). */
+  RUN_DEGRADED = 9,
 }
 
 /**

@@ -68,6 +68,35 @@
           "parentMapped": { "type": "boolean", "description": "True iff any descendant issue is mapped." }
         }
       }
+    },
+    "degradations": {
+      "type": "object",
+      "description": "Feature-025 amendment (run reports ONLY; ABSENT on plan reports and on clean runs): per-cell degradation findings behind a 'degraded' run verdict (specs/025-fix-apply-path-defects/contracts/run-verdict-and-exit.md C1.3). Causes are sanitized and screened.",
+      "required": ["count", "byKind", "entries"],
+      "additionalProperties": false,
+      "properties": {
+        "count": { "type": "integer", "minimum": 1 },
+        "byKind": {
+          "type": "object",
+          "description": "Finding counts per kind.",
+          "additionalProperties": { "type": "integer", "minimum": 1 }
+        },
+        "entries": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["taskUuid", "kind", "cause"],
+            "additionalProperties": false,
+            "properties": {
+              "taskUuid": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "description": "Offending cell (durable uuid)." },
+              "kind": { "enum": ["create-lost", "create-indeterminate", "channel-not-applied"] },
+              "field": { "enum": ["title", "description", "state"], "description": "Set only for channel-not-applied (FR-008 per-field visibility)." },
+              "cause": { "type": "string", "description": "Sanitized; screened before propagation." }
+            }
+          }
+        }
+      }
     }
   },
   "$defs": {

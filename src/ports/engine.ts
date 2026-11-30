@@ -32,9 +32,33 @@ export interface OperationOutcome {
   readonly detail?: string;
 }
 
+/**
+ * One honesty finding of an apply run (025 data-model §3; contracts/run-verdict-and-exit.md).
+ * `create-lost` = a failed create (incl. the pre-dispatch `TrackerConfigError` class);
+ * `create-indeterminate` = genuine post-dispatch containment; `channel-not-applied` = a
+ * plan-asserted mutable channel that neither wrote nor converged during the mutation pass
+ * (live-already-equal counts as converged — no finding). Findings are sanitized + screened
+ * and append-only per run; they drive the `degraded` verdict (R5) and the report's
+ * Degradations section.
+ */
+export interface DegradationFinding {
+  readonly taskUuid: string;
+  readonly kind: "create-lost" | "create-indeterminate" | "channel-not-applied";
+  /** Set ONLY for `channel-not-applied` (FR-008 per-field visibility); null otherwise. */
+  readonly field: "title" | "description" | "state" | null;
+  /** Sanitized + screened; names the discriminator (e.g. `TrackerConfigError: …`). */
+  readonly cause: string;
+}
+
 export interface ApplyResult {
   readonly runId: string;
-  readonly status: "applied" | "aborted" | "refused";
+  /**
+   * `degraded` (025 R5): the run COMPLETED but carries ≥1 DegradationFinding (failed /
+   * indeterminate creates, or a planned, not-applied channel). Derived inside the engine
+   * — every surface (CLI, programmatic API, queue runner, MCP) passes it through with
+   * zero surface-specific logic (constitution V).
+   */
+  readonly status: "applied" | "degraded" | "aborted" | "refused";
   /** Populated when status === "refused"; all failures reported together (complete listing). */
   readonly gateFailures: readonly GateFailure[];
   readonly operations: readonly OperationOutcome[];

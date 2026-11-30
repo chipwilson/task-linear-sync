@@ -7,6 +7,51 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-30
+
+Feature — **apply-path defect repair + honest run outcomes** (feature 025;
+fleet findings TLF-001 / TLF-002). Two silent-failure classes fixed at the
+root, and any residual non-convergence now reports itself instead of
+masquerading as success.
+
+- **TLF-001 — checked creates land the resolved completion state.** The
+  checked-create path passed the hard-coded literal `"done"` as the issue
+  state type — rejected outright by the Linear API (TLF-001), which lost the
+  created issue into the tracker default and, on ambiguous identities, into
+  indeterminate containment. The engine now resolves the configured per-team
+  completion state through the live workflow snapshot before recording the
+  intent (new `resolveCompletionState`, same {id, name, type} contract as the
+  lane path) and dispatches the REAL state type; the update and create seams
+  in the tracker adapter gained the missing name-resolution pass (id → type →
+  name), so a config-valid state name can never pre-dispatch-throw.
+- A create refused BEFORE dispatch by a named `TrackerConfigError` (unknown
+  workflow state) is now recorded terminal `failed` — never `indeterminate`,
+  zero carrier reconciles (nothing was dispatched), and the intent stays
+  replay-eligible: the next run re-attempts and lands. Genuine post-dispatch
+  ambiguity keeps its indeterminate containment posture byte-identical
+  (replay stays permanently prohibited, FR-012).
+- **TLF-002 — plan entries are title-channel honest.** When a task re-key
+  (adjacent block reorder) or retitle left the description in conflict, the
+  plan dropped the title channel and the issue never caught up — 473-row
+  classes of permanent non-convergence. `buildEntry` now evaluates the title
+  channel AFTER branch selection: mutable cells (drift and conflict pushes)
+  carry `title` alongside `description` in ONE `updateIssue` patch, and frozen
+  cells (skip actions, marker renders, unresolved blocks) carry an explicit
+  `title-deferred:*` label — never silent. A plan-level
+  `title-channel-consistency` security assertion guards the invariant
+  (re-keyed pairs converge in ≤ 2 rounds).
+- **Honest runs:** a completed apply with ≥1 degradation — a lost create, an
+  indeterminate containment, or a planned channel the apply pass could not
+  write (e.g. a teammate advancing the issue mid-run) — now reports
+  `status: "degraded"`, prints a `Degradations` section in the run report
+  (JSON `degradations` projection included, per-field), fails the
+  `convergence-honesty` assertion, and exits **9** (`RUN_DEGRADED`) after the
+  unchanged counters and report paths. Fully converged runs are byte-identical
+  to 0.8.0 (plain `applied`, exit 0, no section) — no false alarms.
+- Docs: the published exit tables (`docs/cli.md`, command-surface contract)
+  carry the new row 9; the run-report schema takes the additive
+  `degradations` field (run reports only).
+
 ## [0.8.0] - 2026-11-26
 
 Feature — **default-on task state mapping to Linear default issue states**

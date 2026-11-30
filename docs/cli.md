@@ -103,7 +103,12 @@ The frozen gate trio: `--plan` (a stored `planId` — Plan_Reference), `--apply`
 (bootstrap vs sync) is engine-selected from checkpoints — the CLI never forces it.
 On success prints the applied `runId` and report paths; refusals exit 4 naming the
 frozen gate code (`CONFIRMATION_KEY_MISMATCH`, `PLAN_REFERENCE_UNKNOWN`,
-`LOW_CONFIDENCE_NOT_ACCEPTED`, …) with zero mutations. A bootstrap apply
+`LOW_CONFIDENCE_NOT_ACCEPTED`, …) with zero mutations. A completed run that did not
+fully converge — a failed or indeterminate create, or a planned channel the apply pass
+could not write — prints the same counters and report paths, then exits 9
+(`RUN_DEGRADED`): the run report's `Degradations` section names every finding
+(feature 025; safe to re-run once the cause is addressed — pre-dispatch failures
+replay, genuine indeterminates keep their containment). A bootstrap apply
 additionally validates the default-on state mapping against the live workflow
 first (feature 024): a configured lane name or required type category the
 team's workflow lacks exits 3 (`StateMappingBootstrapError`) listing every
@@ -156,6 +161,7 @@ These five route through the `QueueSurface` seam, not the engine:
 | 6 | `LOCK_HELD` | another sync holds the lock — reported, never waited on or stolen |
 | 7 | `SURFACE_UNAVAILABLE` | queue command while `task-linear-sync/queue` (010) is absent |
 | 8 | `CHECK_FINDINGS` | `check` only: findings present in the report |
+| 9 | `RUN_DEGRADED` | applying run COMPLETED but ≥1 degradation: failed/indeterminate creates or a planned, not-applied channel — the report's `Degradations` section names them; safe to re-run (025) |
 
 No code outside this table is ever returned.
 

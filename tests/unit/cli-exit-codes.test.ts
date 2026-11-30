@@ -130,3 +130,43 @@ test("the mapping is a pure function — same error value ⇒ same code, and onl
     assert.notEqual(code, 0, "exit mapping never signals success");
   }
 });
+
+// 025 T005 (contracts/run-verdict-and-exit.md C3) — the additive RUN_DEGRADED row.
+
+test("025: the exit table carries the additive 9 = RUN_DEGRADED; codes 0–8 keep their values", () => {
+  const table = [
+    ExitCode.SUCCESS, ExitCode.UNEXPECTED_ERROR, ExitCode.USAGE_ERROR, ExitCode.CONFIGURATION_ERROR,
+    ExitCode.GATE_REFUSED, ExitCode.RUN_ABORTED, ExitCode.LOCK_HELD, ExitCode.SURFACE_UNAVAILABLE,
+    ExitCode.CHECK_FINDINGS, ExitCode.RUN_DEGRADED,
+  ];
+  assert.deepEqual(table, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], "the documented table, byte-identical 0–8 + additive 9");
+});
+
+test("025: exitCodeForError NEVER produces 9 — degraded is a status, never a thrown error", () => {
+  // Every mapped error class plus the unmapped totality bucket: none may yield 9.
+  const everyClass: unknown[] = [
+    new UsageError("u"),
+    new ConfigFileError("missing", "p"),
+    new MissingIdentityError(["a"]),
+    new StatePlacementError("s"),
+    new TaskDepthConfigError(0, "below-minimum"),
+    new LaneMapError(["teams[acme].workflowStates.lanes.done"]),
+    Object.assign(new Error("unknown workflow state"), { name: "TrackerConfigError" }),
+    new GateRefusalError([refusal("LOCK_HELD")]),
+    new GateRefusalError([refusal("PLAN_REFERENCE_STALE")]),
+    new RunAbortedError("aborted"),
+    new EngineError("engine"),
+    new EngineFailError("stage", "details"),
+    new IntegrityError("uuid", ["i1", "i2"]),
+    new JournalError("journal"),
+    new ReportScreeningError("blocked"),
+    new ReadOnlyViolationError("ro"),
+    new QueueSurfaceUnavailableError("enqueue", "task-linear-sync/queue"),
+    new Error("boom"),
+    undefined,
+    "throw-me",
+  ];
+  for (const e of everyClass) {
+    assert.notEqual(exitCodeForError(e), 9, `exitCodeForError(${String(e)}) must never return RUN_DEGRADED`);
+  }
+});
