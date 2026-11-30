@@ -121,7 +121,10 @@ tool-managed mirror region is the section body below the task line, never the ta
 itself — and a section carrying unresolved markers is frozen: `skip-unresolved`, bytes
 byte-stable across arbitrary intervening runs (SC-004).
 
-`ApplyResult.status` is `"applied"`, `"aborted"` (a `fail`-mapped cell stops the run
+`ApplyResult.status` is `"applied"`, `"degraded"` (feature 025: the run COMPLETED but
+≥1 cell did not converge — a failed/indeterminate create or a planned, not-applied
+channel; the run report's `Degradations` section names every one, and the CLI exits 9),
+`"aborted"` (a `fail`-mapped cell stops the run
 before the next mutation — applied steps stay rollback-able; no automatic rollback), or
 `"refused"` (gates). Either way `reportPaths` names the run's report pair and
 `last-run.json` carries the outcome marker.

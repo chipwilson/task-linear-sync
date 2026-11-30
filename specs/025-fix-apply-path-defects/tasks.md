@@ -92,9 +92,9 @@
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T027 [P] Documentation sweep for the degraded verdict and honest run outcome in `README.md` and `docs/` (apply-usage, exit-code, and reporting sections; replace any "applied = success" wording that ignores degraded)
-- [ ] T028 [P] Add the feature-025 **minor** entry to `CHANGELOG.md` (both defect fixes + honesty change, fleet finding IDs TLF-001/TLF-002) and bump the version in `package.json` (FR-011 release-publishable as minor)
-- [ ] T029 Run the full quickstart.md validation (scenarios 1–4) and the complete `npm test` gate (unit + integration + contract + e2e + coverage minimum)
+- [X] T027 [P] Documentation sweep for the degraded verdict and honest run outcome in `README.md` and `docs/` (apply-usage, exit-code, and reporting sections; replace any "applied = success" wording that ignores degraded)
+- [X] T028 [P] Add the feature-025 **minor** entry to `CHANGELOG.md` (both defect fixes + honesty change, fleet finding IDs TLF-001/TLF-002) and bump the version in `package.json` (FR-011 release-publishable as minor)
+- [X] T029 Run the full quickstart.md validation (scenarios 1–4) and the complete `npm test` gate (unit + integration + contract + e2e + coverage minimum)
 
 ## Dependencies & Execution Order
 

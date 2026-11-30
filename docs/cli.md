@@ -103,7 +103,12 @@ The frozen gate trio: `--plan` (a stored `planId` — Plan_Reference), `--apply`
 (bootstrap vs sync) is engine-selected from checkpoints — the CLI never forces it.
 On success prints the applied `runId` and report paths; refusals exit 4 naming the
 frozen gate code (`CONFIRMATION_KEY_MISMATCH`, `PLAN_REFERENCE_UNKNOWN`,
-`LOW_CONFIDENCE_NOT_ACCEPTED`, …) with zero mutations. A bootstrap apply
+`LOW_CONFIDENCE_NOT_ACCEPTED`, …) with zero mutations. A completed run that did not
+fully converge — a failed or indeterminate create, or a planned channel the apply pass
+could not write — prints the same counters and report paths, then exits 9
+(`RUN_DEGRADED`): the run report's `Degradations` section names every finding
+(feature 025; safe to re-run once the cause is addressed — pre-dispatch failures
+replay, genuine indeterminates keep their containment). A bootstrap apply
 additionally validates the default-on state mapping against the live workflow
 first (feature 024): a configured lane name or required type category the
 team's workflow lacks exits 3 (`StateMappingBootstrapError`) listing every

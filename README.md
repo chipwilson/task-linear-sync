@@ -73,8 +73,12 @@ npx task-linear-sync sync --plan <planId> --apply --confirm SYNC
 stored plan id and requires `--apply` plus `--confirm` with the configured
 confirmation key (default: `SYNC`, change it in the configuration file).
 An unreviewed plan id or wrong key is refused (exit 4) — there is no force
-flag. That completes the happy path: commit your `specs/` tree, and the hooks
-below keep Linear current from there on.
+flag. A run that completed but did not fully converge (a lost create, an
+indeterminate containment, or a planned channel it could not write) reports
+honestly: exit 9, with every finding listed under `Degradations` in the run
+report — inspect, fix the cause, and re-run. That completes the happy path:
+commit your `specs/` tree, and the hooks below keep Linear current from there
+on.
 
 Because the package is a dev dependency, everything runs through `npx` (or your
 package.json `scripts`) — `npx task-linear-sync --version` prints the installed
