@@ -14,8 +14,8 @@
 
 **Purpose**: Worktree + verified baseline
 
-- [ ] T001 Create and check out branch `025-fix-apply-path-defects` from `main` (repo root)
-- [ ] T002 Run `npm test` and confirm a fully green baseline; record the two defect signatures as the starting pins in the commit message body of the baseline commit or a scratch note: hard-coded `stateType: "done"` near `src/engine/apply.ts:983` and the exclusive title push at `src/engine/build.ts:421`
+- [X] T001 Create and check out branch `025-fix-apply-path-defects` from `main` (repo root)
+- [X] T002 Run `npm test` and confirm a fully green baseline; record the two defect signatures as the starting pins in the commit message body of the baseline commit or a scratch note: hard-coded `stateType: "done"` near `src/engine/apply.ts:983` and the exclusive title push at `src/engine/build.ts:421`
 
 ## Phase 2: Foundational (Blocking Prerequisites)
 
