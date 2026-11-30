@@ -19,8 +19,8 @@ description: "Task list for feature 026 — Default-On <Feature_Name>: Issue Tit
 
 **Purpose**: Verified baseline on the feature branch
 
-- [ ] T001 Confirm branch `026-feature-prefixed-issue-titles` is checked out from `main` (repo root) and commit the in-flight spec artifacts under `specs/026-feature-prefixed-issue-titles/`
-- [ ] T002 Run `npm run typecheck && npm test` and confirm a fully green baseline; record the pre-feature undecorated pins as the starting evidence in the commit message body: `tests/integration/engine-apply-creates.test.ts:284` (raw create titles) and the seven US1 worlds' `expected/plan.json` (`no-change` title cells with undecorated `expected/checkpoint-seed.json`)
+- [X] T001 Confirm branch `026-feature-prefixed-issue-titles` is checked out from `main` (repo root) and commit the in-flight spec artifacts under `specs/026-feature-prefixed-issue-titles/`
+- [X] T002 Run `npm run typecheck && npm test` and confirm a fully green baseline; record the pre-feature undecorated pins as the starting evidence in the commit message body: `tests/integration/engine-apply-creates.test.ts:284` (raw create titles) and the seven US1 worlds' `expected/plan.json` (`no-change` title cells with undecorated `expected/checkpoint-seed.json`)
 
 ## Phase 2: Foundational (Blocking Prerequisites)
 
