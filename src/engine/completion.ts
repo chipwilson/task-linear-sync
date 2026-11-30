@@ -173,3 +173,22 @@ export function resolveLaneState(
   }
   return { stateId: state.id, stateName: state.name, stateType: state.type };
 }
+
+/**
+ * 025 R1/T011 (feature 025) — resolve the CHECKED-CREATE completion state through the
+ * same live-snapshot, name-based path the update flow uses: configured per-team NAME
+ * (`desiredCompletionStateName`) → live snapshot RECORD (same `{stateId, stateName,
+ * stateType}` shape `resolveLaneState` returns), so `runCreateFlow` can pass the
+ * snapshot-resolved REAL state type on a checked create instead of the deleted
+ * hard-coded literal (TLF-001). Error posture identical to `resolveLaneState` / the
+ * completion path: sanitized `EngineError` naming identities only, no default-team
+ * fallback, no snapshot content echo.
+ */
+export function resolveCompletionState(
+  _config: ResolvedConfig,
+  _snapshot: ReadonlyArray<TeamMetadataCollections>,
+  _teamKey: string,
+  _checked: boolean,
+): LaneState {
+  throw new EngineError("not implemented: resolveCompletionState (025 T011)");
+}
