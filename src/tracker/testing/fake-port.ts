@@ -254,10 +254,23 @@ export function createFakeLinearPort(seed?: FakeWorldSeed): FakeLinearPort {
     }
     return team;
   }
+  /**
+   * 025 C2 parity with the real port's UPDATE seam (`resolveStateIdentity`): the three
+   * passes run GLOBALLY over the discovered record set in id → type → name order (each
+   * pass spans all teams before the next begins), then a pre-dispatch
+   * `TrackerConfigError` on a full miss (the fake never dispatches an unresolvable
+   * identity and never stores a foreign state value verbatim).
+   */
   function resolveStateType(teamKey: string, stateTypeId: string): string {
-    const states = world.teams.get(teamKey)?.workflowStates ?? [];
-    const match = states.find((s) => s.id === stateTypeId || s.type === stateTypeId);
-    return match ? match.type : stateTypeId;
+    const all = [...world.teams.values()].flatMap((team) => team.workflowStates);
+    const match =
+      all.find((s) => s.id === stateTypeId) ?? all.find((s) => s.type === stateTypeId) ?? all.find((s) => s.name === stateTypeId);
+    if (!match) {
+      throw new TrackerConfigError(
+        `state identity '${stateTypeId}' for team '${teamKey}' was not resolved in the fake world — unknown workflow state`,
+      );
+    }
+    return match.type;
   }
   function nextTimestamp(): string {
     timestampTick += 1;
@@ -372,6 +385,24 @@ export function createFakeLinearPort(seed?: FakeWorldSeed): FakeLinearPort {
         `project identity '${input.projectId}' for team '${input.teamKey}' was not resolved in the fake world — unknown project identity`,
       );
     }
+    // 025 C2 parity: the create seam resolves a present stateType by id → type → name
+    // BEFORE "dispatching" — a full miss is a pre-dispatch TrackerConfigError (nothing
+    // lands in the fake world, no issueCreate request is logged), mirroring the real port.
+    let resolvedStateType: string;
+    if (input.stateType !== undefined) {
+      const match =
+        team.workflowStates.find((s) => s.id === input.stateType) ??
+        team.workflowStates.find((s) => s.type === input.stateType) ??
+        team.workflowStates.find((s) => s.name === input.stateType);
+      if (!match) {
+        throw new TrackerConfigError(
+          `state type '${input.stateType}' for team '${input.teamKey}' was not resolved in the fake world — unknown workflow state`,
+        );
+      }
+      resolvedStateType = match.type;
+    } else {
+      resolvedStateType = team.workflowStates[0]?.type ?? "unstarted";
+    }
     maybeFail("createIssue", { teamKey: input.teamKey, projectId: project.id, title: input.title });
     created += 1;
     const view: IssueView = {
@@ -381,7 +412,7 @@ export function createFakeLinearPort(seed?: FakeWorldSeed): FakeLinearPort {
       projectId: project.id,
       title: input.title,
       description: input.description,
-      stateType: input.stateType ?? team.workflowStates[0]?.type ?? "unstarted",
+      stateType: resolvedStateType,
       updatedAt: nextTimestamp(),
       archived: false,
     };

@@ -165,7 +165,14 @@ async function runJourney(port: LinearPort): Promise<CellOutcome[]> {
   };
 
   // Warm BOTH teams (the update seam consults the discovered record set on both ports).
-  await cell("warm-x", () => port.createIssue(baseCreate({ stateType: "completed" })));
+  // The first successful create's REAL id feeds the update cells — the two ports mint
+  // different ids, so the journey must target whatever each port actually returned.
+  let firstIssueId = "created-1";
+  await cell("warm-x", async () => {
+    const view = await port.createIssue(baseCreate({ stateType: "completed" }));
+    firstIssueId = view.id;
+    return view as { stateType: string };
+  });
   await cell("warm-y", async () => (await port.createIssue({ teamKey: "TEAM-Y", projectId: "proj-y", title: "warm", description: "d", stateType: "started" })) as { stateType: string });
 
   await cell("create-id-hit", () => port.createIssue(baseCreate({ stateType: "st-3" })) as Promise<{ stateType: string }>);
@@ -176,10 +183,10 @@ async function runJourney(port: LinearPort): Promise<CellOutcome[]> {
   await cell("create-no-state", () => port.createIssue(baseCreate()) as Promise<{ stateType: string }>);
 
   // Update seam (stateTypeId): id → type → name → TrackerConfigError.
-  await cell("update-id-hit", () => port.updateIssue("created-1", { stateTypeId: "st-3" }) as Promise<{ stateType: string }>);
-  await cell("update-type-hit", () => port.updateIssue("created-1", { stateTypeId: "completed" }) as Promise<{ stateType: string }>);
-  await cell("update-name-hit", () => port.updateIssue("created-1", { stateTypeId: "Shipped" }) as Promise<{ stateType: string }>);
-  await cell("update-full-miss", () => port.updateIssue("created-1", { stateTypeId: "Ghost State" }) as Promise<{ stateType: string }>);
+  await cell("update-id-hit", () => port.updateIssue(firstIssueId, { stateTypeId: "st-3" }) as Promise<{ stateType: string }>);
+  await cell("update-type-hit", () => port.updateIssue(firstIssueId, { stateTypeId: "completed" }) as Promise<{ stateType: string }>);
+  await cell("update-name-hit", () => port.updateIssue(firstIssueId, { stateTypeId: "Shipped" }) as Promise<{ stateType: string }>);
+  await cell("update-full-miss", () => port.updateIssue(firstIssueId, { stateTypeId: "Ghost State" }) as Promise<{ stateType: string }>);
   return rows;
 }
 

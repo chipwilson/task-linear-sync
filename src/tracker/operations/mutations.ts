@@ -6,7 +6,8 @@
  * indeterminate" — and runs the ONLY `retryClass: "never"` path: exactly one request; any
  * post-dispatch retryable failure surfaces as `IndeterminateCreateError` ("a failed create is
  * recorded as indeterminate and reconciled, not replayed"). `updateIssue` passes the partial
- * patch through (resolving `stateTypeId` names to state ids where discovery knows them);
+ * patch through, resolving `stateTypeId` through the discovery cache by id → type → name and
+ * refusing unknown identities pre-dispatch as `TrackerConfigError`s (025 R2);
  * `archiveIssue` maps `success: false` + `userError` to a deterministic `graphql` error.
  */
 import type { CreateIssueInput, IssueUpdatePatch, IssueView } from "../../ports/linear-port.js";
@@ -16,9 +17,16 @@ import { ensureTeam } from "../internal/discovery.js";
 import type { TrackerContext } from "../internal/request.js";
 
 /**
- * `stateTypeId → stateId` name mapping: an identity the warmed cache recognizes (platform id,
- * else a state TYPE name on any discovered team) resolves to the state id; anything else is
- * forwarded verbatim as an opaque platform id.
+ * `stateTypeId → stateId` identity mapping (025 R2/T012): three passes over the warmed
+ * discovery records, in precedence order —
+ *   1. exact platform state id   (unchanged, highest precedence)
+ *   2. live workflow state TYPE  (unchanged — "completed", "started", …)
+ *   3. live workflow state NAME  [025 fallback — configured names like "Done"]
+ * — and ONLY when all three miss, a pre-dispatch `TrackerConfigError` ("unknown workflow
+ * state", so it is not indeterminate). The name pass runs strictly after the id/type
+ * passes, so every pre-025 input resolves bit-identically (a state whose NAME equals
+ * another state's TYPE is still found by the earlier pass). Cross-team scan matches the
+ * seam's existing tolerance; determinism is the records() iteration order.
  */
 function resolveStateIdentity(ctx: TrackerContext, typeOrId: string): string {
   for (const team of ctx.discovery.records()) {
@@ -29,7 +37,15 @@ function resolveStateIdentity(ctx: TrackerContext, typeOrId: string): string {
     const byType = team.workflowStates.find((s) => s.type === typeOrId);
     if (byType) return byType.id;
   }
-  return typeOrId;
+  for (const team of ctx.discovery.records()) {
+    const byName = team.workflowStates.find((s) => s.name === typeOrId);
+    if (byName) return byName.id;
+  }
+  // 025 R2: the silent verbatim forward is replaced by the named pre-dispatch refusal —
+  // an unresolvable identity must never reach the platform from this seam.
+  throw new TrackerConfigError(
+    `state identity '${typeOrId}' was not resolved by discovery — unknown workflow state (id, type, and name passes all missed)`,
+  );
 }
 
 function mutationUserError(data: Record<string, unknown>, key: string, ctx: TrackerContext): void {
@@ -57,7 +73,12 @@ export async function createIssueImpl(ctx: TrackerContext, input: CreateIssueInp
     description: input.description,
   };
   if (input.stateType !== undefined) {
-    const state = team.workflowStates.find((s) => s.type === input.stateType || s.id === input.stateType);
+    // 025 R2/T012: id → type → NAME before rejecting (the name pass makes a config-valid
+    // completion-state NAME resolvable, FR-002); the miss posture is unchanged —
+    // pre-dispatch `TrackerConfigError`, never indeterminate ("so it is not indeterminate").
+    const state = team.workflowStates.find(
+      (s) => s.id === input.stateType || s.type === input.stateType || s.name === input.stateType,
+    );
     if (!state) {
       throw new TrackerConfigError(
         `state type '${input.stateType}' for team '${input.teamKey}' was not resolved by discovery — unknown workflow state`,

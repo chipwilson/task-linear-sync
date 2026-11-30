@@ -36,7 +36,8 @@
     "defaultTeamKey": "TEAM-A",
     "defaultProject": "proj-alpha",
     "confirmationKey": "SYNC",
-    "descriptionNormalizationProfile": "default"
+    "descriptionNormalizationProfile": "default",
+    "maxTaskIssueDepth": 64
   },
   "metadata": {
     "scenario": "Feature 025 R3/R4: the checked parent create is failed by an injected error named TrackerConfigError (nothing dispatched) — intent terminal 'failed', ZERO carrier reconcile, subtree skipped, next run re-attempts and lands; child '1.1' rides the parent's subtree."

@@ -48,7 +48,6 @@ const CHECKED_TITLES: readonly string[] = [
   "Create deployment and monitoring setup",
 ];
 const OPEN_TITLE = "Implementation Plan";
-const ALL_TITLES = [...CHECKED_TITLES, OPEN_TITLE];
 
 function gates(world: EngineWorld, lowConfidencePresent: boolean): GateRequest {
   return {

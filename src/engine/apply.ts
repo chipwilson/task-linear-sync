@@ -38,6 +38,12 @@
  * terminal `indeterminate`: the subtree is skipped, the run CONTINUES (containment, not
  * abort — healthy tasks still land), and no replay EVER re-issues the create (resume
  * consults the terminal intent BEFORE any attempt; no second intent is ever written).
+ * 025 R3 refines the taxonomy: an error recognized by NAME as `TrackerConfigError` is a
+ * known NOTHING-DISPATCHED pre-dispatch failure — the intent goes terminal `failed`
+ * (replay allowed — R4), the reconcile is skipped, and `indeterminate` stays reserved for
+ * genuine post-dispatch ambiguity. Checked creates resolve their completion state through
+ * the live-snapshot name path BEFORE the intent (025 R1) — the hard-coded `stateType:
+ * "done"` that silently lost every checked create (TLF-001) is deleted.
  *
  * A mapped `fail` action aborts BEFORE the failing task's mutation ⇒ `status:"aborted"`:
  * applied steps stay journaled `applied`, nothing is auto-rolled-back (R6 — zero
@@ -135,7 +141,7 @@ import {
   writeRunReportWithMarker,
   type PlanReportAssertion,
 } from "./report.js";
-import { desiredCompletionStateName, resolveLaneState, resolveWorkflowStateId, stateMappingActive } from "./completion.js";
+import { desiredCompletionStateName, resolveCompletionState, resolveLaneState, resolveWorkflowStateId, stateMappingActive } from "./completion.js";
 import { resolveConfiguredNormalizer } from "./classify.js";
 import { normalizedContentHash } from "./normalize.js";
 import { synthesizeConflictMarkerBlock } from "./markers.js";
@@ -875,13 +881,25 @@ function screenText(screener: SecurityScreener, text: string): string {
   return screener.screen(text).output;
 }
 
+/**
+ * Error recognition by stable `name` (025 R3) — the frozen cross-module convention from
+ * `src/cli/exit-codes.ts`: tracker error classes override `name` at construction, and
+ * the engine stays off the tracker's concrete import graph (frozen-imports contract).
+ */
+function isErrorNamed(error: unknown, ...names: string[]): boolean {
+  return error instanceof Error && names.includes(error.name);
+}
+
 // ─────────────────────────────────────────────────────────── create flow
 
 async function runCreateFlow(context: RunContext, flow: TaskFlow, ledger: StepLedger): Promise<void> {
   const uuid = flow.task.stableUuid;
 
   // ── Replay guard FIRST (FR-012): a terminal `indeterminate` intent forbids ANY
-  //    further attempt AND any second intent — a resume consults this and stops. ───────
+  //    further attempt AND any second intent — a resume consults this and stops.
+  //    025 R4: a terminal `failed` intent (nothing-dispatched pre-dispatch refusal) is
+  //    DELIBERATELY NOT consulted — the guard reads `pending`/`indeterminate` only, so a
+  //    failed uuid re-attempts cleanly on a later run. ─────────────────────────────────
   const intents = await listIntentsByTask(context.deps.state, uuid);
   const open = intents.find((i) => i.status === "pending");
   const terminal = intents.find((i) => i.status === "indeterminate");
@@ -962,6 +980,31 @@ async function runCreateFlow(context: RunContext, flow: TaskFlow, ledger: StepLe
     }
   }
 
+  // 025 R1/T013 — the CHECKED-create completion state resolves through the same
+  // live-snapshot, name-based path the update flow uses, BEFORE the intent (mirroring the
+  // lane block above): mapping active ⇒ pass the snapshot-resolved REAL state type
+  // (parity with the lane path; a lane label keeps C6.1 authority — no double resolve);
+  // mapping inactive ⇒ omit `stateType` (tracker default; a checkbox derives no state
+  // when mapping is off — C3.2 parity with the update side); unresolvable configured
+  // name ⇒ the cell fails with a sanitized detail, NO intent is written, and ZERO port
+  // calls happen for this cell (contract C1.1–C1.3). The deleted hard-coded
+  // (TLF-001) never returns: only snapshot-resolved real values ride
+  // the create input.
+  let checkedStateType: string | undefined;
+  if (flow.task.checked === true && createLaneLabel === undefined && stateMappingActive(context.config, teamKey)) {
+    try {
+      checkedStateType = resolveCompletionState(context.config, context.snapshot, teamKey, true).stateType;
+    } catch {
+      context.outcomes.set(uuid, {
+        taskUuid: uuid,
+        decision: "create",
+        status: "failed",
+        detail: "completion mapping: the live workflow snapshot does not resolve the configured completion state — no issue was created",
+      });
+      return;
+    }
+  }
+
   // ── (a) Intent BEFORE attempt (durable; the crash window is an intent without result).
   const intent = await writeCreateIntentBeforeAttempt(context.deps.state, {
     intentId: intentIdFor(context.plan.planId, uuid),
@@ -980,10 +1023,31 @@ async function runCreateFlow(context: RunContext, flow: TaskFlow, ledger: StepLe
       projectId,
       title,
       description,
-      ...(laneStateType !== undefined ? { stateType: laneStateType } : flow.task.checked === true ? { stateType: "done" } : {}),
+      ...(laneStateType !== undefined ? { stateType: laneStateType } : checkedStateType !== undefined ? { stateType: checkedStateType } : {}),
       ...(parentId !== undefined ? { parentId } : {}),
     });
-  } catch {
+  } catch (error) {
+    if (isErrorNamed(error, "TrackerConfigError")) {
+      // 025 R3/T014 — an error recognized by stable NAME (the exit-codes.ts cross-module
+      // convention; the engine never imports tracker classes) is a KNOWN nothing-dispatched
+      // pre-dispatch failure: the tracker never received the request, so the intent goes
+      // terminal `failed` (audit-retained, replay allowed — R4) and the carrier reconcile
+      // is SKIPPED entirely (zero carriers are guaranteed). `indeterminate` stays reserved
+      // for genuine post-dispatch ambiguity (FR-003; the crash-window branch below is
+      // byte-identical).
+      await updateCreateIntentStatus(context.deps.state, intent.intentId, "failed");
+      context.outcomes.set(uuid, {
+        taskUuid: uuid,
+        decision: "create",
+        status: "failed",
+        detail: screenText(
+          context.screener,
+          `create refused before dispatch (TrackerConfigError: ${error instanceof Error ? error.message : String(error)}) — ` +
+            "nothing was dispatched, no reconcile is attempted; the intent is terminal 'failed' and a later run re-attempts (025 R3)",
+        ),
+      });
+      return;
+    }
     view = null; // The outcome is UNKNOWN (crash window) — reconcile, never re-attempt.
   }
 

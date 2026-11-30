@@ -59,12 +59,14 @@ test("pre-dispatch TrackerConfigError ⇒ intent 'failed' (never indeterminate),
     const failingPort: LinearPort = {
       ...w.port,
       async createIssue(input: CreateIssueInput) {
-        if (armed && input.title === "Provision the containment probe") {
-          armed = false;
+        if (input.title === "Provision the containment probe") {
           attempts += 1;
-          throw trackerConfigErrorShaped(
-            "state type 'completed' for team 'TEAM-A' was not resolved by discovery — unknown workflow state",
-          );
+          if (armed) {
+            armed = false;
+            throw trackerConfigErrorShaped(
+              "state type 'completed' for team 'TEAM-A' was not resolved by discovery — unknown workflow state",
+            );
+          }
         }
         return w.port.createIssue(input);
       },
@@ -90,11 +92,14 @@ test("pre-dispatch TrackerConfigError ⇒ intent 'failed' (never indeterminate),
     assert.equal(attempts, 1, "exactly one create attempt (never retried)");
 
     // Intent: terminal `failed` — NEVER `indeterminate` (FR-003); zero carrier reconciles.
+    // The bootstrap heading page ('Containment Probe Plan') lands its own create; the
+    // failed parent is the ONLY intent in the refusal posture.
     const intents = readIntents(w);
-    assert.equal(intents.length, 1, "one intent was written (the failed parent)");
-    assert.equal(intents[0]!.status, "failed", "terminal 'failed' status (data-model §1)");
+    assert.equal(intents.length, 2, "two intents: the landed heading page plus the failed parent");
+    assert.equal(intents.filter((i) => i.status === "failed").length, 1, "terminal 'failed' status (data-model §1)");
+    assert.equal(intents.filter((i) => i.status === "indeterminate").length, 0, "never 'indeterminate' (FR-003)");
     assert.equal(callsOf(w, "findIssuesByAttachmentUrl").length, 0, "the config-error branch skips reconcile entirely (R3)");
-    assert.equal(w.fake.world.issues.size, 0, "nothing exists tracker-side");
+    assert.equal(w.fake.world.issues.size, 1, "only the heading page exists tracker-side — the parent and child do not");
 
     // ── Run 2: replay allowed — the guard ignores `failed`; fresh intent lands. ─────
     w.clock.advanceMs(60_000);
@@ -102,16 +107,16 @@ test("pre-dispatch TrackerConfigError ⇒ intent 'failed' (never indeterminate),
     const applied2 = await engine.applySyncPlan(plan2, gates(w, plan2.lowConfidencePresent));
     assert.ok(applied2.operations.length > 0);
     assert.ok(
-      applied2.operations.every((o) => o.status === "applied"),
-      `the re-run lands every cell: ${JSON.stringify(applied2.operations)}`,
+      applied2.operations.every((o) => o.status === "applied" || (o.status === "skipped" && o.decision === "no-change")),
+      `the re-run lands every create cell (the page is a no-change skip): ${JSON.stringify(applied2.operations)}`,
     );
     assert.equal(attempts, 2, "the create RE-ATTEMPTED (replay guard ignores 'failed')");
     const intents2 = readIntents(w);
-    assert.equal(intents2.length, 2, "the failed row is audit-retained; the fresh attempt writes a NEW intent row");
+    assert.equal(intents2.length, 4, "audit-retained: page + failed parent + retried parent + child rows");
     assert.equal(intents2.filter((i) => i.status === "failed").length, 1);
-    assert.equal(intents2.filter((i) => i.status === "confirmed-created").length, 1);
+    assert.equal(intents2.filter((i) => i.status === "confirmed-created").length, 3, "page, parent retry, and child all confirmed");
     assert.equal(intents2.filter((i) => i.status === "indeterminate").length, 0, "no indeterminate was ever manufactured");
-    assert.equal(w.fake.world.issues.size, 2, "parent and child both landed");
+    assert.equal(w.fake.world.issues.size, 3, "page, parent, and child all landed");
   } finally {
     await w.dispose();
   }

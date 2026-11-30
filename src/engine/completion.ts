@@ -185,10 +185,32 @@ export function resolveLaneState(
  * fallback, no snapshot content echo.
  */
 export function resolveCompletionState(
-  _config: ResolvedConfig,
-  _snapshot: ReadonlyArray<TeamMetadataCollections>,
-  _teamKey: string,
-  _checked: boolean,
+  config: ResolvedConfig,
+  snapshot: ReadonlyArray<TeamMetadataCollections>,
+  teamKey: string,
+  checked: boolean,
 ): LaneState {
-  throw new EngineError("not implemented: resolveCompletionState (025 T011)");
+  // Configured per-team NAME first (unknown team / blank-null name ⇒ sanitized
+  // EngineError from the shared resolver — identities only, no default-team fallback).
+  const stateName = desiredCompletionStateName(config, teamKey, checked);
+  // Then the live snapshot RECORD (exact, case-sensitive, WITHIN the team — the same
+  // lookup `resolveWorkflowStateId` performs, extended to carry the full record so the
+  // create input can pass the REAL type). An absent team or missing state throws the
+  // sanitized `EngineError` (plan-time validation posture, R7) — never a guess.
+  const team = snapshot.find((collections) => collections.teamKey === teamKey);
+  if (team === undefined) {
+    throw new EngineError(
+      `completion mapping: the workflow-state snapshot carries no team '${teamKey}' — ` +
+        `configured state '${stateName}' cannot be resolved to a live record (plan-time validation failure)`,
+    );
+  }
+  const state = team.workflowStates.find((candidate) => candidate.name === stateName);
+  if (state === undefined) {
+    throw new EngineError(
+      `completion mapping: configured workflow-state name '${stateName}' does not exist in team ` +
+        `'${teamKey}' (exact, case-sensitive match required) — plan-time validation failure, ` +
+        `not a mutation-time surprise (R7)`,
+    );
+  }
+  return { stateId: state.id, stateName: state.name, stateType: state.type };
 }
