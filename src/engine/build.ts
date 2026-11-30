@@ -372,6 +372,10 @@ function buildEntry(unit: TaskUnit, context: EntryContext): EntryBuild {
   const assertions: PlanReportAssertion[] = [];
   let decision: PlanDecision;
   let unresolvedConflict: boolean | undefined;
+  // 025 R6/T017 — the conflict branch's resolved action + effect, consumed by the
+  // post-branch title-channel pass below (mutable vs deferred classification).
+  let conflictAction: string | undefined;
+  let conflictRenderFile = false;
 
   if (outcome.unresolvedConflict) {
     // ── FR-007 / matrix §4 freeze — plan-side: nothing consulted, nothing planned. ──
@@ -397,6 +401,8 @@ function buildEntry(unit: TaskUnit, context: EntryContext): EntryBuild {
       ...(checkpoint !== undefined ? { checkpointIssueUpdatedAt: checkpoint.issueUpdatedAt } : {}),
     });
     const applied = appliedAction(task.stableUuid, outcome.descriptionConflict, resolved);
+    conflictAction = applied.action;
+    conflictRenderFile = resolved.effect === "render-file";
     labels.push(`conflict:${applied.conflictType}`, `action:${applied.action}`);
     if (applied.degraded) labels.push("degraded:true");
     labels.push(`reason:${applied.reason}`);
@@ -494,6 +500,27 @@ function buildEntry(unit: TaskUnit, context: EntryContext): EntryBuild {
         assertions.push({ guarantee: "lane-state-validation", status: "fail", detail: error.message });
       }
       }
+    }
+  }
+
+  // 025 R6/T017 — post-branch title-channel pass (contracts/plan-entry-title-consistency.md C1,
+  // placed beside the lane-state block — the shipped "add a channel to mutable cells"
+  // precedent). The conflict path freezes DESCRIPTION semantics only; a title drift on a
+  // conflict cell whose action pushes to the issue rides the SAME updateIssue patch as the
+  // description (the fleet's 473-row class: title drift asserted, channel silently dropped).
+  // Frozen cells never gain a channel — they gain exactly one verbatim `title-deferred:*`
+  // label instead, so the plan is honest instead of silent. Creates sit outside the rule
+  // (the created issue carries the derived title directly); I-T1/I-T2 (data-model §2).
+  if (matched && !isCreate && outcome.titleChanged) {
+    if (decision === "skip-unresolved") {
+      labels.push("title-deferred:frozen-unresolved-block");
+    } else if (conflictAction === "skip") {
+      labels.push("title-deferred:conflict-skip");
+    } else if (conflictRenderFile) {
+      labels.push("title-deferred:conflict-render-file");
+    } else if (decision === "update" || decision === "no-change" || decision === "conflict") {
+      if (!changedFields.includes("title")) changedFields.push("title"); // dedup vs the drift-branch push
+      if (decision === "no-change") decision = "update"; // a mutating channel promotes the cell
     }
   }
 
@@ -733,6 +760,43 @@ export async function buildSyncPlan(
     const built = buildEntry(unit, context);
     entries.push(built.entry);
     validationAssertions.push(...built.assertions);
+  }
+
+  // 025 T018 — `title-channel-consistency` (contracts/plan-entry-title-consistency.md C2;
+  // mirrors the completion/lane-state validation pattern): I-T1 aggregated per plan —
+  // every entry asserting `title-changed` carries the `title` channel or a
+  // `title-deferred:*` label. Deferrals ⇒ one aggregated PASS naming the causes
+  // (emitted only when N ≥ 1 — clean plans stay byte-identical, FR-009). Unlabeled
+  // disagreement (the fleet's 473-row class) ⇒ FAIL; by-construction unreachable after
+  // the T017 post-branch pass — this guards future branch edits.
+  {
+    const driftCells = entries.filter((entry) => entry.reasons.includes("title-changed"));
+    const offenders = driftCells.filter(
+      (entry) => !entry.changedFields.includes("title") && !entry.reasons.some((r) => r.startsWith("title-deferred:")),
+    );
+    if (offenders.length > 0) {
+      validationAssertions.push({
+        guarantee: "title-channel-consistency",
+        status: "fail",
+        detail: `${offenders.length} cell(s) assert title drift without a title channel or deferral label`,
+      });
+    } else {
+      const causes = [
+        ...new Set(
+          driftCells.flatMap((entry) =>
+            entry.reasons.filter((r) => r.startsWith("title-deferred:")).map((r) => r.slice("title-deferred:".length)),
+          ),
+        ),
+      ].sort();
+      const deferredCount = driftCells.filter((entry) => entry.reasons.some((r) => r.startsWith("title-deferred:"))).length;
+      if (deferredCount > 0) {
+        validationAssertions.push({
+          guarantee: "title-channel-consistency",
+          status: "pass",
+          detail: `title drift deferred for ${deferredCount} cell(s): ${causes.join(", ")}`,
+        });
+      }
+    }
   }
 
   // Unmapped issues — separate report section (009 FR-007); titles screened.

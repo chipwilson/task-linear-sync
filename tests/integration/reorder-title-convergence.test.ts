@@ -83,8 +83,11 @@ test("reorder re-key converges in ≤ 2 rounds: conflict cells push title+descri
     }
 
     // The journal shows the title mutation op (per-field before/after snapshots).
-    const journal = await openRunJournal<{ steps: { afterSnapshot?: { kind: string; fields?: Record<string, unknown> } }[] }>(w, applied1.runId);
-    const titleOps = journal.steps.filter((s) => s.afterSnapshot?.kind === "update-issue" && s.afterSnapshot.fields?.title !== undefined);
+    const doc = await openRunJournal<unknown>(w, applied1.runId);
+    const steps = (Array.isArray(doc) ? doc : (doc as { steps: unknown[] }).steps) as {
+      afterSnapshot?: { kind: string; fields?: Record<string, unknown> };
+    }[];
+    const titleOps = steps.filter((s) => s.afterSnapshot?.kind === "update-issue" && s.afterSnapshot.fields?.title !== undefined);
     assert.equal(titleOps.length, 2, "the journal carries the title mutation op for both cells");
 
     // ── Round 2: zero-diff convergence (≤ 2 rounds, SC-002). ─────────────────────────
