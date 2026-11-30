@@ -128,6 +128,8 @@ export interface PlanReportJson {
   }>;
   /** Issues with no task mapping, separate section (009 FR-007). */
   readonly unmapped: readonly UnmappedIssue[];
+  /** 025 T024 — apply-run only: degradations projection; ABSENT on clean runs and plans. */
+  readonly degradations?: RunDegradations;
 }
 
 /** Written artifact pair (absolute state-directory paths; ApplyResult.reportPaths shape). */
@@ -228,11 +230,30 @@ function toReportUnmapped(issue: UnmappedIssue): UnmappedIssue {
   };
 }
 
+/**
+ * 025 T024 (contracts/run-verdict-and-exit.md C1.3) — apply-only run-report projection
+ * of the run's DegradationFindings (data-model §3). ABSENT on clean runs (byte-identical
+ * posture, FR-009) and never present on plan reports.
+ */
+export interface RunDegradations {
+  readonly count: number;
+  readonly byKind: Readonly<Record<string, number>>;
+  readonly entries: ReadonlyArray<{
+    readonly taskUuid: string;
+    readonly kind: "create-lost" | "create-indeterminate" | "channel-not-applied";
+    readonly field?: "title" | "description" | "state";
+    readonly cause: string;
+  }>;
+}
+
 /** Options for {@link buildPlanReportJson}. */
 export interface PlanReportBuildOptions {
   /** Pipeline-level pass/fail guarantees (e.g. zero-mutation evidence from the build
    *  lane) merged BEFORE the structural assertions the assembler computes itself. */
   readonly assertions?: readonly PlanReportAssertion[];
+  /** 025 T024 — apply-lane only: the degradations projection; omitted ⇒ the field is
+   *  ABSENT (plan reports never carry it). */
+  readonly degradations?: RunDegradations;
 }
 
 /**
@@ -279,6 +300,8 @@ export function buildPlanReportJson(plan: Plan, options?: PlanReportBuildOptions
     securityAssertions: [...(options?.assertions ?? []), ...structuralAssertions(groups)],
     groups,
     unmapped: plan.unmappedIssues.map(toReportUnmapped),
+    // 025 T024 — apply-only projection; ABSENT (not empty) when the lane has none.
+    ...(options?.degradations !== undefined ? { degradations: options.degradations } : {}),
   };
 }
 

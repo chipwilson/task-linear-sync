@@ -81,5 +81,8 @@ export const applyHandler: CommandHandler = async (run) => {
     run.out.write(`report ${result.reportPaths.json}`);
     run.out.write(`report ${result.reportPaths.markdown}`);
   }
-  return ExitCode.SUCCESS;
+  // 025 T025 (contracts/run-verdict-and-exit.md C3): a completed-but-degraded run exits
+  // 9 AFTER the unchanged counters/report-path lines — "journal complete and consistent,
+  // this run did NOT converge; inspect Degradations". Refused/aborted returned earlier.
+  return result.status === "degraded" ? ExitCode.RUN_DEGRADED : ExitCode.SUCCESS;
 };

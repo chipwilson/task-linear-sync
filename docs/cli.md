@@ -156,6 +156,7 @@ These five route through the `QueueSurface` seam, not the engine:
 | 6 | `LOCK_HELD` | another sync holds the lock — reported, never waited on or stolen |
 | 7 | `SURFACE_UNAVAILABLE` | queue command while `task-linear-sync/queue` (010) is absent |
 | 8 | `CHECK_FINDINGS` | `check` only: findings present in the report |
+| 9 | `RUN_DEGRADED` | applying run COMPLETED but ≥1 degradation: failed/indeterminate creates or a planned, not-applied channel — the report's `Degradations` section names them; safe to re-run (025) |
 
 No code outside this table is ever returned.
 
