@@ -218,3 +218,33 @@ test("titles roundtrip — the mirrored tracker title re-derives to itself witho
     assert.equal(deriveTitle(mirroredTask, cfg).finalTitle, once, `mirror re-derive compounded: ${once}`);
   }
 });
+
+test("titles roundtrip — 026 default preset: absent member equals explicit feature-prefixed across the 10-cycle property (issue-title-preset.md §4/§5)", () => {
+  // The shipped default IS "feature-prefixed": a slice without the preset member and one
+  // carrying it explicitly must be byte-identical on every generated task, every cycle —
+  // decoration lands exactly once and never compounds over 10 mirror round trips.
+  const absentSlice = makeTitleSlice();
+  const explicitSlice = makeTitleSlice({ issueTitlePreset: "feature-prefixed" });
+  for (const task of generateTasks(96)) {
+    let absent = task;
+    let explicit = task;
+    for (let cycleNumber = 1; cycleNumber <= 10; cycleNumber++) {
+      const a = cycle(absent, absentSlice);
+      const b = cycle(explicit, explicitSlice);
+      assert.equal(
+        a.mirrored,
+        b.mirrored,
+        `[cycle ${cycleNumber}] absent preset drifted from explicit 'feature-prefixed': ${JSON.stringify([a.mirrored, b.mirrored])}`,
+      );
+      if (task.featureName !== undefined && task.featureName !== "" && a.mirrored.trim() !== "") {
+        assert.equal(
+          countOccurrences(a.mirrored, `${task.featureName}: `),
+          1,
+          `[cycle ${cycleNumber}] default preset must decorate exactly once: ${JSON.stringify(a.mirrored)}`,
+        );
+      }
+      absent = a.next;
+      explicit = b.next;
+    }
+  }
+});
