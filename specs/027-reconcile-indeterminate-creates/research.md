@@ -143,6 +143,21 @@ run (FR-003); bounded cost is ≤ 2 lookups per re-resolvable intent per run
 (SC-005), never a project-wide scan (the search is one
 `findIssuesByAttachmentUrl` by canonical URL).
 
+**Re-report posture on later runs (premise correction, verified against
+shipped 0.9.0)**: on a contained lane, 0.9.0's later applies record the
+heading task as `skipped` and the run exits 0 — the non-convergence is
+reported only by independent verification, not by the run itself (the spec's
+fleet narrative overstates this as "exit 9 on every re-run"). The normative
+acceptance text is precise, though: US2-AC3/US3-AC1/US4-3 require every run
+that finds an unresolved indeterminate to report it honestly (failed cell,
+finding, exit 9), while FR-002/clarification-1 freeze the LEGACY posture.
+Resolution: `permanently-contained` / `guarded-re-dispatch-granted` rows
+written by this feature's classification path surface a `failed` cell
+(cause keeps the `"outcome indeterminate"` discriminator) on every apply
+that walks the chain, so the run is honestly degraded each time; LEGACY
+rows (no `ambiguityClass`) keep the 0.9.0 `skipped` skip text byte-
+identically. A fully converged run stays byte-identical to 0.9.0 (SC-004).
+
 **Rationale**: all healing belongs in the guard's exact location because
 that is where 0.9.0 stops the lane; every recovery branch lands through the
 existing `landIssue`/`skipOutcome` posture, so subtree skipping (the

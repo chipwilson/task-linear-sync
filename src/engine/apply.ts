@@ -61,7 +61,7 @@ import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Checkpoint } from "../domain/checkpoint.js";
-import type { LastRunMarker } from "../domain/run-records.js";
+import type { CreateIntent, LastRunMarker } from "../domain/run-records.js";
 import type { Plan, StoredPlan } from "../domain/plan.js";
 import type { Task } from "../domain/task.js";
 import type { SyncHistoryEvent, SyncHistoryEventKind, SyncStatePayload } from "../domain/state-payload.js";
@@ -72,6 +72,7 @@ import { validatePlanReference } from "../gates/gates.js";
 import { acquireRunLock, releaseRunLock } from "../state/lock.js";
 import {
   listIntentsByTask,
+  transitionCreateIntent,
   updateCreateIntentStatus,
   writeCreateIntentBeforeAttempt,
 } from "../state/intent.js";
@@ -141,6 +142,7 @@ import {
   renderPlanReportMarkdown,
   writeRunReportWithMarker,
   type PlanReportAssertion,
+  type ReconciliationEntry,
   type RunDegradations,
 } from "./report.js";
 import { desiredCompletionStateName, resolveCompletionState, resolveLaneState, resolveWorkflowStateId, stateMappingActive } from "./completion.js";
@@ -224,6 +226,12 @@ interface RunContext {
    * carries only what only the mutation pass can know, in mutation (flow) order.
    */
   degradations: DegradationFinding[];
+  /**
+   * 027 FR-011 — healings performed THIS run (cross-run carrier adoption or a landed
+   * guarded re-dispatch), in flow order. Surfaced additively in the run report's
+   * `reconciliations` projection; absent (never empty) when nothing healed.
+   */
+  reconciliations: ReconciliationEntry[];
 }
 
 /**
@@ -407,6 +415,7 @@ async function runUnderLock(
     aborted: false,
     screeningBlocked: false,
     degradations: [],
+    reconciliations: [],
   };
   const ledger = buildLedger(planned.ops);
 
@@ -910,46 +919,42 @@ function isErrorNamed(error: unknown, ...names: string[]): boolean {
 async function runCreateFlow(context: RunContext, flow: TaskFlow, ledger: StepLedger): Promise<void> {
   const uuid = flow.task.stableUuid;
 
-  // ── Replay guard FIRST (FR-012): a terminal `indeterminate` intent forbids ANY
-  //    further attempt AND any second intent — a resume consults this and stops.
-  //    025 R4: a terminal `failed` intent (nothing-dispatched pre-dispatch refusal) is
-  //    DELIBERATELY NOT consulted — the guard reads `pending`/`indeterminate` only, so a
-  //    failed uuid re-attempts cleanly on a later run. ─────────────────────────────────
+  // ── Replay guard / cross-run re-resolution (027 C2.1) FIRST: a terminal `indeterminate`
+  //    intent still forbids blind replay (FR-012), but feature 027 walks the task's intent
+  //    chain before stopping:
+  //      • a `pending` row (incl. a crashed GUARDED re-dispatch) reconciles once by
+  //        canonical identity — never re-attempted — and its terminal classification
+  //        hardens born-of-guarded-attempt rows to permanent containment (the one guarded
+  //        attempt is spent either way — C2.3);
+  //      • a LEGACY terminal row (no `ambiguityClass` — written before feature 027) keeps
+  //        the 0.9.0 skip posture byte-identically and is never re-probed (FR-002);
+  //      • a `re-resolvable` row gets ONE identity probe this run — one carrier adopts,
+  //        ≥2 contain, zero goes to the evidence-guarded re-dispatch protocol (C2.2/C2.3);
+  //      • terminal-contained rows (`permanently-contained`, `guarded-re-dispatch-granted`)
+  //        surface an honest `failed` cell every run they are walked (research R5:
+  //        unresolved new-class indeterminates are degradations, not silences).
+  //    025 R4 unchanged: a terminal `failed` intent (nothing-dispatched pre-dispatch
+  //    refusal) is DELIBERATELY NOT consulted — a failed uuid re-attempts cleanly. ──────
   const intents = await listIntentsByTask(context.deps.state, uuid);
   const open = intents.find((i) => i.status === "pending");
-  const terminal = intents.find((i) => i.status === "indeterminate");
-  if (terminal !== undefined) {
-    skipOutcome(context, flow, "prior create outcome indeterminate — replay permanently prohibited (FR-012); subtree remains skipped");
+  if (open !== undefined) {
+    await reconcilePendingCreate(context, flow, open, ledger);
     return;
   }
-  if (open !== undefined) {
-    // A pending intent from a crashed run: reconcile ONCE by canonical identity, NEVER
-    // re-attempt; unreconcilable ⇒ terminal indeterminate (same containment posture).
-    const carriers = await carriersFor(context.deps.port, context.config, uuid);
-    if (carriers.length === 1) {
-      const adopted = await context.deps.port.getIssue(carriers[0]!.id);
-      if (adopted !== null) {
-        await updateCreateIntentStatus(context.deps.state, open.intentId, "confirmed-created");
-        await landIssue(context, flow, adopted, open.intentId, ledger, true);
-        context.outcomes.set(uuid, {
-          taskUuid: uuid,
-          decision: "create",
-          status: "applied",
-          issueId: adopted.id,
-          detail: "crashed create reconciled by canonical attachment URL — existing issue adopted (FR-012)",
-        });
-        return;
-      }
-    }
-    await updateCreateIntentStatus(context.deps.state, open.intentId, "indeterminate");
-    skipOutcome(context, flow, indeterminateDetail(carriers.length, "prior create"));
-    return;
+  const indeterminates = intents.filter((i) => i.status === "indeterminate");
+  const latest = indeterminates.length > 0 ? indeterminates[indeterminates.length - 1] : undefined;
+  if (latest !== undefined) {
+    const contained = await reResolveIndeterminate(context, flow, latest, intents, ledger);
+    if (contained) return;
+    // (US2 AC4) a definite nothing-dispatched failure of the guarded re-dispatch: the
+    // lane re-attempts NOW as a normal fresh create under a NEW intent (known-failure,
+    // replay-allowed posture — the original's guarded attempt remains spent).
   }
 
   const teamKey = flow.routing.teamKey;
   const projectId = createProject(context, flow);
-  const title = screenText(context.screener, flow.baseTitle);
-  const description = desiredIssueDescription(context, flow);
+  // (027) title/description screening moved into `dispatchCreateAttempt` — the same
+  // values, shared with the guarded re-dispatch path.
 
   // 024 T009 durable-anchor guard: with default-on mapping a mapped lane can place an
   // issue in a state the sync scope EXCLUDES via `ignoredStateTypes` (canceled→
@@ -976,48 +981,14 @@ async function runCreateFlow(context: RunContext, flow: TaskFlow, ledger: StepLe
     }
   }
 
-  // 023 C6.3 — a lane-labeled create goes straight into the MAPPED state (the tracker
-  // default otherwise). Resolution happens BEFORE the intent and the single attempt, so
-  // a dead lane name fails the cell without ever creating an issue.
-  const createLaneLabel = flow.entry.reasons.find((r) => r.startsWith("lane:"));
-  let laneStateType: string | undefined;
-  if (createLaneLabel !== undefined && stateMappingActive(context.config, teamKey)) {
-    try {
-      laneStateType = resolveLaneState(context.config, context.snapshot, teamKey, createLaneLabel.slice("lane:".length))?.stateType;
-    } catch {
-      context.outcomes.set(uuid, {
-        taskUuid: uuid,
-        decision: "create",
-        status: "failed",
-        detail: "lane-state mapping: the live workflow snapshot does not resolve the mapped lane state — no issue was created",
-      });
-      return;
-    }
-  }
-
-  // 025 R1/T013 — the CHECKED-create completion state resolves through the same
-  // live-snapshot, name-based path the update flow uses, BEFORE the intent (mirroring the
-  // lane block above): mapping active ⇒ pass the snapshot-resolved REAL state type
-  // (parity with the lane path; a lane label keeps C6.1 authority — no double resolve);
-  // mapping inactive ⇒ omit `stateType` (tracker default; a checkbox derives no state
-  // when mapping is off — C3.2 parity with the update side); unresolvable configured
-  // name ⇒ the cell fails with a sanitized detail, NO intent is written, and ZERO port
-  // calls happen for this cell (contract C1.1–C1.3). The deleted hard-coded
-  // (TLF-001) never returns: only snapshot-resolved real values ride
-  // the create input.
-  let checkedStateType: string | undefined;
-  if (flow.task.checked === true && createLaneLabel === undefined && stateMappingActive(context.config, teamKey)) {
-    try {
-      checkedStateType = resolveCompletionState(context.config, context.snapshot, teamKey, true).stateType;
-    } catch {
-      context.outcomes.set(uuid, {
-        taskUuid: uuid,
-        decision: "create",
-        status: "failed",
-        detail: "completion mapping: the live workflow snapshot does not resolve the configured completion state — no issue was created",
-      });
-      return;
-    }
+  // 023 C6.3 / 025 R1 — lane + checked state resolution BEFORE the intent and the single
+  // attempt (027: extracted to `resolveCreateStateType`, shared verbatim with the
+  // guarded re-dispatch — a dead lane/completion name fails the cell without ever
+  // creating an issue; details unchanged).
+  const stateResolution = resolveCreateStateType(context, flow);
+  if ("failure" in stateResolution) {
+    context.outcomes.set(uuid, { taskUuid: uuid, decision: "create", status: "failed", detail: stateResolution.failure });
+    return;
   }
 
   // ── (a) Intent BEFORE attempt (durable; the crash window is an intent without result).
@@ -1029,38 +1000,63 @@ async function runCreateFlow(context: RunContext, flow: TaskFlow, ledger: StepLe
     targetProject: projectId,
   });
 
-  // ── (b) EXACTLY ONE attempt — never retried; a throw reconciles by canonical URL. ──
+  // ── (b)+(c) EXACTLY ONE attempt + one canonical-identity reconcile, CLASSIFIED (027
+  //    US4) — the shared single-attempt posture, reused verbatim by the guarded
+  //    re-dispatch (contracts/cross-run-reconciliation.md C2.3 step 5). ────────────────
+  await dispatchCreateAttempt(context, flow, intent, ledger, stateResolution.stateType, false);
+}
+
+/**
+ * 027 — the single-attempt create posture, shared by the fresh path and the guarded
+ * re-dispatch (C2.3 step 5): (b) EXACTLY ONE `createIssue` (never retried), then (c)
+ * one canonical-identity reconcile, CLASSIFIED (FR-001) into zero-carrier /
+ * multi-carrier / search-failure. `bornOfGuardedAttempt` marks the row the one guarded
+ * re-dispatch rode: its ambiguous outcome hardens to permanent containment (FR-007 —
+ * a second re-dispatch is structurally impossible); its definite nothing-dispatched
+ * failure takes the existing known-failure replay-allowed posture (US2 AC4).
+ */
+async function dispatchCreateAttempt(
+  context: RunContext,
+  flow: TaskFlow,
+  intent: CreateIntent,
+  ledger: StepLedger,
+  stateType: string | undefined,
+  bornOfGuardedAttempt: boolean,
+): Promise<void> {
+  const uuid = flow.task.stableUuid;
+
   let view: IssueView | null = null;
   try {
     const parentId = await resolvedParentIssueId(context, flow);
     view = await context.deps.port.createIssue({
-      teamKey,
-      projectId,
-      title,
-      description,
-      ...(laneStateType !== undefined ? { stateType: laneStateType } : checkedStateType !== undefined ? { stateType: checkedStateType } : {}),
+      teamKey: intent.targetTeamKey,
+      projectId: intent.targetProject,
+      title: screenText(context.screener, flow.baseTitle),
+      description: desiredIssueDescription(context, flow),
+      ...(stateType !== undefined ? { stateType } : {}),
       ...(parentId !== undefined ? { parentId } : {}),
     });
   } catch (error) {
     if (isErrorNamed(error, "TrackerConfigError")) {
-      // 025 R3/T014 — an error recognized by stable NAME (the exit-codes.ts cross-module
-      // convention; the engine never imports tracker classes) is a KNOWN nothing-dispatched
-      // pre-dispatch failure: the tracker never received the request, so the intent goes
-      // terminal `failed` (audit-retained, replay allowed — R4) and the carrier reconcile
-      // is SKIPPED entirely (zero carriers are guaranteed). `indeterminate` stays reserved
-      // for genuine post-dispatch ambiguity (FR-003; the crash-window branch below is
-      // byte-identical).
-      await updateCreateIntentStatus(context.deps.state, intent.intentId, "failed");
-      context.outcomes.set(uuid, {
-        taskUuid: uuid,
-        decision: "create",
-        status: "failed",
-        detail: screenText(
-          context.screener,
-          `create refused before dispatch (TrackerConfigError: ${error instanceof Error ? error.message : String(error)}) — ` +
-            "nothing was dispatched, no reconcile is attempted; the intent is terminal 'failed' and a later run re-attempts (025 R3)",
-        ),
-      });
+      // 025 R3/T014 — nothing-dispatched pre-dispatch failure: terminal `failed`
+      // (audit-retained, replay allowed), reconcile SKIPPED (zero carriers guaranteed).
+      // Posture byte-identical; 027 adds only the audit transition on guarded rows.
+      const detail = screenText(
+        context.screener,
+        `create refused before dispatch (TrackerConfigError: ${error instanceof Error ? error.message : String(error)}) — ` +
+          "nothing was dispatched, no reconcile is attempted; the intent is terminal 'failed' and a later run re-attempts (025 R3)",
+      );
+      if (bornOfGuardedAttempt) {
+        await transitionCreateIntent(
+          context.deps.state,
+          intent.intentId,
+          { status: "failed" },
+          { kind: "known-failure-replay-allowed", cause: detail },
+        );
+      } else {
+        await updateCreateIntentStatus(context.deps.state, intent.intentId, "failed");
+      }
+      context.outcomes.set(uuid, { taskUuid: uuid, decision: "create", status: "failed", detail });
       return;
     }
     view = null; // The outcome is UNKNOWN (crash window) — reconcile, never re-attempt.
@@ -1073,11 +1069,33 @@ async function runCreateFlow(context: RunContext, flow: TaskFlow, ledger: StepLe
     return;
   }
 
-  // ── (c) Reconcile ONCE by canonical attachment URL (never a second attempt). ───────
-  const carriers = await carriersFor(context.deps.port, context.config, uuid);
-  if (carriers.length === 1) {
-    const adopted = await context.deps.port.getIssue(carriers[0]!.id);
-    const carrier = adopted ?? carriers[0]!;
+  // (c) Reconcile ONCE by canonical attachment URL (never a second attempt) — 027 US4:
+  // the observation is CLASSIFIED; a failed search is never recorded as a zero result.
+  const probe = await probeCarriers(context.deps.port, context.config, uuid);
+  if ("searchFailure" in probe) {
+    const detail = screenText(context.screener, searchFailureDetail("create", probe.searchFailure));
+    await transitionCreateIntent(
+      context.deps.state,
+      intent.intentId,
+      {
+        status: "indeterminate",
+        ambiguityClass: "search-failure",
+        resolution: bornOfGuardedAttempt ? "permanently-contained" : "re-resolvable",
+        ambiguityCause: detail,
+      },
+      {
+        kind: "classified",
+        cause: `carrier search failed (${probe.searchFailure}) — no observation recorded; ${
+          bornOfGuardedAttempt ? "born of a guarded attempt — permanently contained (FR-007)" : "re-resolvable on a later gated run (US4)"
+        }`,
+      },
+    );
+    context.outcomes.set(uuid, { taskUuid: uuid, decision: "create", status: "failed", detail });
+    return;
+  }
+  if (probe.carriers.length === 1) {
+    const adopted = await context.deps.port.getIssue(probe.carriers[0]!.id);
+    const carrier = adopted ?? probe.carriers[0]!;
     await updateCreateIntentStatus(context.deps.state, intent.intentId, "confirmed-created");
     await landIssue(context, flow, carrier, intent.intentId, ledger, true);
     context.outcomes.set(uuid, {
@@ -1089,13 +1107,94 @@ async function runCreateFlow(context: RunContext, flow: TaskFlow, ledger: StepLe
     });
     return;
   }
-  await updateCreateIntentStatus(context.deps.state, intent.intentId, "indeterminate");
-  context.outcomes.set(uuid, {
-    taskUuid: uuid,
-    decision: "create",
-    status: "failed",
-    detail: indeterminateDetail(carriers.length, "create"),
-  });
+  const detail = indeterminateDetail(probe.carriers.length, "create");
+  await transitionCreateIntent(
+    context.deps.state,
+    intent.intentId,
+    {
+      status: "indeterminate",
+      ambiguityClass: probe.carriers.length >= 2 ? "multi-carrier" : "zero-carrier",
+      resolution: probe.carriers.length >= 2 || bornOfGuardedAttempt ? "permanently-contained" : "re-resolvable",
+      ambiguityCause: detail,
+    },
+    {
+      kind: "classified",
+      cause: `record-time class ${probe.carriers.length >= 2 ? "multi-carrier" : "zero-carrier"} — ${
+        bornOfGuardedAttempt
+          ? "guarded attempt spent: permanently contained (FR-007)"
+          : probe.carriers.length >= 2
+            ? "duplicate hazard: permanently contained (US3)"
+            : "re-resolvable on a later gated run (US1/US2)"
+      }`,
+    },
+  );
+  context.outcomes.set(uuid, { taskUuid: uuid, decision: "create", status: "failed", detail });
+}
+
+/**
+ * 027 — lane + checked-create state resolution (extracted verbatim from the 025
+ * `runCreateFlow` blocks: same precedence, same sanitized details) so the guarded
+ * re-dispatch resolves state EXACTLY like a first create would.
+ */
+function resolveCreateStateType(
+  context: RunContext,
+  flow: TaskFlow,
+): { stateType?: string } | { failure: string } {
+  const teamKey = flow.routing.teamKey;
+  const createLaneLabel = flow.entry.reasons.find((r) => r.startsWith("lane:"));
+  let laneStateType: string | undefined;
+  if (createLaneLabel !== undefined && stateMappingActive(context.config, teamKey)) {
+    try {
+      laneStateType = resolveLaneState(context.config, context.snapshot, teamKey, createLaneLabel.slice("lane:".length))?.stateType;
+    } catch {
+      return { failure: "lane-state mapping: the live workflow snapshot does not resolve the mapped lane state — no issue was created" };
+    }
+  }
+  let checkedStateType: string | undefined;
+  if (flow.task.checked === true && createLaneLabel === undefined && stateMappingActive(context.config, teamKey)) {
+    try {
+      checkedStateType = resolveCompletionState(context.config, context.snapshot, teamKey, true).stateType;
+    } catch {
+      return { failure: "completion mapping: the live workflow snapshot does not resolve the configured completion state — no issue was created" };
+    }
+  }
+  return { stateType: laneStateType ?? checkedStateType };
+}
+
+// ──────────────────────────────────────────── 027 carrier evidence (research R1)
+
+/**
+ * A carrier PROBE result: completed carriers, or EVIDENCE that the search itself
+ * failed. A failed lookup is never collapsed into a zero result again (FR-001) — the
+ * 0.9.0 `catch { return [] }` swallow was the root of the three-class collapse.
+ */
+type CarrierProbe = { carriers: IssueView[] } | { searchFailure: string };
+
+async function probeCarriers(port: LinearPort, config: ResolvedConfig, taskUuid: string): Promise<CarrierProbe> {
+  try {
+    return { carriers: await port.findIssuesByAttachmentUrl(canonicalAttachmentUrl(config, taskUuid)) };
+  } catch (error) {
+    return { searchFailure: sanitizeProbeFailure(error) };
+  }
+}
+
+/** Sanitized, bounded search-failure text: stable error NAME + trimmed message, no payloads. */
+function sanitizeProbeFailure(error: unknown): string {
+  const name = error instanceof Error && error.name.length > 0 ? error.name : "Error";
+  const message = error instanceof Error ? error.message : String(error);
+  const bounded = message.replace(/\s+/g, " ").slice(0, 180);
+  return `${name}: ${bounded}`;
+}
+
+/**
+ * 027 FR-010/FR-014 — class-honest cause for a FAILED carrier search: keeps the
+ * `"outcome indeterminate"` kind discriminator, never says "no carrier reconciled".
+ */
+function searchFailureDetail(label: string, failure: string): string {
+  return (
+    `${label} outcome indeterminate (carrier search failed (${failure}) — no observation recorded) — ` +
+    "subtree skipped, exactly-one-attempt honored, replay permanently prohibited (FR-012)"
+  );
 }
 
 function indeterminateDetail(carrierCount: number, label: string): string {
@@ -1105,12 +1204,329 @@ function indeterminateDetail(carrierCount: number, label: string): string {
   );
 }
 
+/**
+ * The 024 durable-anchor guard's view (PRE-dispatch, outside the 027 ambiguity scope,
+ * research R1): a failed search is treated as "no carrier" EXACTLY as 0.9.0 did — the
+ * byte-identical posture for a create that has not been dispatched.
+ */
 async function carriersFor(port: LinearPort, config: ResolvedConfig, taskUuid: string): Promise<IssueView[]> {
-  try {
-    return await port.findIssuesByAttachmentUrl(canonicalAttachmentUrl(config, taskUuid));
-  } catch {
-    return [];
+  const probe = await probeCarriers(port, config, taskUuid);
+  return "carriers" in probe ? probe.carriers : [];
+}
+
+// ────────────────────────── 027 cross-run reconciliation (contracts C2.1–C2.3)
+
+/**
+ * A `pending` intent from a crashed run: reconcile ONCE by canonical identity, NEVER
+ * re-attempt. Unreconcilable ⇒ terminal indeterminate, CLASSIFIED (027 US4 groundwork).
+ * A row born of a guarded re-dispatch spends the one guarded attempt either way: its
+ * terminal hardens to permanent containment (edge case "Interruption during a guarded
+ * re-dispatch"; C2.3 step 6).
+ */
+async function reconcilePendingCreate(
+  context: RunContext,
+  flow: TaskFlow,
+  open: CreateIntent,
+  ledger: StepLedger,
+): Promise<void> {
+  const uuid = flow.task.stableUuid;
+  const probe = await probeCarriers(context.deps.port, context.config, uuid);
+  if (!("searchFailure" in probe) && probe.carriers.length === 1) {
+    const adopted = await context.deps.port.getIssue(probe.carriers[0]!.id);
+    if (adopted !== null) {
+      await updateCreateIntentStatus(context.deps.state, open.intentId, "confirmed-created");
+      await landIssue(context, flow, adopted, open.intentId, ledger, true);
+      context.outcomes.set(uuid, {
+        taskUuid: uuid,
+        decision: "create",
+        status: "applied",
+        issueId: adopted.id,
+        detail: "crashed create reconciled by canonical attachment URL — existing issue adopted (FR-012)",
+      });
+      // 027 C3: a LANDED guarded re-dispatch recovered from the crash window is a
+      // healing the report must surface (mode: guarded-re-dispatch-landed).
+      if (open.guard?.bornOfGuardedAttempt === true) {
+        context.reconciliations.push({
+          taskUuid: uuid,
+          mode: "guarded-re-dispatch-landed",
+          intentId: open.intentId,
+          issueId: adopted.id,
+          ...(open.spawnedFromIntentId !== undefined ? { spawnedFromIntentId: open.spawnedFromIntentId } : {}),
+        });
+      }
+      return;
+    }
   }
+  const born = open.guard?.bornOfGuardedAttempt === true;
+  const cls: NonNullable<CreateIntent["ambiguityClass"]> =
+    "searchFailure" in probe ? "search-failure" : probe.carriers.length >= 2 ? "multi-carrier" : "zero-carrier";
+  const detail =
+    "searchFailure" in probe
+      ? screenText(context.screener, searchFailureDetail("prior create", probe.searchFailure))
+      : indeterminateDetail(probe.carriers.length, "prior create");
+  await transitionCreateIntent(
+    context.deps.state,
+    open.intentId,
+    {
+      status: "indeterminate",
+      ambiguityClass: cls,
+      resolution: cls === "multi-carrier" || born ? "permanently-contained" : "re-resolvable",
+      ambiguityCause: detail,
+    },
+    {
+      kind: "classified",
+      cause: `crashed intent resolved by observation: ${cls}${
+        born ? " — born of a guarded attempt: permanently contained, the one guarded attempt is spent" : ""
+      }`,
+    },
+  );
+  if (born) {
+    // New-class terminal containment records report honestly every run (research R5).
+    context.outcomes.set(uuid, { taskUuid: uuid, decision: "create", status: "failed", detail });
+  } else {
+    skipOutcome(context, flow, detail);
+  }
+}
+
+/**
+ * The chain walk over the task's latest terminal `indeterminate` row (C2.1/C2.2):
+ * legacy containment (byte-identical 0.9.0 skip, zero lookups) → new-class containment
+ * (honest per-run failed cell) → re-resolution of a `re-resolvable` row (ONE probe;
+ * 1→adopt, ≥2→contain, 0→guard protocol). A search failure observes nothing and
+ * consumes nothing (US4 AC3).
+ */
+async function reResolveIndeterminate(
+  context: RunContext,
+  flow: TaskFlow,
+  row: CreateIntent,
+  intents: readonly CreateIntent[],
+  ledger: StepLedger,
+): Promise<boolean> {
+  const uuid = flow.task.stableUuid;
+
+  if (row.ambiguityClass === undefined) {
+    // Pre-feature legacy row: 0.9.0 posture byte-identical, never re-probed (FR-002).
+    skipOutcome(context, flow, "prior create outcome indeterminate — replay permanently prohibited (FR-012); subtree remains skipped");
+    return true;
+  }
+
+  if (row.resolution === "guarded-re-dispatch-granted") {
+    // US2 AC4: when the spawned re-dispatch failed DEFINITELY (nothing dispatched), a
+    // later run re-attempts the create as a normal fresh attempt — fall through.
+    const spawned = intents.find((i) => i.intentId === row.guard?.spawnedIntentId);
+    if (spawned !== undefined && spawned.status === "failed") return false;
+    context.outcomes.set(uuid, {
+      taskUuid: uuid,
+      decision: "create",
+      status: "failed",
+      detail: screenText(context.screener, row.ambiguityCause ?? indeterminateDetail(0, "prior create")),
+    });
+    return true;
+  }
+
+  if (row.resolution !== "re-resolvable") {
+    // permanently-contained: no adoption, no re-dispatch, ever — but the run says so
+    // (failed cell ⇒ finding ⇒ exit 9, research R5).
+    context.outcomes.set(uuid, {
+      taskUuid: uuid,
+      decision: "create",
+      status: "failed",
+      detail: screenText(context.screener, row.ambiguityCause ?? indeterminateDetail(0, "prior create")),
+    });
+    return true;
+  }
+
+  const probe = await probeCarriers(context.deps.port, context.config, uuid);
+  if ("searchFailure" in probe) {
+    await transitionCreateIntent(context.deps.state, row.intentId, {}, {
+      kind: "re-resolved",
+      cause: `re-resolution probe failed (${probe.searchFailure}) — no observation recorded; intent stays re-resolvable (US4 AC3)`,
+    });
+    context.outcomes.set(uuid, {
+      taskUuid: uuid,
+      decision: "create",
+      status: "failed",
+      detail: screenText(context.screener, searchFailureDetail("prior create", probe.searchFailure)),
+    });
+    return true;
+  }
+  if (probe.carriers.length === 1) {
+    await adoptReResolvedCarrier(context, flow, row, probe.carriers[0]!, ledger, "re-resolution probe");
+    return true;
+  }
+  if (probe.carriers.length >= 2) {
+    await containReResolvedObservation(context, row, `re-resolution observed ${probe.carriers.length} carriers sharing the canonical identity`);
+    context.outcomes.set(uuid, {
+      taskUuid: uuid,
+      decision: "create",
+      status: "failed",
+      detail: indeterminateDetail(probe.carriers.length, "prior create"),
+    });
+    return true;
+  }
+
+  // Zero carriers — the evidence-guarded re-dispatch protocol (C2.3): eligibility
+  // requires zero-evidence (recorded zero-carrier, or a search-failure whose current
+  // observation is zero — an unobserved probe never grants anything).
+  const zeroEvidence = row.ambiguityClass === "zero-carrier" || row.ambiguityClass === "search-failure";
+  if (!zeroEvidence) {
+    await containReResolvedObservation(context, row, "re-resolution observed zero carriers on a non-zero-evidence row — defensive containment");
+    context.outcomes.set(uuid, {
+      taskUuid: uuid,
+      decision: "create",
+      status: "failed",
+      detail: indeterminateDetail(0, "prior create"),
+    });
+    return true;
+  }
+  const observedAt = context.deps.clock.now().toISOString();
+
+  // Fresh absence re-check IMMEDIATELY before the dispatch, same run (FR-005/FR-008).
+  const recheck = await probeCarriers(context.deps.port, context.config, uuid);
+  if ("searchFailure" in recheck) {
+    await transitionCreateIntent(context.deps.state, row.intentId, {}, {
+      kind: "re-resolved",
+      cause: `pre-dispatch absence re-check failed (${recheck.searchFailure}) — no observation recorded; eligibility untouched (US4 AC3)`,
+    });
+    context.outcomes.set(uuid, {
+      taskUuid: uuid,
+      decision: "create",
+      status: "failed",
+      detail: screenText(context.screener, searchFailureDetail("prior create", recheck.searchFailure)),
+    });
+    return true;
+  }
+  if (recheck.carriers.length === 1) {
+    // Guard race (edge case): visibility resolved between the reads — adopt, no dispatch.
+    await adoptReResolvedCarrier(context, flow, row, recheck.carriers[0]!, ledger, "guard re-check");
+    return true;
+  }
+  if (recheck.carriers.length >= 2) {
+    await containReResolvedObservation(context, row, `guard re-check observed ${recheck.carriers.length} carriers — no dispatch (FR-006)`);
+    context.outcomes.set(uuid, {
+      taskUuid: uuid,
+      decision: "create",
+      status: "failed",
+      detail: indeterminateDetail(recheck.carriers.length, "prior create"),
+    });
+    return true;
+  }
+  const recheckAt = context.deps.clock.now().toISOString();
+  await guardedReDispatch(context, flow, row, observedAt, recheckAt, ledger);
+  return true;
+}
+
+/** C2.2 — adopt the single re-resolved carrier: terminal `reconciled`, subtree resumes THIS run. */
+async function adoptReResolvedCarrier(
+  context: RunContext,
+  flow: TaskFlow,
+  row: CreateIntent,
+  carrierView: IssueView,
+  ledger: StepLedger,
+  viaLabel: string,
+): Promise<void> {
+  const uuid = flow.task.stableUuid;
+  const adopted = (await context.deps.port.getIssue(carrierView.id)) ?? carrierView;
+  await transitionCreateIntent(
+    context.deps.state,
+    row.intentId,
+    { status: "reconciled", resolution: "reconciled-by-adoption" },
+    {
+      kind: "reconciled-by-adoption",
+      cause: `cross-run ${viaLabel} found exactly one carrier (${adopted.id}) — adopted with no re-dispatch (027 US1)`,
+    },
+  );
+  await landIssue(context, flow, adopted, row.intentId, ledger, true);
+  context.outcomes.set(uuid, {
+    taskUuid: uuid,
+    decision: "create",
+    status: "applied",
+    issueId: adopted.id,
+    detail: `prior create reconciled on a later run by canonical attachment URL — existing issue adopted (${viaLabel}, 027 US1)`,
+  });
+  context.reconciliations.push({ taskUuid: uuid, mode: "carrier-adopted", intentId: row.intentId, issueId: adopted.id });
+}
+
+/** C2.2 — a later ≥2-carrier observation re-classifies the row terminal-contained (containment never lifts). */
+async function containReResolvedObservation(context: RunContext, row: CreateIntent, observation: string): Promise<void> {
+  await transitionCreateIntent(
+    context.deps.state,
+    row.intentId,
+    { resolution: "permanently-contained", ambiguityClass: "multi-carrier" },
+    { kind: "contained", cause: observation },
+  );
+}
+
+/**
+ * C2.3 — the ONE evidence-guarded re-dispatch: the original row goes terminal
+ * `guarded-re-dispatch-granted` carrying both same-run zero stamps + the spawned id,
+ * and the dispatch rides a NEW intent row (research R4) through the shared
+ * single-attempt path. Blind replay is structurally impossible: nothing here dispatches
+ * without the two fresh observations the caller just gathered (FR-008).
+ */
+async function guardedReDispatch(
+  context: RunContext,
+  flow: TaskFlow,
+  row: CreateIntent,
+  observedAt: string,
+  recheckAt: string,
+  ledger: StepLedger,
+): Promise<void> {
+  const uuid = flow.task.stableUuid;
+
+  // State resolution identical to a first create; unresolvable ⇒ NO grant, NO
+  // dispatch, eligibility untouched (a later run re-attempts with fresh evidence).
+  const resolution = resolveCreateStateType(context, flow);
+  if ("failure" in resolution) {
+    context.outcomes.set(uuid, { taskUuid: uuid, decision: "create", status: "failed", detail: resolution.failure });
+    return;
+  }
+
+  const spawnedIntentId = redispatchIntentIdFor(row.intentId);
+  await transitionCreateIntent(
+    context.deps.state,
+    row.intentId,
+    {
+      resolution: "guarded-re-dispatch-granted",
+      guard: {
+        ...(row.guard ?? {}),
+        evidence: { runId: context.runId, observedAt, recheckAt },
+        spawnedIntentId,
+      },
+    },
+    {
+      kind: "delegated-to-guarded-re-dispatch",
+      cause: "evidence-guarded re-dispatch granted — two fresh zero-carrier observations within the same run, the second immediately preceding the dispatch (FR-005/FR-008)",
+    },
+  );
+
+  const spawned = await writeCreateIntentBeforeAttempt(context.deps.state, {
+    intentId: spawnedIntentId,
+    runId: context.runId,
+    taskUuid: uuid,
+    targetTeamKey: flow.routing.teamKey,
+    targetProject: createProject(context, flow),
+    spawnedFromIntentId: row.intentId,
+    guard: { bornOfGuardedAttempt: true },
+  });
+  await dispatchCreateAttempt(context, flow, spawned, ledger, resolution.stateType, true);
+
+  // C3 surfacing: a LANDED guarded re-dispatch is a healing the report must show.
+  const outcome = context.outcomes.get(uuid);
+  if (outcome !== undefined && outcome.status === "applied") {
+    context.reconciliations.push({
+      taskUuid: uuid,
+      mode: "guarded-re-dispatch-landed",
+      intentId: spawned.intentId,
+      issueId: outcome.issueId ?? "",
+      spawnedFromIntentId: row.intentId,
+    });
+  }
+}
+
+/** Deterministic spawned-intent id (research R4): stable per parent, never collides with a plan id. */
+function redispatchIntentIdFor(parentIntentId: string): string {
+  return createHash("sha256").update(`${parentIntentId}\u0000guarded-redispatch`, "utf8").digest("hex");
 }
 
 /** Deterministic content-derived intent id (stable per plan+task pair). */
@@ -1984,7 +2400,15 @@ async function writeRunReport(context: RunContext): Promise<LastRunMarker["repor
   // 025 T024 — the findings drive BOTH the JSON projection and the markdown section;
   // aborted runs report none (C4 keeps the aborted report shape byte-stable).
   const findings = context.aborted ? [] : runDegradationFindings(context);
-  const base = buildPlanReportJson(context.plan, findings.length > 0 ? { degradations: degradationsProjection(findings) } : undefined);
+  // 027 T006/C3 — the healing projection is ABSENT (not empty) when nothing healed.
+  const reconciliations =
+    !context.aborted && context.reconciliations.length > 0
+      ? { count: context.reconciliations.length, entries: [...context.reconciliations] }
+      : undefined;
+  const base = buildPlanReportJson(context.plan, {
+    ...(findings.length > 0 ? { degradations: degradationsProjection(findings) } : {}),
+    ...(reconciliations !== undefined ? { reconciliations } : {}),
+  });
   const report = {
     ...base,
     securityAssertions: [...base.securityAssertions, ...runSecurityAssertions(context, findings)],
@@ -2119,6 +2543,14 @@ function renderRunMarkdown(
       lines.push(
         `- \`${f.taskUuid}\` — **${f.kind}**${f.field !== null ? ` (\`${f.field}\`)` : ""} — ${f.cause}`,
       );
+    }
+  }
+  // 027 T006 (C3.3) — one bullet per healing; the section is ABSENT (not empty) when
+  // nothing reconciled this run (contracts/run-report-reconciliations.md).
+  if (report.reconciliations !== undefined) {
+    lines.push("", "## Reconciliations", "");
+    for (const r of report.reconciliations.entries) {
+      lines.push(`- \`${r.taskUuid}\` — **${r.mode}** — issue \`${r.issueId}\` (intent \`${r.intentId}\`)`);
     }
   }
   lines.push("", "## Security assertions", "");

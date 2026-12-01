@@ -51,8 +51,65 @@ export interface AuditManifest {
 export type CreateIntentStatus = "pending" | "confirmed-created" | "indeterminate" | "reconciled" | "failed";
 
 /**
+ * 027 FR-001 — record-time classification of an ambiguous create. A FAILED carrier
+ * search is its own class: zero results and a failed lookup must never share a terminal
+ * (the 0.9.0 collapse this feature heals). Absent on a row ⇒ the row predates feature
+ * 027's classification path: it is NEVER re-classified, re-probed, or re-dispatched and
+ * keeps the 0.9.0 containment posture byte-identically (FR-002, clarified 2026-12-01).
+ */
+export type CreateIntentAmbiguityClass = "zero-carrier" | "multi-carrier" | "search-failure";
+
+/**
+ * 027 FR-012 — the resolution lifecycle of a recorded ambiguity (paired with
+ * `ambiguityClass`; research R3). Terminal values are never rewritten:
+ * `re-resolvable` (later gated applies re-attempt identity resolution),
+ * `permanently-contained` (multi-carrier, or the ambiguous outcome of a guarded
+ * re-dispatch — never adopted, never re-dispatched again),
+ * `reconciled-by-adoption` (a later run found exactly one carrier and adopted it),
+ * `guarded-re-dispatch-granted` (the original intent's one evidence-guarded re-dispatch
+ * was dispatched under a spawned intent — terminal trail for THIS row).
+ */
+export type CreateIntentResolution =
+  | "re-resolvable"
+  | "permanently-contained"
+  | "reconciled-by-adoption"
+  | "guarded-re-dispatch-granted";
+
+/**
+ * 027 FR-005/FR-012 — the evidence-guard record. On the GRANTING row: the two fresh
+ * same-run zero-carrier observations (re-resolution probe + immediate pre-dispatch
+ * re-check) and the spawned intent the re-dispatch rode. On the SPAWNED row:
+ * `bornOfGuardedAttempt` marks the row whose ambiguous or interrupted outcome hardens
+ * to permanent containment (FR-007 — a second re-dispatch is structurally impossible).
+ */
+export interface CreateIntentGuard {
+  readonly bornOfGuardedAttempt?: true;
+  readonly evidence?: {
+    /** Run that gathered the evidence (both stamps fall inside the SAME run, FR-008). */
+    readonly runId: string;
+    /** ISO-8601 — re-resolution probe observation (zero carriers). */
+    readonly observedAt: string;
+    /** ISO-8601 — fresh absence re-check immediately preceding the dispatch. */
+    readonly recheckAt: string;
+  };
+  readonly spawnedIntentId?: string;
+}
+
+/** 027 FR-012 — one append-only lifecycle transition entry within a row. */
+export interface CreateIntentTransition {
+  /** ISO-8601, injected clock. */
+  readonly at: string;
+  /** `classified` | `re-resolved` | `reconciled-by-adoption` | `guard-granted` | `contained` | `delegated-to-guarded-re-dispatch` | `known-failure-replay-allowed`. */
+  readonly kind: string;
+  /** Audit-quality, sanitized + screened. */
+  readonly cause: string;
+}
+
+/**
  * Create-intent bookkeeping (FR-004, R10). `pending` persisted durably BEFORE the create
  * attempt; `reconciled` written by 008; indeterminate creates are never auto-replayed.
+ * Feature-027 fields are ADDITIVE-optional (research R2): pre-027 rows simply lack them,
+ * which is the era discriminator for the FR-002 legacy posture. Rows are never deleted.
  */
 export interface CreateIntent {
   /** Unique per attempt. */
@@ -67,6 +124,18 @@ export interface CreateIntent {
   readonly createdAt: string;
   /** ISO-8601, injected clock. */
   readonly updatedAt: string;
+  /** 027 — record-time ambiguity class (absent ⇒ pre-027 legacy record, FR-002). */
+  readonly ambiguityClass?: CreateIntentAmbiguityClass;
+  /** 027 — resolution lifecycle marker (research R3). */
+  readonly resolution?: CreateIntentResolution;
+  /** 027 — audit-quality sanitized cause recorded with the class. */
+  readonly ambiguityCause?: string;
+  /** 027 — evidence-guard record (FR-005/FR-007/FR-012). */
+  readonly guard?: CreateIntentGuard;
+  /** 027 — the original intent a guarded re-dispatch row was spawned from (R4). */
+  readonly spawnedFromIntentId?: string;
+  /** 027 — append-only transition trail within the row (FR-012). */
+  readonly transitions?: readonly CreateIntentTransition[];
 }
 
 /** Dedup-queue record (behavior 010; single deduplicated record, 001 R13 thresholds). */

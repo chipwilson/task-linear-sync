@@ -69,11 +69,24 @@ export function sealManifest(m: unknown, cfg: ResolvedConfig, kp: KeyProvider,
 export function openManifest(env: ManifestEnvelope, cfg: ResolvedConfig,
                              kp: KeyProvider): Promise<unknown>;
 
-// ── Create intent (FR-004) ──────────────────────────────────────────────────────
-export type CreateIntentStatus = "pending" | "confirmed-created" | "indeterminate" | "reconciled";
+// ── Create intent (FR-004) — amended 2026-11-30 (025 R4: `failed`) and 2026-12-01
+//    (027: ambiguity class / resolution / guard / transitions — additive-optional;
+//    absent fields mark pre-amendment rows; see
+//    specs/027-reconcile-indeterminate-creates/contracts/ambiguity-classification.md) ─
+export type CreateIntentStatus = "pending" | "confirmed-created" | "indeterminate" | "reconciled" | "failed";
+export type CreateIntentAmbiguityClass = "zero-carrier" | "multi-carrier" | "search-failure";
+export type CreateIntentResolution = "re-resolvable" | "permanently-contained"
+  | "reconciled-by-adoption" | "guarded-re-dispatch-granted";
+export interface CreateIntentGuard { readonly bornOfGuardedAttempt?: true;
+  readonly evidence?: { readonly runId: string; readonly observedAt: string; readonly recheckAt: string };
+  readonly spawnedIntentId?: string }
+export interface CreateIntentTransition { readonly at: string; readonly kind: string; readonly cause: string }
 export interface CreateIntent { readonly intentId: string; readonly runId: string;
   readonly taskUuid: string; readonly targetTeamKey: string; readonly targetProject: string;
-  readonly status: CreateIntentStatus; readonly createdAt: string; readonly updatedAt: string }
+  readonly status: CreateIntentStatus; readonly createdAt: string; readonly updatedAt: string;
+  readonly ambiguityClass?: CreateIntentAmbiguityClass; readonly resolution?: CreateIntentResolution;
+  readonly ambiguityCause?: string; readonly guard?: CreateIntentGuard;
+  readonly spawnedFromIntentId?: string; readonly transitions?: readonly CreateIntentTransition[] }
 
 /** Resolves only after the pending record's atomic rename completed — the caller may not
  *  attempt the create before this promise resolves (crash-window guarantee, R10). */
@@ -81,6 +94,13 @@ export function writeCreateIntentBeforeAttempt(s: StateStore, i: Omit<CreateInte
   "status" | "createdAt" | "updatedAt">): Promise<CreateIntent>;
 export function updateCreateIntentStatus(s: StateStore, intentId: string,
   status: CreateIntentStatus): Promise<void>;
+/** 027 FR-012 — apply an additive field patch AND append one audit entry to the row's
+ *  append-only `transitions` trail. Attempts to move a terminal-resolution row throw;
+ *  rows are never deleted. */
+export function transitionCreateIntent(s: StateStore, intentId: string,
+  patch: Partial<Pick<CreateIntent, "status" | "ambiguityClass" | "resolution" |
+    "ambiguityCause" | "guard" | "spawnedFromIntentId">>,
+  transition: { kind: string; cause: string }): Promise<void>;
 export function listIntentsByTask(s: StateStore, taskUuid: string): Promise<CreateIntent[]>;
 
 // ── Reports + last-run marker (FR-005) ─────────────────────────────────────────

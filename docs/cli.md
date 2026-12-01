@@ -161,7 +161,7 @@ These five route through the `QueueSurface` seam, not the engine:
 | 6 | `LOCK_HELD` | another sync holds the lock — reported, never waited on or stolen |
 | 7 | `SURFACE_UNAVAILABLE` | queue command while `task-linear-sync/queue` (010) is absent |
 | 8 | `CHECK_FINDINGS` | `check` only: findings present in the report |
-| 9 | `RUN_DEGRADED` | applying run COMPLETED but ≥1 degradation: failed/indeterminate creates or a planned, not-applied channel — the report's `Degradations` section names them; safe to re-run (025) |
+| 9 | `RUN_DEGRADED` | applying run COMPLETED but ≥1 degradation: failed/indeterminate creates or a planned, not-applied channel — the report's `Degradations` section names them; safe to re-run (025). Feature 027: re-running is how an indeterminate create HEALS — a later run adopts a discovered carrier or grants the ONE evidence-guarded re-dispatch (exit 0 once healed); permanently-contained lanes keep exiting 9 honestly every run |
 
 No code outside this table is ever returned.
 
@@ -179,6 +179,14 @@ directory (plus the stored plan under `plans/`):
   section with an explicit `parentMapped` marker (true iff a descendant is mapped);
   unresolved conflict-marker tasks surface in **both** artifacts, flagged
   `AWAITING HUMAN MARKER RESOLUTION` in the Markdown.
+- An applying run that HEALED an indeterminate create (feature 027) carries the additive
+  `reconciliations` projection — `{ count, entries: [{ taskUuid, mode, intentId,
+  issueId, spawnedFromIntentId? }] }` with `mode` `carrier-adopted` or
+  `guarded-re-dispatch-landed` — in `report.json`, plus a `## Reconciliations` section in
+  the Markdown. Both are ABSENT (never empty) when nothing healed; `plan`/`check` runs
+  never carry them. Prose cause sentences (Degradations/Reconciliations) are
+  human-facing and **not a stable matching surface** — consumers key on the structured
+  `kind`/`mode` fields.
 - Sanitization is structural: the report schema admits **no** raw task body or issue
   description field — description material appears only as sha-256 content hashes and
   screened summaries — and the report carries computed security assertions

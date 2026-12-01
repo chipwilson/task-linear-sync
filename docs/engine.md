@@ -115,11 +115,25 @@ Screening is enforced at every outbound string (port writes, payload/history fie
 file writes, journal material): a `blocked` finding means the string is **never
 transmitted** — the operation fails with the finding categories only, never the content.
 Created issues carry `intent-before-attempt` (data-model §8): indeterminate creates are
-recorded and **never replayed**. Landed `overwrite-spec` markers are the research-R4
-git-style block embedding the LOCAL section body then the TRACKER description — the
-tool-managed mirror region is the section body below the task line, never the task line
-itself — and a section carrying unresolved markers is frozen: `skip-unresolved`, bytes
-byte-stable across arbitrary intervening runs (SC-004).
+recorded and **never blindly replayed**. Feature 027 added cross-run healing: an
+indeterminate intent carries a record-time ambiguity class (`zero-carrier` /
+`multi-carrier` / `search-failure`) and a resolution lifecycle (`re-resolvable` →
+`reconciled-by-adoption`, `guarded-re-dispatch-granted`, or `permanently-contained`).
+On a later gated apply a `re-resolvable` row gets ONE identity probe: exactly one
+carrier ⇒ adopted (row goes terminal `reconciled`, subtree resumes, nothing is
+recreated); two or more ⇒ permanently contained (never guessed, never re-probed);
+zero with recorded zero-evidence ⇒ the ONE evidence-guarded re-dispatch — two fresh
+same-run zero observations, the second immediately before a single dispatch that rides
+a NEW spawned intent. An ambiguous outcome of that guarded attempt hardens to
+permanent containment: a second re-dispatch is structurally impossible. Rows written
+before feature 027 carry no class, are never re-classified or re-probed, and keep the
+0.9.0 containment posture byte-identically. New-class contained rows surface an honest
+`failed` cell (and a Degradations finding) every run they are walked — unresolved
+indeterminates are degradations, not silences. Landed `overwrite-spec` markers are the
+research-R4 git-style block embedding the LOCAL section body then the TRACKER
+description — the tool-managed mirror region is the section body below the task line,
+never the task line itself — and a section carrying unresolved markers is frozen:
+`skip-unresolved`, bytes byte-stable across arbitrary intervening runs (SC-004).
 
 `ApplyResult.status` is `"applied"`, `"degraded"` (feature 025: the run COMPLETED but
 ≥1 cell did not converge — a failed/indeterminate create or a planned, not-applied
@@ -178,7 +192,7 @@ planned `render-file` operations):
 | run/plan reports | `reports/<runId>/report.json` + `report.md` | JSON conforms field-for-field to the frozen [`plan-report.schema.json`](../specs/002-core-domain-contracts/contracts/plan-report.schema.json); markdown is screener-passed (no raw bodies/descriptions) |
 | audit manifest | `manifests/<runId>.json` | frozen 002 shape, AES-256-GCM sealed envelope, expiry per `config.manifestExpiryDays` |
 | step journal | `runs/<runId>/journal.json` | 008-local sealed envelope carrying the per-step before/after snapshots the frozen manifest shape cannot (research R9 — documented amendment candidate) |
-| create intents | `intents/<intentId>.json` | intent-before-attempt; terminal `indeterminate` never replayed |
+| create intents | `intents/<intentId>.json` | intent-before-attempt; terminal `indeterminate` never blindly replayed; feature-027 rows carry `ambiguityClass`/`resolution`/`guard` + an append-only `transitions` trail (absent ⇒ pre-027 legacy posture) |
 | outcome marker | `last-run.json` | `runId` + `outcome` (`completed`/`failed`/`aborted`) + report paths |
 
 ## Who consumes the engine (009 / 010 / 012)
