@@ -97,6 +97,9 @@ export function exitCodeForError(error: unknown): ExitCode {
     isErrorNamed(error, "ConfigFileError", "MissingIdentityError", "StatePlacementError") ||
     // 020 C6: an invalid maxTaskIssueDepth refuses as a configuration failure.
     isErrorNamed(error, "TaskDepthConfigError") ||
+    // 026 (contract issue-title-preset.md §3): an invalid issueTitlePreset refuses as a
+    // configuration failure — exit 3, before any read/mutation.
+    isErrorNamed(error, "IssueTitlePresetConfigError") ||
     // 024 C4.6: the bootstrap mapping refusal and an unresolvable lane map are
     // configuration failures — exit 3, never the generic run-aborted bucket.
     isErrorNamed(error, "StateMappingBootstrapError", "LaneMapError") ||

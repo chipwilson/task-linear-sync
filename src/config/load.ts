@@ -10,6 +10,7 @@ import { builtInDefaults, DEFAULT_LANE_STATE_MAP, DEFAULT_WORKFLOW_STATE_NAMES, 
 import { deepMerge } from "./merge.js";
 import { ConfigFileError } from "./schema.js";
 import type { ConfigOverrides, LoadConfigOptions, ResolvedConfig } from "./schema.js";
+import { validateIssueTitlePreset } from "./title-preset.js";
 
 /** R4 category decision order: stat-miss → missing; read throw → unreadable; parse/root → invalid-json. */
 function readConfigFileObject(configFilePath: string): Record<string, unknown> {
@@ -172,5 +173,12 @@ export function loadConfig(o: LoadConfigOptions = {}): ResolvedConfig {
   // re-derivations — before any consumer (validation, engine, reports) reads the
   // config, so the resolved document is the single truth (C2.4).
   applyStateMappingDefaults(merged);
+  // 026 (contract issue-title-preset.md §3): the preset gate runs at load — the earliest
+  // point common to every surface — so an invalid value is refused BEFORE any task-file
+  // read, parse, or tracker call, with the named diagnostic (020 `TaskDepthConfigError`
+  // precedent for the diagnostic shape; unlike the depth cap the VALUE is presentation-
+  // only, so a load-time gate is safe and the refusal can be earliest). No silent
+  // fallback: the throw aborts the whole load.
+  merged.issueTitlePreset = validateIssueTitlePreset(merged.issueTitlePreset);
   return merged as unknown as ResolvedConfig;
 }
