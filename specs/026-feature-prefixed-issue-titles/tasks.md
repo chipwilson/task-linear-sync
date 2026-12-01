@@ -96,7 +96,7 @@ description: "Task list for feature 026 — Default-On <Feature_Name>: Issue Tit
 
 - [X] T022 [P] Documentation + amendments, same change set as the code (FR-012, documentation duty): `docs/configuration-reference.md` gains the `issueTitlePreset` row (default + both values); `docs/routing-and-titles.md` discipline section reworded per contract §7 verbatim — "built-in, NON-CONFIGURABLE" → "built-in, default-on, preset-overridable via `issueTitlePreset`" with "the exactly-once and strip-on-render clauses … retained verbatim"; `docs/contract-amendments.md` entries **A-026-1** (005 decoration preset-gated), **A-026-2** (002 `Checkpoint` +`baseTitle`/`featureName`), **A-026-3** (002 `PlanTaskEntry.desiredTitle`; 025 `title-channel-consistency` vocabulary extension accepting `title-prefix-changed`); `CHANGELOG.md` Unreleased entry (minor)
 - [X] T023 [P] Run the frozen-surface drift + contract suites (`node --test build/tests/contract/*.test.js`) — field additions must change no exported NAME set (014 precedent); fix any drift the additions surface
-- [ ] T024 Full gate: `npm run typecheck && npm run lint && npm test` green; execute quickstart.md scenarios a–f end-to-end and record the evidence in `specs/026-feature-prefixed-issue-titles/quickstart-results.md` (traceability table mapped at the bottom of quickstart.md)
+- [X] T024 Full gate: `npm run typecheck && npm run lint && npm test` green; execute quickstart.md scenarios a–f end-to-end and record the evidence in `specs/026-feature-prefixed-issue-titles/quickstart-results.md` (traceability table mapped at the bottom of quickstart.md)
 
 ## Dependencies & Execution Order
 
