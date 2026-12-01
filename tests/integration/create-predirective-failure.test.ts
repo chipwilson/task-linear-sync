@@ -12,8 +12,9 @@
  *
  * Part 2 (the existing `indeterminate-create` world): a genuine crash-window failure
  * (an error NOT named `TrackerConfigError`) keeps the FR-012 containment posture
- * byte-identical — reconcile ONCE by canonical URL, zero carriers ⇒ terminal
- * `indeterminate`, replay permanently prohibited.
+ * byte-identical IN RUN — reconcile ONCE by canonical URL, zero carriers ⇒ terminal
+ * `indeterminate`. On resume, feature 027 supersedes the pre-027 stillness: identity is
+ * re-examined under the evidence guard, never blindly replayed (re-pin T014).
  *
  * Hermetic (constitution VI): fake port + one thin test-owned decorator at the port seam;
  * zero real calls.
@@ -124,7 +125,7 @@ test("pre-dispatch TrackerConfigError ⇒ intent 'failed' (never indeterminate),
   }
 });
 
-test("genuine crash window keeps the indeterminate containment posture byte-identical (FR-009 scope guard)", async () => {
+test("genuine crash window keeps the in-run indeterminate containment posture byte-identical; resume exams identity and re-dispatches ONLY under the 027 guard (FR-009 scope guard)", async () => {
   const w = await buildWorld("indeterminate-create");
   try {
     const engine = attachEngine(w, createSyncEngine, { keyProvider: w.keyProvider });
@@ -142,24 +143,33 @@ test("genuine crash window keeps the indeterminate containment posture byte-iden
     assert.equal(intents.filter((i) => i.status === "indeterminate").length, 1, "terminal indeterminate (unchanged posture)");
     assert.equal(intents.filter((i) => i.status === "failed").length, 0, "the new 'failed' status never leaks into crash windows");
 
-    // Replay permanently prohibited: a fresh run makes ZERO further create attempts for
-    // the indeterminate task and writes NO second intent.
+    // Replay stays PROHIBITED for the contained row itself: a fresh run may only
+    // re-EXAMINE identity (one probe + the immediate pre-dispatch re-check, 027
+    // FR-005/FR-008) and, on recorded zero-evidence, grant the ONE guarded
+    // re-dispatch — never a blind replay, never a rewrite of the original row.
+    // (Pre-027 expectation re-pin, T009 precedent; T014 — the "ZERO lookups /
+    // no second dispatch" stillness survives byte-identically only for LEGACY-era
+    // rows, i.e. worlds written before feature 027, pinned by the legacy fixtures.)
     w.clock.advanceMs(60_000);
     const plan2 = await engine.buildSyncPlan({ repositoryRoot: w.repositoryRoot });
     const mark2 = w.calls.length;
     await engine.applySyncPlan(plan2, gates(w, plan2.lowConfidencePresent));
     assert.equal(
       callsSince(w, mark2).filter((c) => c.method === "findIssuesByAttachmentUrl").length,
-      0,
-      "the terminal-intent guard short-circuits BEFORE any reconcile (posture verbatim)",
+      2,
+      "one re-resolution probe + one pre-dispatch absence re-check, same run — nothing more (FR-005/FR-008)",
     );
-    assert.equal(
-      callsSince(w, mark2).filter((c) => c.method === "createIssue").length,
-      0,
-      "no second create attempt for the indeterminate task, ever (FR-012)",
+    const probeCreates = callsSince(w, mark2).filter(
+      (c) => c.method === "createIssue" && (c.args[0] as CreateIssueInput).title.includes("Probe the indeterminate gauge"),
     );
+    assert.equal(probeCreates.length, 1, "exactly ONE evidence-guarded re-dispatch — never a blind replay (FR-008/FR-012)");
     const intents2 = readIntents(w);
     assert.equal(intents2.filter((i) => i.status === "indeterminate").length, 1, "exactly one indeterminate row remains");
+    assert.equal(
+      intents2.filter((i) => i.status === "indeterminate")[0]?.resolution,
+      "guarded-re-dispatch-granted",
+      "the original row is retained as the spent-guard trail, never rewritten into a replay",
+    );
   } finally {
     await w.dispose();
   }

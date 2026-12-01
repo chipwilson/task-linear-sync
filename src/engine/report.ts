@@ -136,6 +136,8 @@ export interface PlanReportJson {
   readonly unmapped: readonly UnmappedIssue[];
   /** 025 T024 — apply-run only: degradations projection; ABSENT on clean runs and plans. */
   readonly degradations?: RunDegradations;
+  /** 027 T006 — apply-run only: healings projection; ABSENT on runs that healed nothing and on plans. */
+  readonly reconciliations?: RunReconciliations;
 }
 
 /** Written artifact pair (absolute state-directory paths; ApplyResult.reportPaths shape). */
@@ -253,6 +255,27 @@ export interface RunDegradations {
   }>;
 }
 
+/**
+ * 027 FR-011 (contracts/run-report-reconciliations.md C3) — one healing performed this
+ * run: a cross-run carrier adoption, or a guarded re-dispatch that LANDED. Derived from
+ * the run, never from durable state reads; consumers distinguish heal modes from the
+ * report alone (SC-006).
+ */
+export interface ReconciliationEntry {
+  readonly taskUuid: string;
+  readonly mode: "carrier-adopted" | "guarded-re-dispatch-landed";
+  readonly intentId: string;
+  readonly issueId: string;
+  /** Present only for `guarded-re-dispatch-landed` — the original contained intent. */
+  readonly spawnedFromIntentId?: string;
+}
+
+/** 027 — the additive `reconciliations` projection (ABSENT, not empty, when nothing healed). */
+export interface RunReconciliations {
+  readonly count: number;
+  readonly entries: readonly ReconciliationEntry[];
+}
+
 /** Options for {@link buildPlanReportJson}. */
 export interface PlanReportBuildOptions {
   /** Pipeline-level pass/fail guarantees (e.g. zero-mutation evidence from the build
@@ -261,6 +284,8 @@ export interface PlanReportBuildOptions {
   /** 025 T024 — apply-lane only: the degradations projection; omitted ⇒ the field is
    *  ABSENT (plan reports never carry it). */
   readonly degradations?: RunDegradations;
+  /** 027 T006 — apply-lane only: the reconciliations projection; omitted ⇒ ABSENT. */
+  readonly reconciliations?: RunReconciliations;
 }
 
 /**
@@ -309,6 +334,8 @@ export function buildPlanReportJson(plan: Plan, options?: PlanReportBuildOptions
     unmapped: plan.unmappedIssues.map(toReportUnmapped),
     // 025 T024 — apply-only projection; ABSENT (not empty) when the lane has none.
     ...(options?.degradations !== undefined ? { degradations: options.degradations } : {}),
+    // 027 T006 — apply-only healing projection; ABSENT (not empty) when nothing healed.
+    ...(options?.reconciliations !== undefined ? { reconciliations: options.reconciliations } : {}),
   };
 }
 

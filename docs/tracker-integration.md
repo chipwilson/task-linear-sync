@@ -44,7 +44,7 @@ from `config` — construction never requires a consumer-supplied value beyond c
 | `listIssues(scope)` | `issues` (per-team filter, cursor) | non-create retried; yields only in-scope rows |
 | `discoverMetadata(teamKeys)` | `teamMetadata` (one batched query) | R10 cache; configured-identity resolution |
 | `getIssue(id)` | `issue` | 404/absent ⇒ `null` |
-| `createIssue(input)` | `issueCreate` | **the only never-retried path** — one request; failure ⇒ `IndeterminateCreateError` (recorded, never replayed) |
+| `createIssue(input)` | `issueCreate` | **the only never-retried path — per attempt**: one request; failure ⇒ `IndeterminateCreateError` (recorded, never auto-replayed; a feature-027 cross-run guarded re-dispatch is a NEW durably-recorded attempt, never a request retry) |
 | `updateIssue(id, patch)` | `issueUpdate` | `stateTypeId` maps to a discovered `stateId` pre-dispatch |
 | `archiveIssue(id)` | `issueArchive` | `success: false` ⇒ structured error |
 | `findIssuesByAttachmentUrl(url)` | `attachmentsForURL` | ALL carriers returned (0/1/>1 — multi-carrier is the caller's integrity signal) |
@@ -79,7 +79,10 @@ credential-sentinel contract test drives the full failure matrix to prove zero l
   clock) REPLACES the computed delay; clamped to `[0, maxDelayMs]`.
 - **Create** (`issueCreate`): exactly one request, always. Any post-dispatch retryable
   failure surfaces as `IndeterminateCreateError` (`attempts: 1`, `retryable: false`) —
-  reconciled upstream, never replayed.
+  reconciled upstream, never auto-replayed. Cross-run recovery (feature 027) never
+  re-sends the original request: adoption needs no dispatch at all, and the guarded
+  re-dispatch is a fresh attempt with its own intent row behind two same-run zero
+  observations.
 - Closed 10-category `TrackerError` taxonomy (`config | auth | rate-limit | server |
   network | timeout | not-found | client | graphql | create-indeterminate`) with
   `{ category, retryable, attempts, httpStatus?, detail }` — `attempts` is the actual

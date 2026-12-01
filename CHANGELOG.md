@@ -7,6 +7,42 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-01
+
+Bug fix — **indeterminate creates can now heal** (feature 027). 0.9.0 made
+ambiguous create outcomes *honest*; they were still *terminal forever*: a lane
+whose create response was lost stayed contained on every later run even after
+the issue demonstrably existed in the tracker. This release reconciles those
+lanes on subsequent runs — without changing any honesty semantics: nothing
+converges silently, nothing is ever blindly replayed, and unresolved lanes
+still exit 9.
+
+- **Ambiguity classes at record time.** A failed create is reconciled by
+  canonical identity and CLASSIFIED: `zero-carrier`, `multi-carrier`, or
+  `search-failure` — a failed carrier search is never again recorded as a zero
+  result (the 0.9.0 `catch ⇒ zero` collapse was the root defect). The class,
+  a sanitized cause, and an append-only transition trail land on the intent
+  ledger row (additive fields; rows written before this release are untouched
+  and keep the 0.9.0 posture byte-identically).
+- **Cross-run adoption.** When a later gated run finds exactly one carrier
+  carrying the task's canonical identity, it is adopted: the intent goes
+  terminal `reconciled`, the task's subtree resumes that run, and the existing
+  issue is NEVER recreated.
+- **One evidence-guarded re-dispatch.** A recorded zero-carrier row whose
+  identity is *still* absent may re-dispatch exactly once, gated on two fresh
+  same-run zero observations (the second immediately before the dispatch)
+  recorded on the ledger. The attempt rides a new spawned intent; an ambiguous
+  or interrupted outcome hardens to permanent containment — a second
+  re-dispatch is structurally impossible. A definite before-dispatch refusal
+  stays replay-eligible for a later run.
+- **Multi-carrier lanes are never guessed.** Two or more carriers sharing one
+  identity permanently contain the lane; containment reports itself honestly
+  (Degradations finding, exit 9) every run instead of silently skipping.
+- **Run report:** applying runs that heal a lane carry the additive,
+  absent-when-empty `reconciliations` projection (`carrier-adopted` /
+  `guarded-re-dispatch-landed`) plus a `## Reconciliations` markdown section;
+  the `plan-report` schema and the frozen state surface were amended
+  additively (see `docs/contract-amendments.md`).
 ## [0.10.0] - 2026-12-01
 
 Feature — **`<Feature_Name>: ` issue titles, on by default** (feature 026). Tracker

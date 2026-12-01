@@ -51,7 +51,11 @@
     "AuditOperation",
     "AuditStepState",
     "CreateIntent",
+    "CreateIntentAmbiguityClass",
+    "CreateIntentGuard",
+    "CreateIntentResolution",
     "CreateIntentStatus",
+    "CreateIntentTransition",
     "HookBlock",
     "HookDefinition",
     "LastRunMarker",
@@ -130,7 +134,9 @@
     "sealManifest"
   ],
   "state/intent": [
+    "CreateIntentTransitionPatch",
     "listIntentsByTask",
+    "transitionCreateIntent",
     "updateCreateIntentStatus",
     "writeCreateIntentBeforeAttempt"
   ],

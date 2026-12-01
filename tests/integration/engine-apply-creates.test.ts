@@ -32,8 +32,9 @@
  *     `src/state/intent.ts` shapes); child 2.1.1 creation ABORTS (zero create calls, zero
  *     intents); the task's op outcome is `failed` with a sanitized detail and the run
  *     still lands healthy task 2.2 and writes the marker. A SECOND apply run (fresh plan +
- *     fresh engine over the same world — "resume") replays ZERO `createIssue` calls and
- *     leaves the intent set byte-stable (FR-012: indeterminate is never auto-replayed).
+ *     fresh engine over the same world — "resume") NEVER blindly replays (FR-012); under
+ *     feature 027 a new-class `re-resolvable` row earns the ONE evidence-guarded
+ *     re-dispatch instead of the pre-027 stillness (expectation re-pin, T014).
  *  3. `indeterminate-create` ONE-match variant: after planning and before apply, seed ONE
  *     attachment carrying the probe's canonical URL on a fresh carrier issue (the fake
  *     world maps are the seeded reality the reconcile consults, harness docblock) ⇒ the
@@ -432,7 +433,7 @@ test("engine-apply-creates — rollback-full apply: reversed siblings + parents-
 
 // ──────────────────────────── cell 2: indeterminate-create, zero match + resume
 
-test("engine-apply-creates — indeterminate-create: scripted create failure + ZERO identity matches ⇒ terminal indeterminate intent, child + resume replay aborted (zero createIssue calls), healthy task still lands (FR-012)", async () => {
+test("engine-apply-creates — indeterminate-create: scripted create failure + ZERO identity matches ⇒ terminal indeterminate intent, child aborts in-run, healthy task still lands; resume re-dispatches ONLY under the 027 evidence guard (FR-012)", async () => {
   const w = await buildWorld("indeterminate-create");
   try {
     const expected = readExpectedJson<ExpectedPlanFile>(w, "plan.json");
@@ -496,17 +497,35 @@ test("engine-apply-creates — indeterminate-create: scripted create failure + Z
     const marker = await readLastRunMarker(w.state);
     assert.ok(marker !== null, "the run completed far enough to write last-run.json");
 
-    // ── resume: a SECOND apply run replays ZERO creates (FR-012, never auto-replayed) ──
+    // ── resume: a SECOND apply run NEVER BLINDLY replays (FR-012). Feature 027
+    // supersedes the pre-027 "ZERO calls / no second intent" stillness for a NEW-class
+    // `re-resolvable` row (pre-026 expectation re-pin, T009 precedent; T014): with zero
+    // carriers and recorded zero-evidence the run grants the ONE evidence-guarded
+    // re-dispatch (FR-005/FR-008) — the world's scripted failure is already spent
+    // (nth:1, times:1), so the guarded attempt LANDS and the lane converges. What must
+    // stay true is the containment discipline: the original row is never rewritten into
+    // a replay, its re-dispatch is evidence-guarded, and nothing dispatches blindly. ──
     const mark = callsMark(w);
     const engine2 = attachEngine(w, createSyncEngine, { keyProvider: w.keyProvider });
     const plan2 = await engine2.buildSyncPlan({ repositoryRoot: w.repositoryRoot });
     const result2 = await engine2.applySyncPlan(plan2, passingGates(w, plan2));
     assert.notEqual(result2.status, "refused", "the resume run executes (it is not a gate refusal)");
-    assert.equal(callsOf(w, "createIssue", mark).length, 0, "ZERO replay create calls in-run AND on resume — probe and child alike");
+    const resumeCreates = callsOf(w, "createIssue", mark);
+    assert.equal(
+      resumeCreates.filter((c) => createTitle(c) === presentedTitleOf(plan2, probe.taskUuid)).length,
+      1,
+      "the probe sees exactly ONE call on resume — the evidence-guarded re-dispatch, never a blind replay (FR-005/FR-008)",
+    );
     const probeIntents2 = await listIntentsByTask(w.state, probe.taskUuid);
-    assert.equal(probeIntents2.length, 1, "no second intent file was written for the indeterminate task");
-    assert.equal(probeIntents2[0]!.status, "indeterminate", "the terminal state survives the resume run");
-    assert.deepEqual(await listIntentsByTask(w.state, child.taskUuid), []);
+    assert.equal(probeIntents2.length, 2, "the guarded re-dispatch rides a NEW intent row (027 R4)");
+    const original2 = probeIntents2.find((i) => i.intentId === probeIntents[0]!.intentId)!;
+    assert.equal(original2!.status, "indeterminate", "the terminal state survives the resume run");
+    assert.equal(original2!.resolution, "guarded-re-dispatch-granted", "the one guarded attempt is spent (FR-007)");
+    const spawned2 = probeIntents2.find((i) => i.intentId !== probeIntents[0]!.intentId)!;
+    assert.equal(spawned2!.status, "confirmed-created", "the landed guarded re-dispatch confirms");
+    assert.equal(spawned2!.spawnedFromIntentId, probeIntents[0]!.intentId);
+    const childIntents2 = await listIntentsByTask(w.state, child.taskUuid);
+    assert.equal(childIntents2.length, 1, "the converged parent's child subtree lands (027 US2)");
   } finally {
     await w.dispose();
   }

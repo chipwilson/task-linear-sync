@@ -565,3 +565,35 @@ and
   `tests/integration/engine-feature-prefix-upgrade.test.ts` · migration: consumers that
   pinned the pre-026 write channel re-pin to the presented title (the SPEC task line
   keeps the undecorated base — the prefix is tracker presentation only)
+## Feature 027 amendments — reconcile indeterminate creates (additive ledger + report)
+
+- 2026-12-01 · state (002 frozen surface) · `transitionCreateIntent` (new export of
+  `src/state/intent.ts`) · absent → new lifecycle-transition writer (additive field patch +
+  append-only `transitions` audit entry; terminal-resolution rows refuse rewrites) ·
+  feature 027 FR-012: ambiguity class, resolution lifecycle, guard evidence and lifecycle
+  transitions must be recorded durably in the create-intent ledger
+  (`specs/027-reconcile-indeterminate-creates/contracts/ambiguity-classification.md` C1.4) ·
+  artifacts (three-artifact rule): `src/state/intent.ts`, the `run-state.md` intent snippet
+  (also mirroring the 025 `failed` status it had not yet carried), and the regenerated
+  `tests/contract/snapshots/frozen-surface.json` (`state/intent` gains
+  `transitionCreateIntent`) · migration: none — pure addition; existing rows, readers, and
+  the two existing writers are unchanged
+
+- 2026-12-01 · report (002 contract) · `plan-report.schema.json` · added optional top-level
+  `reconciliations` projection (`count`, `entries[mode ∈ carrier-adopted |
+  guarded-re-dispatch-landed]`; `additionalProperties:false` preserved at every level) ·
+  feature 027 FR-011/FR-010: consumers distinguish heal modes from the run report alone;
+  ABSENT (not empty) when nothing healed, so every pre-027 report stays valid and
+  converged-run output byte-identical · artifacts: the schema, `src/engine/report.ts`
+  (`ReconciliationEntry`/`RunReconciliations` — engine module, outside the frozen surface),
+  `specs/027-reconcile-indeterminate-creates/contracts/run-report-reconciliations.md` ·
+  migration: none (additive optional field; `degradations`, its kind enum, and all exit
+  codes unchanged)
+
+- 2026-12-01 · documentation note (FR-010/FR-014) · the Degradations **cause sentence is
+  not a stable matching surface** — newly-recorded indeterminates name their observed
+  ambiguity class (a failed carrier search is never described as a zero-carrier
+  observation), while the finding `kind` enum, section presence, the JSON `degradations`
+  field, and the exit-code map (0–9) stay byte-identical; consumers match the `kind` enum
+  and the additive `reconciliations` projection instead · mirrored in
+  `docs/cli.md`, `docs/engine.md`, `docs/tracker-integration.md` in the same change
