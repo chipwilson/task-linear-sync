@@ -8,9 +8,9 @@
       "localTaskId": "1.1",
       "title": "Verify the widget before the freeze",
       "matchedIssueKey": "ACME-1",
-      "decision": "no-change",
+      "decision": "update",
       "descriptionConflict": null,
-      "note": "control — classifies normally next to a frozen sibling"
+      "note": "control — classifies normally next to a frozen sibling; 026 run 1 carries the one-time upgrade churn: title-prefix-changed + title channel only"
     },
     {
       "taskUuid": "5516e12e-613a-5b40-838c-4a39ea1c547b",
@@ -34,9 +34,9 @@
       "localTaskId": "1.3",
       "title": "Verify the widget after the freeze",
       "matchedIssueKey": "ACME-3",
-      "decision": "no-change",
+      "decision": "update",
       "descriptionConflict": null,
-      "note": "control — classifies normally next to a frozen sibling"
+      "note": "control — classifies normally next to a frozen sibling; 026 run 1 carries the one-time upgrade churn: title-prefix-changed + title channel only"
     }
   ],
   "postResolutionExpectation": {
@@ -44,9 +44,9 @@
     "action": "human removes the marker lines keeping the local side — the pre-block baseline body (the checkpoint mirror region)",
     "then": {
       "descriptionConflict": null,
-      "decision": "no-change"
+      "decision": "update"
     },
-    "note": "matrix §4 — removal returns the task to normal classification against the stored checkpoint"
+    "note": "matrix §4 — removal returns the task to normal classification against the stored checkpoint; 026: normal classification still owes the one-time prefix churn (title channel only, descriptionConflict null)"
   },
   "reportNotes": {
     "planEntries": 3,

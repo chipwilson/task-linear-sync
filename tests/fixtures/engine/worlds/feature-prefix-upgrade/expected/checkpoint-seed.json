@@ -1,0 +1,21 @@
+{
+  "$comment": "Legacy (pre-026) checkpoint seeds — undecorated titles, no baseTitle/featureName fields (data-model §3: read as pre-upgrade state). Task 1.3 intentionally has no checkpoint (the create cell).",
+  "8bf72d2d-c37f-57ac-8c66-7a3bc0b704c6": {
+    "taskUuid": "8bf72d2d-c37f-57ac-8c66-7a3bc0b704c6",
+    "issueId": "ac000000-0000-4000-8000-000000000301",
+    "checked": false,
+    "title": "Rotate the alpha report",
+    "issueUpdatedAt": "2026-01-01T00:00:01.000Z",
+    "issueStateType": "todo",
+    "descriptionContentHash": "2aae5e500a42281dd2ad757d02f8f9e2d0e17607fa238c209fb737ad71a8789c"
+  },
+  "eddeb6d3-c777-5e0b-a282-6ef904267388": {
+    "taskUuid": "eddeb6d3-c777-5e0b-a282-6ef904267388",
+    "issueId": "ac000000-0000-4000-8000-000000000302",
+    "checked": false,
+    "title": "Rotate the beta report",
+    "issueUpdatedAt": "2026-01-01T00:00:02.000Z",
+    "issueStateType": "todo",
+    "descriptionContentHash": "082cca9e77d513671a0017b2d5cd6810b87aa4cf42d8ae6d488e5d94f9d0ea9a"
+  }
+}

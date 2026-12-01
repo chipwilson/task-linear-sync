@@ -60,7 +60,9 @@ test("pre-dispatch TrackerConfigError ⇒ intent 'failed' (never indeterminate),
     const failingPort: LinearPort = {
       ...w.port,
       async createIssue(input: CreateIssueInput) {
-        if (input.title === "Provision the containment probe") {
+        // 026: the dispatched title is the PRESENTED one (`<Feature_Name>: ` by default), so the
+        // injector matches the derivation base as a substring.
+        if (input.title.includes("Provision the containment probe")) {
           attempts += 1;
           if (armed) {
             armed = false;

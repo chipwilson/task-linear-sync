@@ -42,9 +42,9 @@
       "localTaskId": "1.2",
       "title": "Zeta control task",
       "matchedIssueKey": "ACME-2",
-      "decision": "no-change",
+      "decision": "update",
       "descriptionConflict": null,
-      "note": "control — neither side moved; zero ops, zero history events"
+      "note": "pre-upgrade control — 026 run 1 lands exactly one title-churn write (title-prefix-changed, title channel only); rollback reverses it like any other op"
     }
   ],
   "expectedOpOrder": {

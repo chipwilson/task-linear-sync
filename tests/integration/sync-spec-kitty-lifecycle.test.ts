@@ -84,8 +84,10 @@ test("work-package lifecycle: lane flips, appends and renames update the SAME is
     const creates = callsOf(w, "createIssue");
     assert.equal(creates.length, 2);
     const created = creates.map((c) => c.args[0] as CreateIssueInput);
-    assert.ok(created.some((c) => c.title === "One" && c.description.includes("002-alpha")));
-    assert.ok(created.some((c) => c.title === "Two" && c.description.includes("003-beta")));
+    // 026: each mission's create carries its own presented title (`002-alpha: One` /
+    // `003-beta: Two`) — the plan entry is the single source of truth for the write channel.
+    assert.ok(created.some((c) => c.title === alphaEntry1.desiredTitle && c.description.includes("002-alpha")));
+    assert.ok(created.some((c) => c.title === betaEntry1.desiredTitle && c.description.includes("003-beta")));
 
     // 2 — unchanged re-plan is a FULL no-op.
     const plan2 = await engine.buildSyncPlan({ repositoryRoot: w.repositoryRoot });

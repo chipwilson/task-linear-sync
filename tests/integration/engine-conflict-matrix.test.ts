@@ -421,6 +421,21 @@ function assertMarkerBlock(text: string, taskLabel: string, task: CellTask): voi
 
 // ───────────────────────────────────────────────────────── plan-side assertions
 
+/**
+ * 026 upgrade-churn checkpoint delta: a pre-upgrade record advanced by exactly one
+ * title-churn write keeps every description-side field byte-identical while the three
+ * presentation fields land atomically (tracker-title-presentation.md C2.1/C2.3 — the
+ * tracker now holds `<Feature_Name>: <base>`; the feature folder here is `sync-demo`).
+ */
+function assertChurnDelta(label: string, after: Checkpoint | undefined, base: Checkpoint | undefined): void {
+  assert.ok(after !== undefined && base !== undefined, `${label}: checkpoint present after churn landed`);
+  assert.equal(after!.title, `sync-demo: ${base!.title}`, `${label}: checkpoint.title records the presented write`);
+  assert.equal(after!.baseTitle, base!.title, `${label}: checkpoint.baseTitle records the undecorated write`);
+  assert.equal(after!.featureName, "sync-demo", `${label}: checkpoint.featureName records the identity used`);
+  assert.equal(after!.descriptionContentHash, base!.descriptionContentHash, `${label}: title churn never moves the description identity`);
+  assert.equal(after!.issueId, base!.issueId, `${label}: same issue identity`);
+}
+
 function entryFor(plan: Plan, taskUuid: string): PlanTaskEntry {
   const entry = plan.entries.find((e) => e.taskUuid === taskUuid);
   assert.ok(entry, `plan entry for ${taskUuid}`);
@@ -475,7 +490,18 @@ function assertPlanSide(plan: Plan, cell: Cell, w: EngineWorld): void {
   }
   for (const control of WORLDS[cell.type].controls) {
     const entry = entryFor(plan, control);
-    assert.equal(entry.decision, "no-change", `${cell.id} control ${control} stays clean`);
+    if (cell.mode === "sync") {
+      // 026: a pre-upgrade seeded control carries exactly ONE-TIME upgrade churn — the
+      // `title-prefix-changed` label and the `title` channel (decision promoted to
+      // `update`). The DESCRIPTION side stays the clean control: no conflict label of any
+      // kind, and the churn is bounded to the title channel (contract C3).
+      assert.equal(entry.decision, "update", `${cell.id} control ${control} carries the one-time prefix churn`);
+      assert.ok(entry.reasons.includes("title-prefix-changed"), `${cell.id} control ${control} lacks the prefix-churn label`);
+      assert.ok(!entry.reasons.includes("title-changed"), `${cell.id} control ${control} mislabeled text churn (C3.1)`);
+      assert.deepEqual(entry.changedFields, ["title"], `${cell.id} control ${control} bounded to the title channel`);
+    } else {
+      assert.equal(entry.decision, "no-change", `${cell.id} control ${control} stays clean`);
+    }
     assert.deepEqual(
       entry.reasons.filter((r) => r.startsWith("conflict:")),
       [],
@@ -579,7 +605,15 @@ async function assertApplySide(w: EngineWorld, cell: Cell, plan: Plan, result: A
         pushed[0]!.description.includes(task.local),
         `${cell.id}: pushed description carries the rendered section (got: ${JSON.stringify(pushed[0]!.description)})`,
       );
-      assert.ok(kinds.includes("description-updated"), `${cell.id}: description-updated history event lands (FR-009)`);
+      if (cell.mode === "sync") {
+        // 026: the run-1 patch combines the prefix churn with the description; the single
+        // primary-field history mapping names the primary — `title-updated`, quoting the
+        // presented title (tracker-title-presentation.md C3.4). Description-only patches
+        // (bootstrap cells, post-churn runs) keep `description-updated` (FR-009).
+        assert.ok(kinds.includes("title-updated"), `${cell.id}: combined churn+description patch names the primary field (title-updated)`);
+      } else {
+        assert.ok(kinds.includes("description-updated"), `${cell.id}: description-updated history event lands (FR-009)`);
+      }
       assert.ok(report !== null && report.decision === "conflict", `${cell.id}: report conflict entry present`);
       assert.ok(report!.reasons.includes(`action:${observedAction}`), `${cell.id}: report entry names the action (FR-005)`);
       assert.ok(
@@ -588,18 +622,31 @@ async function assertApplySide(w: EngineWorld, cell: Cell, plan: Plan, result: A
       );
     } else if (effect === "render-file") {
       expectMarkers += 1;
-      assert.equal(okCalls(w, "updateIssue", mark).length, 0, `${cell.id}: overwrite-spec pushes NOTHING to the issue (§2)`);
+      assert.equal(
+        okCalls(w, "updateIssue", mark).filter((c) => c.args[0] === task.issueId).length,
+        0,
+        `${cell.id}: overwrite-spec pushes NOTHING to the issue (§2 — the control's own churn write rides a different issue)`,
+      );
       assert.ok(kinds.includes("conflict-detected"), `${cell.id}: conflict-detected history event lands`);
       assert.ok(report !== null && report.decision === "conflict", `${cell.id}: report conflict entry present`);
       assert.ok(report!.reasons.includes(`action:${observedAction}`), `${cell.id}: report names action ${observedAction}`);
     } else if (cell.live && cell.action === "skip") {
-      assert.equal(okCalls(w, "updateIssue", mark).length, 0, `${cell.id}: skip mutates nothing`);
+      assert.equal(
+        okCalls(w, "updateIssue", mark).filter((c) => c.args[0] === task.issueId).length,
+        0,
+        `${cell.id}: skip mutates nothing (title-deferred:conflict-skip defers the churn; the control's own churn rides a different issue)`,
+      );
       assert.ok(report !== null && report.decision !== "conflict", `${cell.id}: skip is NOT a report conflict entry (matrix §2)`);
       assert.ok(report!.reasons.includes("action:skip"), `${cell.id}: internal action record present`);
       assert.ok(!kinds.includes("conflict-detected") && !kinds.includes("description-updated"), `${cell.id}: skip appends no reconciliation history event`);
     } else {
-      // report-only, or prefer-newer degraded to report-only (§3).
-      assert.equal(okCalls(w, "updateIssue", mark).length, 0, `${cell.id}: ${observedAction} writes no issue fields`);
+      // report-only, or prefer-newer degraded to report-only (§2/§3): the cell short-circuits
+      // with NO mutation toward it — the 026 churn never bypasses a report-only posture.
+      assert.equal(
+        okCalls(w, "updateIssue", mark).filter((c) => c.args[0] === task.issueId).length,
+        0,
+        `${cell.id}: ${observedAction} writes no issue fields (the control's own churn write rides a different issue)`,
+      );
       assert.ok(kinds.includes("conflict-detected"), `${cell.id}: conflict-detected history event lands (§2)`);
       assert.ok(report !== null && report.decision === "conflict", `${cell.id}: report conflict entry present`);
       assert.ok(report!.reasons.includes(`action:${observedAction}`), `${cell.id}: report names the configured action`);
@@ -672,11 +719,26 @@ async function assertApplySide(w: EngineWorld, cell: Cell, plan: Plan, result: A
           assert.deepEqual(after, base, `${cell.id}: ${task.issueKey} non-mutating cell never drifts its checkpoint`);
         }
       }
+    } else if (cell.mode === "sync") {
+      // 026: run-1 over a pre-upgrade seed drifts the store ONLY through title churn —
+      // conflicted siblings hold the report-only / prefer-newer-degraded / skip posture
+      // and stay at the seeded baseline; the control loop below pins the one-time churn.
+      for (const task of cell.tasks) {
+        assert.deepEqual(
+          store!.checkpoints[task.uuid],
+          seed[task.uuid],
+          `${cell.id}: non-mutating cell leaves conflicted ${task.issueKey} at the baseline`,
+        );
+      }
     } else {
       assert.deepEqual(store!.checkpoints, seed, `${cell.id}: ${cell.live ? cell.action : "inert non-mutating"} apply never drifts the store`);
     }
     for (const control of WORLDS[cell.type].controls) {
-      assert.deepEqual(store!.checkpoints[control], seed[control], `${cell.id}: control ${control} checkpoint preserved`);
+      if (cell.mode === "sync") {
+        assertChurnDelta(`${cell.id} control ${control}`, store!.checkpoints[control], seed[control]);
+      } else {
+        assert.deepEqual(store!.checkpoints[control], seed[control], `${cell.id}: control ${control} checkpoint preserved`);
+      }
     }
   } else if ([...effects.values()].includes("update-issue")) {
     const store = await readCheckpointStore(w);
@@ -734,20 +796,40 @@ test("engine-conflict-matrix — frozen-section refusal — sync × both-changed
     assert.ok(frozen.reasons.includes("frozen-unresolved-block"), "freeze reason present");
     assert.deepEqual(frozen.reasons.filter((r) => r.startsWith("conflict:")), [], "no action resolved against a frozen section (matrix §4)");
     for (const control of [TASK_11, TASK_13]) {
-      assert.equal(entryFor(plan, control).decision, "no-change", "controls classify normally next to a frozen sibling");
+      // 026: controls classify normally AND carry the one-time upgrade churn next to the
+      // frozen sibling — the churn label only, bounded to the title channel.
+      const controlEntry = entryFor(plan, control);
+      assert.equal(controlEntry.decision, "update", "controls classify normally next to a frozen sibling (run-1 prefix churn)");
+      assert.ok(controlEntry.reasons.includes("title-prefix-changed"), "control carries the one-time prefix-churn label");
+      assert.deepEqual(controlEntry.changedFields, ["title"], "control churn bounded to the title channel");
     }
+    // 026 C4.3: the frozen cell never writes a title — no `desiredTitle` on the entry —
+    // and its deferred churn is labeled, not silent (C3.2).
+    assert.equal(frozen.desiredTitle, undefined, "skip-unresolved cells omit desiredTitle (C4.3)");
+    assert.ok(frozen.reasons.includes("title-deferred:frozen-unresolved-block"), "frozen churn defers with a verbatim label (C3.2)");
     assert.equal(readTasks(w), bytesBefore, "plan purity — zero bytes");
 
-    // Apply side (red today at the seam): refusal outright — no nested markers, zero writes.
+    // Apply side (red today at the seam): refusal outright — no nested markers, zero writes
+    // TOWARD THE FROZEN CELL. 026: the two controls legitimately land their one-time
+    // title-churn patches (title-only, other issues) — the refusal fence covers the frozen
+    // task's issue only.
     const mark = callsMark(w);
     const result = await engine.applySyncPlan(plan, passingGates(w, plan));
     assert.deepEqual(result.gateFailures, [], "gates satisfied");
     assert.equal(result.status, "applied", `nothing may fail — the frozen write is REFUSED, not run (got ${result.status})`);
-    assert.equal(mutationCalls(w, mark).filter((r) => r.ok).length, 0, "matrix §4: no issue update, nothing pushed");
+    const churnPatches = okCalls(w, "updateIssue", mark).filter((c) => Object.keys((c.args[1] ?? {}) as object).join() === "title");
+    assert.equal(okCalls(w, "updateIssue", mark).length, 2, "exactly the two control churn writes land — the frozen cell mutates nothing");
+    assert.equal(churnPatches.length, 2, "both churn patches are title-only");
+    assert.ok(
+      okCalls(w, "updateIssue", mark).every((c) => c.args[0] !== ISSUE_ACME2),
+      "the frozen task's issue receives no patch (matrix §4)",
+    );
     assert.equal(readTasks(w), bytesBefore, "the block survives byte-for-byte — refusal writes no nested markers");
     assert.equal(markerStartCount(readTasks(w)), 1, "exactly one marker block after apply (no nesting, FR-007)");
     const store = await readCheckpointStore(w);
-    assert.deepEqual(store?.checkpoints, seed, "checkpoint untouched — baseline preserved (matrix §4)");
+    assert.deepEqual(store?.checkpoints[TASK_12], seed[TASK_12], "frozen checkpoint untouched — baseline preserved (matrix §4)");
+    assertChurnDelta("frozen-refusal control TASK_11", store?.checkpoints[TASK_11], seed[TASK_11]);
+    assertChurnDelta("frozen-refusal control TASK_13", store?.checkpoints[TASK_13], seed[TASK_13]);
     if (result.reportPaths !== undefined) {
       const entry = reportEntryFor(w, result.reportPaths.json, TASK_12);
       assert.equal(entry.unresolvedConflict, true, "exactly one unresolved-conflict report entry for the task");

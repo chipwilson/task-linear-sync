@@ -96,7 +96,9 @@ test("exit 9 — degraded run: counters + report paths print, THEN the degraded 
     const failingPort: LinearPort = {
       ...w.port,
       async createIssue(input: CreateIssueInput) {
-        if (armed && input.title === "Provision the containment probe") {
+        // 026: the dispatched title is the PRESENTED one (`<Feature_Name>: ` by default), so the
+        // injector matches the derivation base as a substring.
+        if (armed && input.title.includes("Provision the containment probe")) {
           armed = false;
           throw Object.assign(new Error("state type 'completed' for team 'TEAM-A' was not resolved by discovery — unknown workflow state"), {
             name: "TrackerConfigError",

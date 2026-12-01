@@ -53,6 +53,7 @@ import {
   attachEngine,
   buildWorld,
   callsOf,
+  presentedTitle,
   type EngineWorld,
   type PortCallRecord,
 } from "../helpers/engine-harness.js";
@@ -74,6 +75,10 @@ const DEPTH4_BODY = "        Kappa body line — a fully folded subtree travels 
 const DELTA_TITLE = "Delta epic task";
 const THETA_TITLE = "Theta sub-task (depth 2, survives at cap 2)";
 const OMEGA_TITLE = "Omega epic task (depth 1, flat control)";
+
+/** 026: this world routes under the feature folder `two-level-demo`, so the write channel
+ *  carries `<Feature_Name>: <base>` for every created title (tracker-title-presentation.md C1). */
+const FEATURE = "two-level-demo";
 
 /** Titles the folded lines WOULD have as issues — no create may carry them (C8). */
 const FOLDED_TITLES = [
@@ -155,7 +160,7 @@ function reportTaskEntries(report: unknown): readonly { taskUuid: string; decisi
 
 /** The created issue in the seeded fake whose title matches (created ids are never re-keyed). */
 function createdIssueByTitle(world: EngineWorld, title: string): { id: string; key: string } {
-  const hits = [...world.fake.world.issues.values()].filter((issue) => issue.title === title);
+  const hits = [...world.fake.world.issues.values()].filter((issue) => issue.title === presentedTitle(world, FEATURE, title));
   assert.equal(hits.length, 1, `exactly one tracker issue titled '${title}'`);
   return { id: hits[0]!.id, key: hits[0]!.key };
 }
@@ -262,12 +267,12 @@ test("depth-folding-two-level — gated apply: parent-before-child creates with 
     assert.ok(creates.every((c) => c.ok), "no create fails in this world");
     assert.deepEqual(
       creates.map((c) => createInput(c).title).sort(),
-      [DELTA_TITLE, THETA_TITLE, OMEGA_TITLE].sort(),
-      "the three surviving titles reach the create inputs",
+      [DELTA_TITLE, THETA_TITLE, OMEGA_TITLE].map((t) => presentedTitle(w, FEATURE, t)).sort(),
+      "026: the three surviving titles reach the create inputs in their presented (prefixed) form",
     );
 
     const createByTitle = (title: string): { record: PortCallRecord; input: CreateIssueInput } => {
-      const hits = creates.filter((c) => createInput(c).title === title);
+      const hits = creates.filter((c) => createInput(c).title === presentedTitle(w, FEATURE, title));
       assert.equal(hits.length, 1, `exactly one create titled '${title}'`);
       return { record: hits[0]!, input: createInput(hits[0]!) };
     };
@@ -291,7 +296,10 @@ test("depth-folding-two-level — gated apply: parent-before-child creates with 
     assert.equal(callsOf(w, "updateIssue").length, 0, "no updateIssue call exists at all");
     assert.equal(callsOf(w, "archiveIssue").length, 0, "no archiveIssue call exists at all");
     for (const title of FOLDED_TITLES) {
-      assert.ok(!creates.some((c) => createInput(c).title === title), `no create is titled '${title}'`);
+      assert.ok(
+        !creates.some((c) => createInput(c).title === presentedTitle(w, FEATURE, title)),
+        `no create is titled '${title}' (presented form included)`,
+      );
     }
     const foldedUuids = foldedUuidsAtCap64(w);
     for (const [id, uuid] of foldedUuids) {

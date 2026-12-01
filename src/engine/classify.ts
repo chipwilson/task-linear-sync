@@ -48,8 +48,15 @@ export interface ClassificationOutcome {
   readonly mode: SyncMode;
   /** `null` ⇒ no description conflict; computed from normalized hash comparison (R3). */
   readonly descriptionConflict: DescriptionConflictType | null;
-  /** Derived title ≠ `Checkpoint.title` — independent of the description machinery. */
+  /** Desired (026: screened presented) title ≠ `Checkpoint.title` — independent of the description machinery. */
   readonly titleChanged: boolean;
+  /**
+   * 026 C3: `titleChanged` AND the UNDECORATED title is unchanged against
+   * `checkpoint.baseTitle ?? checkpoint.title` — upgrade churn, preset flip, or feature
+   * move. Mutually exclusive with the plain text-change reading of the same event:
+   * exactly one of `title-prefix-changed` / `title-changed` is labeled (C3.1).
+   */
+  readonly titlePrefixChanged: boolean;
   /** `Task.checked ≠ Checkpoint.checked` — drives the §6 completion op (FR-006). */
   readonly checkedChanged: boolean;
   /** Tracker state ≠ `Checkpoint.issueStateType` — recorded, never pushed back (R7). */
@@ -68,6 +75,20 @@ export interface ClassificationInput {
   readonly task: Task;
   /** 005 `TitleDerivation.finalTitle` compared against `Checkpoint.title`. */
   readonly derivedTitle: string;
+  /**
+   * 026 (contracts/tracker-title-presentation.md C3): the SCREENED PRESENTATION title —
+   * what the apply lane would write this run (`screen(preset-gated adapter title)`).
+   * When present it, not `derivedTitle`, is the `desired` side of the title comparison;
+   * absent (legacy callers/diagnostics) falls back to `derivedTitle` byte-for-byte.
+   */
+  readonly desiredTitle?: string;
+  /**
+   * 026 C3: the screened UNDECORATED title (the future `Checkpoint.baseTitle`).
+   * Prefix-driven drift ⇔ `desiredTitle !== checkpoint.title` AND this value equals
+   * `checkpoint.baseTitle ?? checkpoint.title` (legacy records read as pre-upgrade state,
+   * C2.2) ⇒ label `title-prefix-changed`; any other title change ⇒ `title-changed`.
+   */
+  readonly derivedBaseTitle?: string;
   /** Mirrored task-section text as it appears in the spec file (R3 spec side). */
   readonly specSection: string;
   /** Matched issue's description (R3 tracker side); empty string when no issue. */
@@ -149,6 +170,7 @@ function buildReasons(
   hasCheckpoint: boolean,
   descriptionConflict: DescriptionConflictType | null,
   titleChanged: boolean,
+  titlePrefixChanged: boolean,
   checkedChanged: boolean,
   stateTypeDrift: boolean,
   unresolvedConflict: boolean,
@@ -160,7 +182,9 @@ function buildReasons(
       ? "no-description-conflict"
       : `description-conflict:${descriptionConflict}`,
   );
-  if (titleChanged) reasons.push("title-changed");
+  // 026 C3.1 — exactly ONE title label, mutually exclusive: prefix-driven drift earns the
+  // machine label `title-prefix-changed`, any other title change earns `title-changed`.
+  if (titleChanged) reasons.push(titlePrefixChanged ? "title-prefix-changed" : "title-changed");
   if (checkedChanged) reasons.push("checkbox-changed");
   if (stateTypeDrift) reasons.push("state-type-drift");
   if (unresolvedConflict) reasons.push("unresolved-conflict");
@@ -192,7 +216,15 @@ export function classifyTask(input: ClassificationInput): ClassificationOutcome 
   // Independent drift channels (FR-006; matrix §5) — never routed through the description
   // verdict above. Without a checkpoint there is nothing to have drifted FROM (§3), so the
   // bootstrap case reports all three false whatever the live values say.
-  const titleChanged = checkpoint !== undefined && derivedTitle !== checkpoint.title;
+  // 026 taxonomy (tracker-title-presentation.md C3): the DESIRED side is the screened
+  // presentation title when supplied; the change is PREFIX-DRIVEN exactly when the
+  // undecorated side still equals the stored base (`effectiveBase := baseTitle ?? title` —
+  // legacy records read as pre-upgrade state, C2.2). Mutually exclusive labels (C3.1).
+  const desiredTitle = input.desiredTitle ?? derivedTitle;
+  const titleChanged = checkpoint !== undefined && desiredTitle !== checkpoint.title;
+  const titlePrefixChanged =
+    titleChanged &&
+    (input.derivedBaseTitle ?? derivedTitle) === (checkpoint.baseTitle ?? checkpoint.title);
   const checkedChanged =
     checkpoint !== undefined && (task.checked ?? false) !== (checkpoint.checked ?? false);
   const stateTypeDrift =
@@ -207,6 +239,7 @@ export function classifyTask(input: ClassificationInput): ClassificationOutcome 
     mode,
     descriptionConflict,
     titleChanged,
+    titlePrefixChanged,
     checkedChanged,
     stateTypeDrift,
     unresolvedConflict,
@@ -214,6 +247,7 @@ export function classifyTask(input: ClassificationInput): ClassificationOutcome 
       checkpoint !== undefined,
       descriptionConflict,
       titleChanged,
+      titlePrefixChanged,
       checkedChanged,
       stateTypeDrift,
       unresolvedConflict,

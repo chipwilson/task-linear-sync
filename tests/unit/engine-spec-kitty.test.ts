@@ -126,10 +126,21 @@ test("022 engine: a document task mirrors startLine..endLine inclusive (heading 
     });
     assert.equal(applied.status, "applied");
     const creates = callsOf(world, "createIssue");
+    const docEntry = plan.entries.find((e) => e.filePath.endsWith("WP01-release-validation-tooling.md"))!;
+    // 026: the created document carries the PRESENTATION title — byte-equal to the plan's
+    // `desiredTitle` (SC-005) — with the feature prefix at the front exactly once (FR-003).
+    assert.ok(docEntry.desiredTitle !== undefined, "document entry carries desiredTitle (C4.1)");
+    if (docEntry.featureName !== undefined && docEntry.featureName !== "") {
+      assert.equal(
+        docEntry.desiredTitle!.split(`${docEntry.featureName}: `).length - 1,
+        1,
+        "the feature prefix lands exactly once on the created title",
+      );
+    }
     const target = creates
       .map((c) => c.args[0] as { title: string; description?: string })
-      .find((c) => c.title === "Release Validation Tooling");
-    assert.ok(target, "the target document created");
+      .find((c) => c.title === docEntry.desiredTitle);
+    assert.ok(target, "the target document created with the planned presented title (SC-005)");
     const description = target.description ?? "";
     assert.ok(description.includes("# WP01 — Release Validation Tooling"), "C6.2 — the leading heading line IS mirrored (inclusive slice, R11)");
     assert.ok(description.includes("## Objectives & Success Criteria"), "the body mirrors verbatim");

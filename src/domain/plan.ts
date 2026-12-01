@@ -67,6 +67,14 @@ export interface PlanTaskEntry {
   readonly lowConfidenceGateStatus: "passed" | "failed";
   /** Surfaced as awaiting human markers. */
   readonly unresolvedConflict?: boolean;
+  /**
+   * 026 amendment A-026-3 (additive, optional): the screened presentation title — byte-
+   * equal to what the apply lane writes for this cell (SC-005). Present on create cells
+   * and every matched cell that can carry a title (including conflict/frozen-deferred
+   * cells, whose deferral labels already mark them); OMITTED on cells that never write a
+   * title (skipped / unresolved-block skips — contracts/tracker-title-presentation.md C4).
+   */
+  readonly desiredTitle?: string;
   readonly routing?: RoutingResolution;
   readonly match?: Match;
 }

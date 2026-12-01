@@ -164,6 +164,15 @@ export interface ResolvedConfig {
   readonly descriptionNormalizationProfile: string;
   readonly titleRules: readonly string[];
   readonly titleStripPrefixes: readonly string[];
+  /** Issue-title preset (026 contract issue-title-preset.md; amendment A-026-1): the
+   * workspace-wide tracker title form — `"feature-prefixed"` (built-in default: the
+   * automatic `<Feature_Name>: ` decoration, applied exactly once) or `"plain"` (the
+   * undecorated derived title — the pre-026 release behavior). Workspace-wide per
+   * clarification Q5: one value per run, never routable per team or path. An invalid
+   * value (wrong type, unknown string, null) is refused at load by
+   * `validateIssueTitlePreset` with a named diagnostic naming the key and the
+   * offending value (020 `maxTaskIssueDepth` precedent) — never a silent fallback. */
+  readonly issueTitlePreset: "feature-prefixed" | "plain";
 
   // ── Run state ──
   /** No default — platform default computed from canonical repo root (state/paths.ts). */

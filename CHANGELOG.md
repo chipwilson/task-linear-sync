@@ -43,6 +43,26 @@ still exit 9.
   `guarded-re-dispatch-landed`) plus a `## Reconciliations` markdown section;
   the `plan-report` schema and the frozen state surface were amended
   additively (see `docs/contract-amendments.md`).
+## [0.10.0] - 2026-12-01
+
+Feature — **`<Feature_Name>: ` issue titles, on by default** (feature 026). Tracker
+titles now present the feature identity: by default every created or updated issue
+title is the derived title behind `<Feature_Name>: `, applied **exactly once** on every
+derivation path (rule output → decoration → screening), never doubled, and stripped
+first on render-back — the SPEC task line keeps the undecorated base.
+
+- New workspace-wide key `issueTitlePreset` (default `"feature-prefixed"`; `"plain"` is
+  the escape hatch that reproduces the 0.9.0 title bytes exactly). An invalid value
+  refuses the whole run at config load with a named diagnostic (exit 3) — before any
+  file read, parse, or tracker call; no silent fallback.
+- Upgrade posture: existing checkpoints converge with ONE bounded, title-only update per
+  task on first run (labeled `title-prefix-changed`, never a description or state
+  change); flipping the preset is convergence-safe in both directions (one move per
+  affected task, then zero). Checkpoints record `baseTitle`/`featureName` alongside the
+  written title (amendments A-026-1/2/3 in docs/contract-amendments.md).
+- Plan artifacts announce the exact write via the new optional per-entry
+  `desiredTitle` (plan-report schema amendment; SC-005: the tracker title equals the
+  planned one byte-for-byte).
 
 ## [0.9.0] - 2026-11-30
 

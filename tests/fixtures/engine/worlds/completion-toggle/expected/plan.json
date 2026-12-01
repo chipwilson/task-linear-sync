@@ -42,8 +42,8 @@
       "matchedIssueKey": "ACME-3",
       "checkedChanged": false,
       "descriptionConflict": null,
-      "decision": "no-change",
-      "note": "control — no checkbox movement, no conflict, no op"
+      "decision": "update",
+      "note": "pre-upgrade control — 026 run 1 owes exactly one title-churn write (title-prefix-changed, title channel only); completion posture stays clean"
     }
   ],
   "reportNotes": {

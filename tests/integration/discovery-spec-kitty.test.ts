@@ -246,7 +246,19 @@ test("discovery spec-kitty (022): US1-AC3 + US1-AC4 — one issue per work-packa
     const creates = callsOf(world, "createIssue");
     assert.equal(creates.length, DOCUMENT_TITLES.length, "exactly one create per document");
     const titles = creates.map((c) => (c.args[0] as { title: string }).title).sort();
-    assert.deepEqual(titles, [...DOCUMENT_TITLES].sort(), "cascaded titles land verbatim — no printed ids, no tags, no front matter (US1-AC3)");
+    // 026 SC-005: the write channel carries each entry's PRESENTED title (`<mission>: <base>`);
+    // stripping that prefix must give the cascaded base back verbatim — no printed ids, no tags,
+    // no front matter (US1-AC3), and no create drifts from what the plan announced.
+    assert.deepEqual(
+      titles,
+      plan.entries.map((e) => e.desiredTitle).sort(),
+      "026: creates carry the plan's presented titles byte-for-byte (SC-005)",
+    );
+    assert.deepEqual(
+      titles.map((t) => t.replace(/^[^:]+:\s/u, "")).sort(),
+      [...DOCUMENT_TITLES].sort(),
+      "cascaded titles land verbatim behind the prefix — no printed ids, no tags, no front matter (US1-AC3)",
+    );
 
     // US1-AC4 — fully synced; an identical second plan run mutates nothing.
     const engine2 = attachEngine(world, createSyncEngine, { keyProvider: world.keyProvider });

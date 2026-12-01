@@ -82,14 +82,22 @@ applies: the raw title carries through unchanged (`matchedRuleIndex: -1`, `defau
 
 ## The `<Feature_Name>: ` discipline — decorate exactly once, strip on render
 
-The feature-prefix rule is a built-in, **non-configurable** step applied on every
-derivation path (consumer rule, no match, pass-through alike):
+The feature-prefix rule is a built-in, **default-on, preset-overridable via
+`issueTitlePreset`** step (026 amendment A-026-1) applied on every derivation path
+(consumer rule, no match, pass-through alike):
 
 - A task **with** a `Feature_Name` gets `<Feature_Name>: ` prepended **exactly once**. If
   the derived title already begins with that exact prefix it is retained unchanged, so
   repeated derivations are byte-for-byte identical — titles are never progressively
   prefixed across runs (SC-002).
 - A task **without** a `Feature_Name` is never prefixed.
+
+The preset selects whether the step composes at all: `issueTitlePreset:
+"feature-prefixed"` (the shipped default) decorates as described; `"plain"` leaves every
+path's title exactly as the pre-026 release wrote it (`finalTitle === baseTitle`,
+`decorated === false` everywhere). Flipping the preset is convergence-safe — at most one
+title update per affected task per flip, then zero (026 FR-007); the discipline clauses
+above hold verbatim under `feature-prefixed`.
 
 On render-back into Markdown, `stripTitleForRender(finalTitle, task, config)` removes —
 from the front, **in this order** — (1) the leading `<Feature_Name>: ` prefix,

@@ -186,15 +186,25 @@ test("skip-unresolved freeze cell ⇒ title-deferred:frozen-unresolved-block, fr
   }
 });
 
-test("description-only drift never gains a title channel or a deferral label (FR-009 non-regression)", async () => {
+test("description-only drift never gains a title-text channel — only 026's one-time prefix churn rides (FR-009 non-regression)", async () => {
   const w = await buildWorld("spec-changed");
   try {
     const plan = await planSync(w);
     for (const entry of plan.entries) {
-      assert.ok(!entry.reasons.includes("title-changed"), "no title drift was classified in this world");
-      assert.ok(!entry.changedFields.includes("title"), "no title channel appears anywhere");
+      // FR-009 non-regression under the 026 lens: description drift must never surface as
+      // TEXT churn (`title-changed`) nor earn an unexplained title channel. The only title
+      // label this pre-upgrade seeded world may carry is the one-time `title-prefix-changed`
+      // (tracker-title-presentation.md C3), and every title channel it opens rides it.
+      assert.ok(!entry.reasons.includes("title-changed"), "no title TEXT drift was classified in this world");
+      if (entry.changedFields.includes("title")) {
+        assert.ok(entry.reasons.includes("title-prefix-changed"), "the title channel rides only the one-time prefix churn");
+      }
       assert.ok(!entry.reasons.some((r) => r.startsWith("title-deferred:")), "no deferral label appears anywhere");
     }
+    assert.ok(
+      plan.entries.every((e) => e.reasons.filter((r) => r === "title-prefix-changed").length === 1),
+      "every seeded entry carries exactly one prefix-churn label (SC-007 shape)",
+    );
     assert.equal(
       planReportJson(w).securityAssertions.some((a) => a.guarantee === "title-channel-consistency"),
       false,

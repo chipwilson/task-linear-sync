@@ -47,7 +47,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { ConfigOverrides } from "task-linear-sync/config";
@@ -251,7 +251,11 @@ test("engine-completion-states — completion-toggle plan: checked ⇒ Done id, 
         assert.deepEqual([...entry.expectedMarkdownChanges], [], `completion ops never plan a description rewrite (${exp.localTaskId})`);
       } else {
         assert.ok(!entry.reasons.some((r) => r.startsWith("completion:")), `control ${exp.localTaskId} carries no completion label`);
-        assert.deepEqual([...entry.changedFields], [], `control ${exp.localTaskId} changed nothing`);
+        // 026: the pre-upgrade control owes its ONE-TIME prefix churn — update decision,
+        // title channel only (`title-prefix-changed`, never `title-changed`).
+        assert.ok(entry.reasons.includes("title-prefix-changed"), `control ${exp.localTaskId} carries the one-time prefix churn`);
+        assert.ok(!entry.reasons.includes("title-changed"), `control ${exp.localTaskId} churn is prefix-labeled (C3.1)`);
+        assert.deepEqual([...entry.changedFields], ["title"], `control ${exp.localTaskId} changed only the title channel`);
       }
     }
 
@@ -289,30 +293,58 @@ test("engine-completion-states — completion-toggle gated apply: updateIssue(st
     assert.deepEqual(result.gateFailures, [], "gates are satisfied ⇒ no refusals");
     assert.equal(result.status, "applied", `clean completion run completes (got ${result.status})`);
 
-    // update-issue seam: STATE-ONLY patches with the configured ids (FR-006; independent
-    // of the description machinery — no title/description keys ride the patch).
+    // Update-issue seam under 026 run-1: the pre-upgrade seeds owe their ONE-TIME prefix
+    // churn, so each toggled cell's patch COMBINES the churn title with the state move,
+    // and the control receives its own title-only churn patch. FR-006/AC5 independence
+    // still holds in its real scope: the completion channel never touches the DESCRIPTION
+    // (no description key on any patch), and the state ids are exactly the configured ones.
     const updates = w.calls.filter((c) => c.method === "updateIssue" && c.ok);
-    assert.equal(updates.length, 2, `exactly two updateIssue calls, saw ${updates.length}`);
+    assert.equal(updates.length, 3, `two combined churn+completion patches plus one control churn patch, saw ${updates.length}`);
     const patchById = new Map<string, IssueUpdatePatch>(updates.map((c) => [c.args[0] as string, c.args[1] as IssueUpdatePatch]));
     const patch11 = patchById.get(ISSUE_1);
     const patch12 = patchById.get(ISSUE_2);
+    const patch13 = patchById.get(ISSUE_3);
     assert.ok(patch11 && patch12, "both toggled issues received the update");
     assert.equal(patch11!.stateTypeId, STATE_DONE, "newly checked ⇒ configured done state id (…0203)");
     assert.equal(patch12!.stateTypeId, STATE_BACKLOG, "newly unchecked ⇒ configured backlog state id (…0201)");
     for (const [issue, patch] of [[ISSUE_1, patch11], [ISSUE_2, patch12]] as const) {
       assert.equal(patch.description, undefined, `completion patch for ${issue} carries no description (AC5)`);
-      assert.equal(patch.title, undefined, `completion patch for ${issue} carries no title`);
+      // 026: the title key rides the churn channel, byte-equal to the plan's desiredTitle
+      // (SC-005) — the completion semantics themselves stay state-only.
+      assert.equal(
+        patch.title,
+        plan.entries.find((e) =>
+          (issue === ISSUE_1 ? e.taskUuid === UUID_11 : e.taskUuid === UUID_12),
+        )!.desiredTitle,
+        `churn title on the combined patch equals the planned desiredTitle (SC-005) for ${issue}`,
+      );
     }
 
-    // History seam (FR-006/FR-009): EXACTLY ONE `checkbox-changed` event per affecting
-    // action, read back from the page-0 attachment AFTER apply.
-    assert.equal(eventsOfKind(await page0Payload(w, UUID_11), "checkbox-changed"), 1, "exactly one checkbox-changed event on 1.1's page-0 payload");
-    assert.equal(eventsOfKind(await page0Payload(w, UUID_12), "checkbox-changed"), 1, "exactly one checkbox-changed event on 1.2's page-0 payload");
+    // History seam under the COMBINED run-1 patch: the single primary-field mapping names
+    // `title-updated` (C3.4 — quoting the presented title); the `checkbox-changed` event
+    // for a STATE-only patch is proven in the converged second cycle below (FR-006).
+    assert.equal(eventsOfKind(await page0Payload(w, UUID_11), "title-updated"), 1, "combined patch lands the primary title-updated event on 1.1's page-0");
+    assert.equal(eventsOfKind(await page0Payload(w, UUID_12), "title-updated"), 1, "combined patch lands the primary title-updated event on 1.2's page-0");
+    assert.equal(eventsOfKind(await page0Payload(w, UUID_11), "checkbox-changed"), 0, "no separate checkbox event beside the combined primary event (single-primary rule)");
 
-    // The control task is invisible to the run: zero mutating calls touch its issue,
-    // uuid or identity attachment; its page-0 payload is byte-unchanged.
-    assert.equal(mutationsTouching(w, [ISSUE_3, UUID_13, controlUrl]), 0, "control task received zero mutations");
-    assert.equal(JSON.stringify((await w.fake.getAttachmentByUrl(controlUrl))?.metadata ?? null), controlBefore, "control attachment payload byte-unchanged");
+    // 026: the control task takes ONLY its one-time prefix churn — one title-only patch
+    // and one title-updated history event; its completion/description posture is untouched.
+    const controlMutations = mutationsTouching(w, [ISSUE_3, UUID_13, controlUrl]);
+    assert.equal(controlMutations, 2, "control received exactly the churn pair (issue patch + canonical rewrite)");
+    assert.deepEqual(Object.keys(patch13 ?? {}).sort(), ["title"], "the control patch is title-only");
+    const controlPayloadAfter = await page0Payload(w, UUID_13);
+    assert.ok(controlPayloadAfter, "control page-0 present");
+    const beforeMeta = controlBefore === "null" ? null : (JSON.parse(controlBefore) as Record<string, string>);
+    const beforePayload =
+      beforeMeta === null || typeof beforeMeta[w.config.metadataNamespaceKey] !== "string"
+        ? null
+        : (JSON.parse(beforeMeta[w.config.metadataNamespaceKey]!) as { history: readonly unknown[] });
+    assert.equal(
+      controlPayloadAfter.history.length,
+      (beforePayload?.history.length ?? 0) + 1,
+      "control page-0 gained exactly one event",
+    );
+    assert.equal(controlPayloadAfter.history[controlPayloadAfter.history.length - 1]!.kind, "title-updated", "control's appended event is the churn");
 
     // Outcome + tracker reality agree: the fake resolved the patched ids to their states.
     assert.equal(w.fake.world.issues.get(ISSUE_1)?.stateType, "completed", "checked issue landed in the completed state");
@@ -322,7 +354,22 @@ test("engine-completion-states — completion-toggle gated apply: updateIssue(st
       assert.ok(op && op.status === "applied", `operation outcome for ${uuid} is applied`);
     }
     const op13 = result.operations.find((o) => o.taskUuid === UUID_13);
-    assert.ok(op13 === undefined || op13.status === "skipped", `control ${UUID_13} produced no applied op`);
+    assert.ok(op13 !== undefined && op13.status === "applied", `control ${UUID_13} applied its one-time churn op`);
+
+    // FR-006 continuity after convergence: with the churn spent, a later checkbox toggle
+    // is a STATE-only patch again and earns exactly one `checkbox-changed` event —
+    // completion independence proven on a title-stable run.
+    const tasksMd = join(w.repositoryRoot, "specs", "sync-demo", "tasks.md");
+    writeFileSync(tasksMd, readFileSync(tasksMd, "utf8").replace("- [ ] 1.2:", "- [x] 1.2:"), "utf8");
+    const plan2 = await engine.buildSyncPlan({ repositoryRoot: w.repositoryRoot });
+    const entry12b = plan2.entries.find((e) => e.taskUuid === UUID_12)!;
+    assert.ok(entry12b.reasons.includes("checkbox-changed"), "the second toggle classifies as a checkbox change");
+    assert.ok(!entry12b.changedFields.includes("title"), "the churn is spent: no title channel on the second cycle");
+    const result2 = await engine.applySyncPlan(plan2, passingGates(w, plan2));
+    assert.equal(result2.status, "applied");
+    assert.equal(eventsOfKind(await page0Payload(w, UUID_12), "checkbox-changed"), 1, "exactly one checkbox-changed event on the state-only patch (FR-006)");
+    const controlMutationsAfter = mutationsTouching(w, [ISSUE_3, UUID_13, controlUrl]);
+    assert.equal(controlMutationsAfter, controlMutations, "converged control takes zero further mutations");
   } finally {
     await w.dispose();
   }
@@ -359,7 +406,13 @@ test("engine-completion-states — unknown configured done name (in-memory confi
     const entry12 = entryFor(plan, UUID_12, "task 1.2 (valid backlog mapping)");
     assert.equal(entry12.decision, "update", "the unchecked sibling still plans its backlog move");
     assert.ok(entry12.reasons.includes(`completion:state-id:${STATE_BACKLOG}`), "sibling completion id unaffected");
-    assert.equal(entryFor(plan, UUID_13, "task 1.3").decision, "no-change");
+    const entry13 = entryFor(plan, UUID_13, "task 1.3");
+    // 026: a normal-planning sibling still owes the one-time prefix churn — update with
+    // the title channel only, and no completion label ever.
+    assert.equal(entry13.decision, "update", "the pre-upgrade sibling takes its one-time prefix churn");
+    assert.ok(entry13.reasons.includes("title-prefix-changed"), "sibling churn is prefix-labeled (C3)");
+    assert.deepEqual([...entry13.changedFields], ["title"], "sibling churn bounded to the title channel");
+    assert.ok(!entry13.reasons.some((r) => r.startsWith("completion:")), "sibling carries no completion label");
 
     // Report: a `completion-state-validation` FAIL assertion rides the sanitized detail.
     const report = readSoleReport(w);
