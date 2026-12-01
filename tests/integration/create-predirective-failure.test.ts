@@ -160,7 +160,7 @@ test("genuine crash window keeps the in-run indeterminate containment posture by
       "one re-resolution probe + one pre-dispatch absence re-check, same run — nothing more (FR-005/FR-008)",
     );
     const probeCreates = callsSince(w, mark2).filter(
-      (c) => c.method === "createIssue" && (c.args[0] as CreateIssueInput).title === "Probe the indeterminate gauge",
+      (c) => c.method === "createIssue" && (c.args[0] as CreateIssueInput).title.includes("Probe the indeterminate gauge"),
     );
     assert.equal(probeCreates.length, 1, "exactly ONE evidence-guarded re-dispatch — never a blind replay (FR-008/FR-012)");
     const intents2 = readIntents(w);

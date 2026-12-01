@@ -512,7 +512,7 @@ test("engine-apply-creates — indeterminate-create: scripted create failure + Z
     assert.notEqual(result2.status, "refused", "the resume run executes (it is not a gate refusal)");
     const resumeCreates = callsOf(w, "createIssue", mark);
     assert.equal(
-      resumeCreates.filter((c) => createTitle(c) === probe.title).length,
+      resumeCreates.filter((c) => createTitle(c) === presentedTitleOf(plan2, probe.taskUuid)).length,
       1,
       "the probe sees exactly ONE call on resume — the evidence-guarded re-dispatch, never a blind replay (FR-005/FR-008)",
     );

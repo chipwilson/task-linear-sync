@@ -137,7 +137,7 @@ function failNextCreate(port: LinearPort, title: string, error: () => Error): Li
   return {
     ...port,
     async createIssue(input: CreateIssueInput) {
-      if (armed && input.title === title) {
+      if (armed && input.title.includes(title)) {
         armed = false;
         throw error();
       }
@@ -209,12 +209,12 @@ test("reconcile — US1: carrier appearing between runs is adopted, never recrea
 
     const creates = callsOf(w, "createIssue", mark);
     assert.equal(
-      creates.filter((c) => (c.args[0] as CreateIssueInput).title === probe.title).length,
+      creates.filter((c) => (c.args[0] as CreateIssueInput).title.includes(probe.title)).length,
       0,
       "the carrier's issue is NEVER recreated (SC-002)",
     );
     assert.equal(
-      creates.filter((c) => (c.args[0] as CreateIssueInput).title === child.title).length,
+      creates.filter((c) => (c.args[0] as CreateIssueInput).title.includes(child.title)).length,
       1,
       "the child subtree RESUMES this run off the adopted parent (US1)",
     );
@@ -335,12 +335,12 @@ test("reconcile — US2 AC4: guarded re-dispatch refused definitely before dispa
     const probeOp3 = outcomeFor(result3, probe.taskUuid);
     assert.equal(probeOp3?.status, "applied");
     assert.equal(
-      callsOf(w, "createIssue", mark3).filter((c) => (c.args[0] as CreateIssueInput).title === probe.title).length,
+      callsOf(w, "createIssue", mark3).filter((c) => (c.args[0] as CreateIssueInput).title.includes(probe.title)).length,
       1,
       "exactly one fresh create this run (US2 AC4)",
     );
     assert.equal(
-      callsOf(w, "createIssue", mark3).filter((c) => (c.args[0] as CreateIssueInput).title === child.title).length,
+      callsOf(w, "createIssue", mark3).filter((c) => (c.args[0] as CreateIssueInput).title.includes(child.title)).length,
       1,
       "the child subtree converges with the parent",
     );
@@ -389,12 +389,12 @@ test("reconcile — US4 AC3: a failed carrier search observes and consumes nothi
       "probe + immediate pre-dispatch re-check, same run (FR-005/FR-008)",
     );
     assert.equal(
-      callsOf(w, "createIssue", mark3).filter((c) => (c.args[0] as CreateIssueInput).title === probe.title).length,
+      callsOf(w, "createIssue", mark3).filter((c) => (c.args[0] as CreateIssueInput).title.includes(probe.title)).length,
       1,
       "exactly one guarded re-dispatch (FR-008)",
     );
     assert.equal(
-      callsOf(w, "createIssue", mark3).filter((c) => (c.args[0] as CreateIssueInput).title === child.title).length,
+      callsOf(w, "createIssue", mark3).filter((c) => (c.args[0] as CreateIssueInput).title.includes(child.title)).length,
       1,
       "the subtree lands with the re-dispatched parent (US2)",
     );
