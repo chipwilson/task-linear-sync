@@ -81,12 +81,12 @@ description: "Task list for feature 026 — Default-On <Feature_Name>: Issue Tit
 
 ### Tests for User Story 3 ⚠️ (write FIRST, confirm they fail)
 
-- [ ] T019 [P] [US3] Integration test in `tests/integration/engine-title-rules-preset.test.ts`: template `{title}` ⇒ `auth: <rule output>` exactly once (prefixed preset); template `{featureName}: {title}` ⇒ exactly once on EITHER preset ("the automatic decoration never doubles a prefix already at the front", US3 AC2); plan-report `desiredTitle` equals the derivation in all four combinations (FR-005)
-- [ ] T020 [US3] Extend `tests/integration/titles-roundtrip.test.ts`: rule-configured decorated paths join the ten-cycle property — render-back removes the automatic leading `<featureName>: ` prefix FIRST (strip order unchanged, `src/titles/strip.ts` R6.12), configured `titleStripPrefixes` still apply after it (US3 AC3), files byte-identical across cycles
+- [X] T019 [P] [US3] Integration test in `tests/integration/engine-title-rules-preset.test.ts`: template `{title}` ⇒ `auth: <rule output>` exactly once (prefixed preset); template `{featureName}: {title}` ⇒ exactly once on EITHER preset ("the automatic decoration never doubles a prefix already at the front", US3 AC2); plan-report `desiredTitle` equals the derivation in all four combinations (FR-005)
+- [X] T020 [US3] Extend `tests/integration/titles-roundtrip.test.ts`: rule-configured decorated paths join the ten-cycle property — render-back removes the automatic leading `<featureName>: ` prefix FIRST (strip order unchanged, `src/titles/strip.ts` R6.12), configured `titleStripPrefixes` still apply after it (US3 AC3), files byte-identical across cycles
 
 ### Implementation for User Story 3
 
-- [ ] T021 [US3] Composition corrections in `src/titles/derive.ts` / `src/titles/strip.ts` as exposed by T019/T020 (contingent fixes only — the ordering design is R3/C1.2: adapter transforms → decoration → screening; strip order → render): make every US3 scenario pass WITHOUT changing the exactly-once primitive or the strip order contract (C5 regression fence)
+- [X] T021 [US3] Composition corrections in `src/titles/derive.ts` / `src/titles/strip.ts` as exposed by T019/T020 (contingent fixes only — the ordering design is R3/C1.2: adapter transforms → decoration → screening; strip order → render): make every US3 scenario pass WITHOUT changing the exactly-once primitive or the strip order contract (C5 regression fence)
 
 **Checkpoint**: All three stories independently functional; rule × preset matrix deterministic.
 

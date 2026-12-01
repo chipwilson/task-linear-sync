@@ -6,6 +6,11 @@
  * compounding prefix (idempotent decoration/strip in 100% of fixtures)." The constitution
  * requires this round-trip stability as a property-based test (Principle IV/VI).
  *
+ * 026 (T020, US3): rule-composed decorated paths join the property — both presets over
+ * the area rule set, an identity-embedding `{featureName}` template and a bare catch-all;
+ * the render-back strip order is pinned (the automatic leading `<featureName>: ` prefix
+ * comes off FIRST, configured `titleStripPrefixes` apply after it — R6.12, unchanged).
+ *
  * Hermetic + deterministic: attributes are drawn from fixture pools by a fixed-seed PRNG
  * (mulberry32); rule presets are paired with the consumer strip presets that invert them
  * (001 R6 informative note). Re-parse is modeled as `task' = { ...task, title: strip(f) }`:
@@ -206,6 +211,100 @@ test("titles roundtrip — preset prefixed titles normalize once, then stay byte
       );
     }
   }
+});
+
+// ── T020 [US3] — rule-composed decorated paths join the 10-cycle property
+// (026 US3 AC1/AC2/AC3; research R3 ordering rule output → decoration; R6.12 strip
+// order: the automatic leading `<featureName>: ` prefix is removed FIRST, configured
+// `titleStripPrefixes` still apply AFTER it — src/titles/strip.ts is unchanged).
+
+/** Rule presets crossed with BOTH presets — every pair renders through 026 composition. */
+const RULE_PRESET_PAIRS: ReadonlyArray<readonly [string, TitleConfigSlice]> = [
+  ["area-ruleset × feature-prefixed", makeTitleSlice({ titleRules: areaRuleSet, titleStripPrefixes: areaStripPrefixes, issueTitlePreset: "feature-prefixed" })],
+  ["area-ruleset × plain", makeTitleSlice({ titleRules: areaRuleSet, titleStripPrefixes: areaStripPrefixes, issueTitlePreset: "plain" })],
+  ["feature-embed rule × feature-prefixed", makeTitleSlice({ titleRules: ["{featureName}: {title}"], issueTitlePreset: "feature-prefixed" })],
+  ["feature-embed rule × plain", makeTitleSlice({ titleRules: ["{featureName}: {title}"], issueTitlePreset: "plain" })],
+  ["bare-catchall × feature-prefixed", makeTitleSlice({ titleRules: bareCatchAllRules, issueTitlePreset: "feature-prefixed" })],
+  ["bare-catchall × plain", makeTitleSlice({ titleRules: bareCatchAllRules, issueTitlePreset: "plain" })],
+];
+
+test("titles roundtrip 026 — rule-composed paths × both presets: 10 cycles stay byte-identical, the identity never compounds (US3 AC1/AC2, SC-002)", () => {
+  for (const task of generateTasks(96)) {
+    for (const [name, cfg] of RULE_PRESET_PAIRS) {
+      // A template embedding {featureName} is authored for tasks that CARRY an identity;
+      // the unresolved-attribute grammar for identity-less tasks is 001 R6.5 territory,
+      // out of 026 scope.
+      if ((cfg.titleRules ?? []).some((rule) => rule.includes("{featureName}"))) {
+        if (task.featureName === undefined || task.featureName === "") continue;
+      }
+      let current = task;
+      const first = deriveTitle(current, cfg).finalTitle;
+      for (let cycleNumber = 1; cycleNumber <= 10; cycleNumber++) {
+        const step = cycle(current, cfg);
+        assert.equal(
+          step.mirrored,
+          first,
+          `[${name}] ${task.filePath} "${task.title}" drifted at cycle ${cycleNumber}: ${JSON.stringify(step.mirrored)}`,
+        );
+        if (task.featureName !== undefined && task.featureName !== "") {
+          if (cfg.issueTitlePreset === "plain") {
+            // plain composes nothing itself; a rule-authored identity appears once —
+            // the property is never COMPOUNDING (0 or 1, never 2+).
+            assert.ok(
+              countOccurrences(step.mirrored, `${task.featureName}: `) <= 1,
+              `[${name}] identity compounded at cycle ${cycleNumber}: ${JSON.stringify(step.mirrored)}`,
+            );
+          } else {
+            // feature-prefixed: exactly once on EITHER template — the rule-embedded
+            // `{featureName}` plus the automatic decoration still lands ONE prefix (AC2).
+            assert.equal(
+              countOccurrences(step.mirrored, `${task.featureName}: `),
+              1,
+              `[${name}] identity count at cycle ${cycleNumber}: ${JSON.stringify(step.mirrored)}`,
+            );
+          }
+        } else {
+          assert.ok(!step.mirrored.startsWith(": "), `[${name}] phantom prefix at cycle ${cycleNumber}`);
+        }
+        current = step.next;
+      }
+    }
+  }
+});
+
+test("titles roundtrip 026 — strip order: the automatic feature prefix comes off FIRST, configured strip prefixes apply after it (US3 AC3, R6.12)", () => {
+  // A delivery-area task: the rule composes "<areaPrefixB>: <title>", the default preset
+  // decorates OUTSIDE that — final "user-authentication: <areaPrefixB>: <title>".
+  const task = makeTask({
+    filePath: "specs/delivery/release.md",
+    title: "Emit delivery artifacts",
+    featureName: "user-authentication",
+  });
+  const cfg = makeTitleSlice({ titleRules: areaRuleSet, titleStripPrefixes: areaStripPrefixes });
+  const derived = deriveTitle(task, cfg);
+  assert.equal(derived.finalTitle, "user-authentication: <areaPrefixB>: Emit delivery artifacts", "rule output, then decoration outside it (R3)");
+  // Render-back reaches the RAW parsed title ONLY if the automatic prefix is stripped
+  // before the configured "<areaPrefixB>: " (which is no longer at the front otherwise).
+  assert.equal(
+    stripTitleForRender(derived.finalTitle, task, cfg),
+    task.title,
+    "US3 AC3: automatic prefix FIRST, configured prefixes after (strip order unchanged)",
+  );
+  // …and the round trip closes: the render-back title re-derives to the same bytes.
+  assert.equal(deriveTitle({ ...task, title: stripTitleForRender(derived.finalTitle, task, cfg) }, cfg).finalTitle, derived.finalTitle);
+});
+
+test("titles roundtrip 026 — plain is strip-transparent: render-back never strips what was never composed", () => {
+  // Under `plain` nothing was auto-decorated, so step 1 of the strip must not eat a
+  // rule-authored (or genuine) leading identity either way the bytes fall — here the
+  // rule embeds {featureName}, plain announces it verbatim, and render-back returns the
+  // RAW title (step 1 removes the front identity exactly once — never twice).
+  const task = makeTask({ filePath: "specs/other/misc.md", title: "Instrument request tracing", featureName: "payments-refund" });
+  const cfg = makeTitleSlice({ titleRules: ["{featureName}: {title}"], issueTitlePreset: "plain" });
+  const derived = deriveTitle(task, cfg);
+  assert.equal(derived.finalTitle, "payments-refund: Instrument request tracing");
+  assert.equal(stripTitleForRender(derived.finalTitle, task, cfg), task.title);
+  assert.equal(deriveTitle({ ...task, title: stripTitleForRender(derived.finalTitle, task, cfg) }, cfg).finalTitle, derived.finalTitle);
 });
 
 test("titles roundtrip — the mirrored tracker title re-derives to itself without any strip (001 R6.10)", () => {
