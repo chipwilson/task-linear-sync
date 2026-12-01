@@ -7,6 +7,8 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-01
+
 Feature — **`<Feature_Name>: ` issue titles, on by default** (feature 026). Tracker
 titles now present the feature identity: by default every created or updated issue
 title is the derived title behind `<Feature_Name>: `, applied **exactly once** on every
