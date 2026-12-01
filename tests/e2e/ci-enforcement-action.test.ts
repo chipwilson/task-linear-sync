@@ -284,13 +284,18 @@ test("ci-e2e US2: depth-folded lines never reach the enforcement totals — the 
   assert.equal(unfoldedTotal, 5, "cap 64: every task exists (5 in the tree)");
   assert.ok(foldedTotal < unfoldedTotal, `folded run carries strictly fewer task entries (${foldedTotal} < ${unfoldedTotal})`);
 
-  // Folded lines never appear in findings: no report artifact (either cap) and no wrapper
-  // surface carries their unique placeholder text (SC-003 sentinel posture).
-  const surfaces = [foldedRun.stdout, foldedRun.stderr, foldedRun.outputRaw ?? "", unfoldedRun.stdout, unfoldedRun.stderr, unfoldedRun.outputRaw ?? ""].join("\n");
-  const artifacts = readFileSync(foldedPath, "utf8") + "\n" + readFileSync(unfoldedPath, "utf8");
+  // Folded lines never appear in the FOLDED run's findings: neither its wrapper surfaces nor
+  // its report artifact may carry their placeholder text (SC-003 sentinel posture). The cap-64
+  // run plans those very lines as tasks, so its report legitimately names them — 026 amendment
+  // A-026-3 gives every entry a `desiredTitle`, which is the unfolded world reported faithfully,
+  // not a fold leak.
+  const foldedSurfaces = [foldedRun.stdout, foldedRun.stderr, foldedRun.outputRaw ?? ""].join("\n");
+  const foldedArtifacts = readFileSync(foldedPath, "utf8");
+  const unfoldedArtifacts = readFileSync(unfoldedPath, "utf8");
   for (const sentinel of FOLDED_SENTINELS) {
-    assert.equal(surfaces.includes(sentinel), false, `wrapper surfaces must not contain: ${sentinel}`);
-    assert.equal(artifacts.includes(sentinel), false, `report artifacts must not contain: ${sentinel}`);
+    assert.equal(foldedSurfaces.includes(sentinel), false, `folded wrapper surfaces must not contain: ${sentinel}`);
+    assert.equal(foldedArtifacts.includes(sentinel), false, `folded report artifact must not contain: ${sentinel}`);
+    assert.equal(unfoldedArtifacts.includes(sentinel), true, `cap-64 report names the task it planned: ${sentinel}`);
   }
 });
 

@@ -34,6 +34,7 @@ import {
   callsMark,
   callsOf,
   mutationCalls,
+  presentedTitle,
   type EngineWorld,
   type PortCallRecord,
 } from "../helpers/engine-harness.js";
@@ -94,12 +95,23 @@ function pushedDescriptions(world: EngineWorld, issueId: string, sinceMark = 0):
     .map((c) => (c.args[1] as IssueUpdatePatch).description as string);
 }
 
+/**
+ * 026: the world's three plan documents route under two Feature_Names (`sync`, `auth`), and the
+ * write channel carries the PRESENTED title `<Feature_Name>: <base>`. These helpers therefore
+ * match a derivation base against either presented form — the fixture bases stay the unique
+ * fixture-side identity the tests are written against.
+ */
+const FEATURES = ["sync", "auth"] as const;
+
+const isPresented = (world: EngineWorld, title: string, base: string): boolean =>
+  FEATURES.some((feature) => title === presentedTitle(world, feature, base));
+
 /** The fake-world issue carrying `title` (newly created). */
 function fakeIssueByTitle(world: EngineWorld, title: string): IssueView {
   for (const view of world.fake.world.issues.values()) {
-    if (view.title === title) return view;
+    if (isPresented(world, view.title, title)) return view;
   }
-  assert.fail(`fake world carries no issue titled '${title}'`);
+  assert.fail(`fake world carries no issue presenting the title '${title}'`);
 }
 
 /** Split the harness re-keyed `ACME-<n>` into the 004 `IssueRef` shape. */
@@ -117,9 +129,9 @@ async function bootstrapApply(w: EngineWorld): Promise<{ plan: Plan; result: App
   return { plan, result };
 }
 
-/** The create record whose input title is `title` (fixture titles are unique). */
-function createForTitle(records: readonly PortCallRecord[], title: string): PortCallRecord {
-  const found = records.filter((c) => createInput(c).title === title);
+/** The create record presenting `title` (fixture titles are unique). */
+function createForTitle(world: EngineWorld, records: readonly PortCallRecord[], title: string): PortCallRecord {
+  const found = records.filter((c) => isPresented(world, createInput(c).title, title));
   assert.equal(found.length, 1, `exactly one create carries the title '${title}'`);
   return found[0] as PortCallRecord;
 }
@@ -138,7 +150,7 @@ test("sync-spec-superpower — initial apply creates 3 issues per plan with verb
     assert.equal(creates.length, 9, "exactly nine issues created");
     assert.ok(creates.every((c) => c.ok), "every create lands");
 
-    const task1 = createForTitle(creates, "SyncJournalWriter");
+    const task1 = createForTitle(w, creates, "SyncJournalWriter");
     const d1 = createInput(task1).description ?? "";
     assert.ok(d1.includes("- [ ] **Step 1: Write the failing journal round-trip test**"), "steps mirror verbatim");
     assert.ok(d1.includes("- [ ] **Step 3: Wire the journal into the apply lane and re-run the suite**"), "every step line is in the mirror");
@@ -147,10 +159,10 @@ test("sync-spec-superpower — initial apply creates 3 issues per plan with verb
     assert.ok(d1.includes("npm run compile:tests && node scripts/run-tests.mjs --tier unit"), "commands mirror verbatim");
     assert.ok(!d1.includes("### Task 1:"), "the mirrored region never carries the task heading line");
 
-    const mirror = createInput(createForTitle(creates, "MirrorRenderer")).description ?? "";
+    const mirror = createInput(createForTitle(w, creates, "MirrorRenderer")).description ?? "";
     assert.ok(mirror.includes("export function renderMirror(task: TaskBodySpan): string {"), "fenced TypeScript mirrors verbatim");
 
-    const session = createInput(createForTitle(creates, "SessionStore")).description ?? "";
+    const session = createInput(createForTitle(w, creates, "SessionStore")).description ?? "";
     assert.ok(session.includes("- [ ] **Step 1: Write eviction-bound and TTL expiry tests**"), "level-4-heading tasks mirror like level-3 ones");
 
     // One page-0 canonical attachment per landed task (identity journal, FR-008).

@@ -20,7 +20,7 @@ import { builtInAdapters } from "task-linear-sync/discovery";
 import { parseTaskFile } from "task-linear-sync/parsing";
 import type { TaskFileAdapter } from "task-linear-sync/parsing";
 
-import { attachEngine, buildWorld, callsOf, type EngineWorld } from "../helpers/engine-harness.js";
+import { attachEngine, buildWorld, callsOf, presentedTitle, type EngineWorld } from "../helpers/engine-harness.js";
 import { createSyncEngine } from "../../src/engine/create.js";
 import { makeTestConfig, readFixture } from "../helpers/parsing-fixtures.js";
 
@@ -78,19 +78,21 @@ test("023 flat default (world at cap 1): two parents only, zero parented entries
       Setup: contiguousBody(readFileSync(join(w.repositoryRoot, WP01), "utf8")),
       "OAuth bridge": contiguousBody(readFileSync(join(w.repositoryRoot, WP02), "utf8")),
     };
+    // 026: the write channel carries the PRESENTED title (`<Feature_Name>: <base>` — here the
+    // spec-kitty mission folder); the base names stay the fixture-side identity.
     for (const [title, body] of Object.entries(bodies)) {
-      const create = creates.find((c) => createInput(c).title === title);
+      const create = creates.find((c) => createInput(c).title === presentedTitle(w, MISSION, title));
       assert.ok(create, `${title} created`);
       assert.equal(createInput(create).parentId, undefined, "no parented entries at depth 1");
       assert.equal(createInput(create).description, body, `${title}: the WHOLE body rides verbatim (0.6.0 bytes)`);
     }
     // Subtask anchors, checklist anchors and the `#### Subtask …` restatement are plain
     // parent CONTENT at the default — never issues, never holes.
-    const wp01 = createInput(creates.find((c) => createInput(c).title === "Setup")!).description;
+    const wp01 = createInput(creates.find((c) => createInput(c).title === presentedTitle(w, MISSION, "Setup"))!).description;
     assert.ok(wp01.includes("### Subtask T001 – Scaffold the package"));
     assert.ok(wp01.includes("### Subtask T004 – Add start-up checks"));
     assert.ok(wp01.includes("#### Subtask T001: Scaffold the package ✅"), "restatement is plain content");
-    const wp02 = createInput(creates.find((c) => createInput(c).title === "OAuth bridge")!).description;
+    const wp02 = createInput(creates.find((c) => createInput(c).title === presentedTitle(w, MISSION, "OAuth bridge"))!).description;
     assert.ok(wp02.includes("### Subtask T007 – Access-token refresh"));
     assert.ok(wp02.includes("T099"), "the anchor-less roster id rides inside the whole-body extent");
   } finally {

@@ -68,6 +68,9 @@ const ENTRY_FIELDS = new Set([
   "unresolvedConflict",
   "routing",
   "attachmentUrls",
+  // 026 amendment A-026-3 (plan-report.schema.json $defs.reportTaskEntry): the screened
+  // presentation title the apply lane writes — optional/additive.
+  "desiredTitle",
 ]);
 
 const SHA256_HEX = /^[0-9a-f]{64}$/;

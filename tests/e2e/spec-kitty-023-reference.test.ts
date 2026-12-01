@@ -26,7 +26,7 @@ import type { GateRequest } from "task-linear-sync/gates";
 import type { CreateIssueInput } from "task-linear-sync/ports";
 import type { Plan } from "task-linear-sync/domain";
 
-import { attachEngine, buildWorld, callsOf, type EngineWorld } from "../helpers/engine-harness.js";
+import { attachEngine, buildWorld, callsOf, presentedTitle, type EngineWorld } from "../helpers/engine-harness.js";
 import { createSyncEngine } from "../../src/engine/create.js";
 
 const WORLD = "spec-kitty-023-reference";
@@ -96,7 +96,9 @@ test("spec-kitty 023 reference reproduction (stock defaults): count parity, zero
     assert.equal(creates.length, 4, "zero sub-issues (SC-002) — exactly the four documents create");
     for (const c of creates) {
       const input = c.args[0] as CreateIssueInput;
-      if (input.title === "Onboarding flow") {
+      // 026: the create carries the presented title (`<mission>: <base>`), so the mapped-document
+      // branch is keyed on that form.
+      if (input.title === presentedTitle(w, "042-auth-system", "Onboarding flow")) {
         assert.equal(input.stateType, "started", "the mapped create carries the log-driven state (Doing / started)");
       } else {
         assert.equal(input.stateType, undefined, "unmapped/absent lanes create at the tracker default");
@@ -132,12 +134,12 @@ test("spec-kitty 023 reference reproduction (depth 2): children equal the anchor
     const children = creates.filter((c) => c.parentId !== undefined);
     assert.equal(children.length, 4, "every anchor child is parented to its WP issue");
 
-    const parent = creates.find((c) => c.title === "Onboarding flow")!;
+    const parent = creates.find((c) => c.title === presentedTitle(w, "042-auth-system", "Onboarding flow"))!;
     assert.ok(!parent.description.includes("Section content for T001"), "the promoted span is holed out of the parent body");
-    const child = children.find((c) => c.title === "Wire the login route")!;
+    const child = children.find((c) => c.title === presentedTitle(w, "042-auth-system", "Wire the login route"))!;
     assert.ok(child, "anchor title becomes the child issue title");
     assert.ok(child.description.includes("Section content for T001 of WP01"), "child mirrors its section verbatim");
-    const rotationParent = creates.find((c) => c.title === "Token rotation")!;
+    const rotationParent = creates.find((c) => c.title === presentedTitle(w, "042-auth-system", "Token rotation"))!;
     assert.ok(!rotationParent.description.includes("Section content for T001 of WP02"), "the flow-list-roster document holes its single promoted anchor too");
 
     const engine2 = attachEngine(w, createSyncEngine, { keyProvider: w.keyProvider });

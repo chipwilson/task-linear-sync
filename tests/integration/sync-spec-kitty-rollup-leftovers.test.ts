@@ -91,7 +91,14 @@ test("roll-up-era leftovers: plan is documents-only, legacy issues unmapped, not
     const creates = callsOf(w, "createIssue", mark);
     assert.equal(creates.length, plan.entries.length);
     const createdTitles = creates.map((c) => (c.args[0] as CreateIssueInput).title);
-    assert.ok(createdTitles.includes("Release Validation Tooling"));
+    // 026 SC-005: every create carries exactly the title its plan entry announced, and that
+    // announcement is the PRESENTED form (`<Feature_Name>: <base>` per mission folder).
+    const announcedTitles = plan.entries.map((e) => e.desiredTitle).sort();
+    assert.deepEqual([...createdTitles].sort(), announcedTitles, "026: creates carry the plan's presented titles byte-for-byte");
+    assert.ok(
+      createdTitles.includes(`${MISSION}: Release Validation Tooling`),
+      "026: the mission's document create carries its presented title",
+    );
     assert.equal(callsOf(w, "archiveIssue", mark).length, 0, "C5.2: nothing archives the leftovers");
     const seededIdSet = new Set(seededIds.map((i) => i.id));
     assert.ok(

@@ -30,7 +30,7 @@ import type { CreateIssueInput, IssueUpdatePatch } from "task-linear-sync/ports"
 import type { Plan, SyncHistoryEvent, SyncStatePayload } from "task-linear-sync/domain";
 import { taskStableSeed } from "task-linear-sync/domain";
 
-import { attachEngine, attachmentUrlFor, buildWorld, callsOf, type EngineWorld } from "../helpers/engine-harness.js";
+import { attachEngine, attachmentUrlFor, buildWorld, callsOf, presentedTitle, type EngineWorld } from "../helpers/engine-harness.js";
 import { createSyncEngine } from "../../src/engine/create.js";
 import { deriveStableUuid } from "../../src/parsing/identity.js";
 
@@ -210,7 +210,10 @@ test("spec-kitty-event-status: a fresh document with a mapped lane CREATES strai
 
     const applied = await engine.applySyncPlan(plan, gates(w, plan));
     assert.equal(applied.status, "applied");
-    const create = callsOf(w, "createIssue").find((c) => (c.args[0] as CreateIssueInput).title === "OAuth bridge")!;
+    // 026: the create input carries the presented title (`002-auth-system: OAuth bridge`).
+    const create = callsOf(w, "createIssue").find(
+      (c) => (c.args[0] as CreateIssueInput).title === presentedTitle(w, "002-auth-system", "OAuth bridge"),
+    )!;
     assert.ok(create, "WP02 created");
     assert.equal((create.args[0] as CreateIssueInput).stateType, "started", "creates carry the MAPPED state (C6.3)");
 

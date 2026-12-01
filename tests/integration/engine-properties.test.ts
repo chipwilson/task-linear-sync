@@ -24,8 +24,11 @@
  *     apply-and-plan round trip (`formatting-noise` world, sync mode): every round mutates
  *     the temp repo bytes and the fake issue descriptions with PRNG-picked R5 noise
  *     classes, and every round must still plan zero conflicts, zero description rewrites,
- *     apply zero mutations, keep the checkpoint `descriptionContentHash` baseline, and
- *     leave the noisy tracker descriptions untouched (no rewrite).
+ *     apply zero description mutations, keep the checkpoint `descriptionContentHash`
+ *     baseline, and leave the noisy tracker descriptions untouched (no rewrite). 026
+ *     posture: the seeded checkpoints carry pre-026 titles, so the FIRST apply owes the
+ *     one-time prefix churn; the battery screens that bounded, title-only churn out (and
+ *     pins that it is exactly one-time), so the description-side property stays proven.
  *  3. SC-003 rollback total restoration over seeded worlds (`rollback-full` +
  *     `rollback-interrupted`, journal-rollback.md §3): every repo file byte-equal to
  *     pre-run, every issue field restored, created issues archived (never deleted), the
@@ -53,6 +56,7 @@ import {
   attachmentUrlFor,
   buildWorld,
   callsMark,
+  callsOf,
   expectedFile,
   fixtureFile,
   mutationCalls,
@@ -128,6 +132,22 @@ function pending(plan: Plan): Plan["entries"] {
 /** Raw conflict labels only (`no-description-conflict` never matches — T018 posture). */
 function rawConflictLabels(plan: Plan): readonly string[] {
   return plan.entries.flatMap((e) => e.reasons.filter((r) => r.startsWith("description-conflict:")));
+}
+
+/**
+ * 026 upgrade churn: a cell whose ONLY pending work is the one-time prefix move — `update`
+ * carrying `title-prefix-changed` and bounded to the title channel. The seeded worlds here
+ * keep PRE-026 checkpoint titles (research R8 keeps them undecorated as the upgrade
+ * evidence), so a seeded sync run's first plan owes exactly this churn; SC-002 is a
+ * description-side property, so the battery screens the churn out instead of hiding it.
+ */
+function isPrefixChurn(entry: Plan["entries"][number]): boolean {
+  return (
+    entry.decision === "update" &&
+    entry.reasons.includes("title-prefix-changed") &&
+    !entry.reasons.includes("title-changed") &&
+    entry.changedFields.join() === "title"
+  );
 }
 
 /** Recursive byte walk of the temp repo (byte-equality unit — T036 precedent). */
@@ -329,10 +349,24 @@ test("engine-properties — SC-002 normalized-hash never fires: full apply-and-p
      */
     const noisyDescriptions = new Map<string, string>();
 
-    /** One SC-002 checkpoint: the normalized hash is completely inert this round. */
-    const assertInert = async (round: string): Promise<void> => {
+    /**
+     * One SC-002 checkpoint: the normalized hash is completely inert this round.
+     * `expectedChurnCells` is the one-time prefix churn the round still owes (the seeded
+     * checkpoints carry pre-026 titles until the first apply records the presented ones).
+     */
+    const assertInert = async (round: string, expectedChurnCells: number): Promise<void> => {
       const plan = await engine.buildSyncPlan({ repositoryRoot: w.repositoryRoot });
-      assert.deepEqual(pending(plan), [], `SC-002: ${round} — zero pending changes`);
+      const churn = plan.entries.filter(isPrefixChurn);
+      assert.equal(
+        churn.length,
+        expectedChurnCells,
+        `SC-002: ${round} — ${expectedChurnCells} prefix-churn cell(s) expected, got ${churn.length}`,
+      );
+      assert.deepEqual(
+        pending(plan).filter((e) => !isPrefixChurn(e)),
+        [],
+        `SC-002: ${round} — zero pending changes beyond the one-time prefix churn`,
+      );
       assert.deepEqual(rawConflictLabels(plan), [], `SC-002: ${round} — no conflict label on any entry`);
       for (const entry of plan.entries) {
         assert.ok(
@@ -345,7 +379,20 @@ test("engine-properties — SC-002 normalized-hash never fires: full apply-and-p
       const mark = callsMark(w);
       const result = await engine.applySyncPlan(plan, passingGates(w, plan));
       assert.equal(result.status, "applied", `SC-002: ${round} — apply completes (got ${result.status})`);
-      assert.deepEqual(mutationCalls(w, mark), [], `SC-002: ${round} — zero description rewrites (no tracker write at all)`);
+      // The description side is the property: no tracker write may carry a description.
+      const descriptionWrites = mutationCalls(w, mark).filter(
+        (c) => c.method === "updateIssue" && typeof (c.args[1] as { description?: unknown } | undefined)?.description === "string",
+      );
+      assert.deepEqual(descriptionWrites, [], `SC-002: ${round} — zero description rewrites (no description write at all)`);
+      // …and the prefix churn that DID travel stayed bounded to the title channel.
+      for (const c of callsOf(w, "updateIssue", mark)) {
+        assert.deepEqual(
+          Object.keys((c.args[1] ?? {}) as Record<string, unknown>),
+          ["title"],
+          `SC-002: ${round} — tracker title write carried more than the title channel`,
+        );
+      }
+      assert.equal(callsOf(w, "createIssue", mark).length, 0, `SC-002: ${round} — no creates under formatting noise`);
       assert.equal(readFileSync(tasksPath).equals(fileBefore), true, `SC-002: ${round} — plan/apply never touch repo bytes`);
 
       // The checkpoint baseline never moved (the hash never fired ⇒ never re-seeded)…
@@ -366,7 +413,7 @@ test("engine-properties — SC-002 normalized-hash never fires: full apply-and-p
       const issue = w.fake.world.issues.get(id);
       if (issue !== undefined) noisyDescriptions.set(id, issue.description);
     }
-    await assertInert("round 0 (fixture-baked noise)");
+    await assertInert("round 0 (fixture-baked noise)", Object.keys(seed).length);
 
     // Rounds 1–3: PRNG-picked R5 classes mutate BOTH sides mid-round-trip; the same
     // inertness battery then re-runs over the continuing apply-and-plan cycle.
@@ -393,7 +440,7 @@ test("engine-properties — SC-002 normalized-hash never fires: full apply-and-p
         w.fake.world.issues.set(id, { ...issue, description: desc });
         noisyDescriptions.set(id, desc);
       }
-      await assertInert(`round ${round} (${used.join(", ")})`);
+      await assertInert(`round ${round} (${used.join(", ")})`, 0);
     }
   } finally {
     await w.dispose();

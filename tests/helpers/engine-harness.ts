@@ -158,6 +158,8 @@
  * - `fixtureFile(world, rel)` / `expectedFile(world, rel)` — absolute source-tree paths;
  *   `readExpectedJson<T>(world, rel)` for golden fragments. `world.repositoryRoot` is a TEMP
  *   COPY — tests mutate the copy freely; the fixture source tree is never written.
+ * - `presentedTitle(world, featureName, baseTitle)` — 026 presentation view of a derivation base
+ *   under `world.config.issueTitlePreset` (write-channel title; goldens keep the raw base).
  * - `attachmentUrlFor(world, taskUuid)` / `historyPageUrlFor(world, taskUuid, page)` — frozen
  *   `canonicalAttachmentUrl`/`continuationAttachmentUrl` under `world.config` (defaults resolve
  *   to `https://sync.example.invalid/task-linear-sync/<uuid>[/<page>]`).
@@ -344,6 +346,7 @@ import type {
 } from "task-linear-sync/tracker/testing";
 import { createFakeLinearPort, syntheticUuid } from "task-linear-sync/tracker/testing";
 import { canonicalAttachmentUrl, continuationAttachmentUrl } from "task-linear-sync/urls";
+import { applyTitlePreset } from "../../src/titles/decorate.js";
 
 import { FakeClock, makeScreener } from "./test-utils.js";
 
@@ -573,6 +576,18 @@ export function readExpectedJson<T>(world: EngineWorld, rel: string): T {
 /** Canonical (identity-anchor) attachment URL under the world config. */
 export function attachmentUrlFor(world: EngineWorld, taskUuid: string): string {
   return canonicalAttachmentUrl(world.config, taskUuid);
+}
+
+/**
+ * 026 (contracts/tracker-title-presentation.md C1/C3.2) — the title the tracker ACTUALLY
+ * receives for a task whose derivation base is `baseTitle` in feature `featureName`, under the
+ * WORLD's configured `issueTitlePreset` (shipped default `feature-prefixed` ⇒ the base carried
+ * behind `<featureName>: `). Golden tables and fixture lists stay the raw derivation base; every
+ * assertion that reads the write channel (create inputs, fake-world issue titles) compares
+ * against this presented form.
+ */
+export function presentedTitle(world: EngineWorld, featureName: string, baseTitle: string): string {
+  return applyTitlePreset(baseTitle, featureName, world.config.issueTitlePreset);
 }
 
 /** Continuation page URL (page ≥ 1) under the world config. */

@@ -144,6 +144,10 @@
         },
         "lowConfidenceGateStatus": { "enum": ["passed", "failed"] },
         "unresolvedConflict": { "type": "boolean", "description": "True => awaiting human resolution of conflict markers (009 FR-007)." },
+        "desiredTitle": {
+          "type": "string",
+          "description": "Feature-026 amendment A-026-3 (specs/026-feature-prefixed-issue-titles/contracts/tracker-title-presentation.md C4): the screened PRESENTATION title the apply lane writes for this cell (SC-005 byte-equality). Present on create cells and every matched cell that can carry a title; OMITTED on cells that never write a title (unresolved-block skips). Additive: reports without the key stay valid."
+        },
         "routing": {
           "type": ["object", "null"],
           "additionalProperties": false,

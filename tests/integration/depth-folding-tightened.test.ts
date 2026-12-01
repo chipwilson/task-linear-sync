@@ -192,7 +192,13 @@ test("depth-folding-tightened — cap-1 replan over a previously synced child: r
     assert.ok(parentEntry.match!.reasons.includes("durable-uuid"), "durable-uuid signal awarded");
     assert.ok(parentEntry.score > 0 && parentEntry.margin > 0, "high-confidence match carries score and margin");
     assert.ok(parentEntry.reasons.includes("mode:sync"), "checkpoint reality selects sync mode");
-    assert.equal(parentEntry.decision, "no-change", "the synced parent is unchanged — the fold alone triggers no mutation");
+    // 026: the seeded checkpoint predates the prefix (research R8 keeps upgrade seeds
+    // undecorated), so the ONLY thing this plan owes the parent is the one-time prefix churn —
+    // the fold itself still triggers no mutation on any other channel.
+    assert.equal(parentEntry.decision, "update", "026: the synced parent owes the one-time prefix churn");
+    assert.ok(parentEntry.reasons.includes("title-prefix-changed"), "the pending change is prefix churn, not a text move (C3.1)");
+    assert.ok(!parentEntry.reasons.includes("title-changed"), "the fold alone never surfaces as TEXT churn (C3.1)");
+    assert.deepEqual([...parentEntry.changedFields], ["title"], "026: the fold alone mutates nothing but the presentation title");
 
     // (b) The orphaned child issue surfaces EXACTLY ONCE in the unmapped-issue section.
     assert.equal(plan.unmappedIssues.length, 1, "exactly one unmapped issue");

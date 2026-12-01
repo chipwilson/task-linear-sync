@@ -44,7 +44,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 
 import type { Checkpoint, Plan, PlanTaskEntry, SyncStatePayload } from "task-linear-sync/domain";
@@ -356,7 +356,10 @@ test("engine-attachment-state — gated apply: authoritative page-0 rewrite (ful
     assert.equal(contA.rec["taskUuid"], uuidA, "continuation record keys the chain by taskUuid");
     const rolled = contA.rec["history"] as Array<Record<string, unknown>>;
     assert.equal(rolled.length, 1, "ONLY the overflowing tail event rolls (data-model §7)");
-    assert.equal(rolled[0]!["kind"], "description-updated", "1.1 overwrite-linear lands description-updated (FR-009)");
+    // 026: 1.1's overwrite-linear patch COMBINES the one-time prefix churn — the single
+    // primary-field event is `title-updated`, quoting the presented title (C3.4). The
+    // content-hash reference rule is unchanged (history-log §2).
+    assert.equal(rolled[0]!["kind"], "title-updated", "1.1's combined churn+description patch names the primary field (FR-009/C3.4)");
     assert.equal(rolled[0]!["at"], syncIso, "event `at` from the injected clock");
     assert.equal(typeof rolled[0]!["description"], "string", "screened human-readable description present");
     assert.ok(
@@ -388,7 +391,11 @@ test("engine-attachment-state — gated apply: authoritative page-0 rewrite (ful
     assert.equal(page2.rec["page"], 2, "page number matches the URL segment");
     const landedB = page2.rec["history"] as Array<Record<string, unknown>>;
     assert.equal(landedB.length, 1, "only the new event lands on page 2");
-    assert.equal(landedB[0]!["kind"], "checkbox-changed", "1.2 checkbox flip lands checkbox-changed (FR-006/009)");
+    // 026: 1.2's run-1 patch COMBINES the one-time prefix churn with the state move, and the
+    // single-primary history rule names the primary field — `title-updated` (C3.4). The state
+    // change itself still lands (references below) and the pure checkbox posture is proven in
+    // the second cycle at the end of this test.
+    assert.equal(landedB[0]!["kind"], "title-updated", "1.2's combined churn+state patch names the primary field (FR-009/C3.4)");
     assert.equal(landedB[0]!["at"], syncIso, "event `at` from the injected clock");
     assert.ok(
       ((landedB[0]!["references"] ?? []) as string[]).some((r) => r.includes(expB.desiredStateName!)),
@@ -411,6 +418,26 @@ test("engine-attachment-state — gated apply: authoritative page-0 rewrite (ful
       const carriers = [...w.fake.world.attachments.values()].filter((a) => a.url === snap.url);
       assert.equal(carriers.length, 1, `exactly one attachment at ${snap.url}`);
     }
+
+    // ── 026 SECOND CYCLE — the pure FR-006 posture. The churn above is ONE-TIME: with the
+    // presentation title now settled on the tracker, a checkbox move is a state-only patch and
+    // lands `checkbox-changed` exactly as the frozen history-log mapping promises.
+    const tasksPath = join(w.repositoryRoot, "specs", "sync-demo", "tasks.md");
+    writeFileSync(tasksPath, readFileSync(tasksPath, "utf8").replace("- [ ] 1.2:", "- [x] 1.2:"), "utf8");
+    const engine2 = attachEngine(w, createSyncEngine, { keyProvider: w.keyProvider });
+    const plan2 = await engine2.buildSyncPlan({ repositoryRoot: w.repositoryRoot });
+    const checkboxEntry = plan2.entries.find((e) => e.taskUuid === uuidB)!;
+    assert.deepEqual([...checkboxEntry.changedFields], ["state"], "026: the second-cycle move is state-only — the prefix churn already landed");
+    const chainBeforeSecond = await walkChain(w, uuidB);
+    await engine2.applySyncPlan(plan2, passingGates(w, plan2));
+    const pagesB2 = await walkChain(w, uuidB);
+    assert.ok(pagesB2.length >= chainBeforeSecond.length, "026: the second cycle only appends");
+    const landedCheckbox = (pagesB2[pagesB2.length - 1]!.rec["history"] as Array<Record<string, unknown>>).at(-1)!;
+    assert.equal(landedCheckbox["kind"], "checkbox-changed", "026: with the prefix settled, a checkbox flip lands checkbox-changed (FR-006/009)");
+    assert.ok(
+      ((landedCheckbox["references"] ?? []) as string[]).some((r) => r.includes("stateName:Done")),
+      "026: the state-only event references the state it moved to",
+    );
   } finally {
     await w.dispose();
   }
