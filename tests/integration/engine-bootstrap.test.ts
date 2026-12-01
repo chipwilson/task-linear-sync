@@ -351,9 +351,23 @@ test("engine-bootstrap — formatting-noise (sync, seeded checkpoints): normaliz
 
     const plan = await engine.buildSyncPlan({ repositoryRoot: w.repositoryRoot });
     const expected = readExpectedJson<ExpectedPlan>(w, "plan.json");
-    assertMatchesExpectedPlan(plan, expected, w);
+    // 026: the golden's no-change posture describes the BOOTSTRAP run (no checkpoint to
+    // drift from). A seeded SYNC run-1 legitimately owes the one-time prefix churn —
+    // every entry `update` carrying exactly `title-prefix-changed`, bounded to the title
+    // channel (the formatting noise still never moves the description side).
+    const churned = { ...expected, entries: expected.entries.map((e) => ({ ...e, decision: "update" as const })) };
+    assertMatchesExpectedPlan(plan, churned, w);
     assertModeLabels(plan, "sync");
-    assert.deepEqual(plan.entries.filter((e) => e.decision !== "no-change"), [], "zero pending changes");
+    for (const entry of plan.entries) {
+      assert.ok(entry.reasons.includes("title-prefix-changed"), `task ${entry.taskUuid}: sync run 1 carries the prefix-churn label`);
+      assert.ok(!entry.reasons.includes("title-changed"), "formatting noise never surfaces as TEXT churn (C3.1)");
+      assert.deepEqual([...entry.changedFields], ["title"], "churn bounded to the title channel — description stays noise-free");
+    }
+    assert.deepEqual(
+      plan.entries.filter((e) => !(e.decision === "update" && e.reasons.includes("title-prefix-changed") && e.changedFields.join() === "title")),
+      [],
+      "SC-002: zero pending changes beyond the one-time prefix churn",
+    );
   } finally {
     await w.dispose();
   }

@@ -29,6 +29,7 @@ import type { CreateIssueInput } from "task-linear-sync/ports";
 import type { GateRequest } from "task-linear-sync/gates";
 
 import { attachEngine, buildWorld, callsOf, callsSince, hasCheckpoints, type EngineWorld } from "../helpers/engine-harness.js";
+import { applyTitlePreset } from "../../src/titles/decorate.js";
 import { createSyncEngine } from "../../src/engine/create.js";
 
 // The thirteen checklist titles + the open title-heading title, file order.
@@ -48,6 +49,12 @@ const CHECKED_TITLES: readonly string[] = [
   "Create deployment and monitoring setup",
 ];
 const OPEN_TITLE = "Implementation Plan";
+
+/** The world's feature folder (`.kiro/specs/kiro-ec2autoshutdown/tasks.md`) ⇒ routing identity. */
+const FEATURE = "kiro-ec2autoshutdown";
+
+/** 026: create inputs carry the PRESENTED title — derivation base + the shipped preset. */
+const present = (base: string): string => applyTitlePreset(base, FEATURE, "feature-prefixed");
 
 function gates(world: EngineWorld, lowConfidencePresent: boolean): GateRequest {
   return {
@@ -82,12 +89,12 @@ test("US1 checked-create bootstrap: 14 issues land, checked carry the resolved c
     const inputs = createInputs(w, mark);
     const byTitle = new Map(inputs.map((i) => [i.title, i]));
     for (const title of CHECKED_TITLES) {
-      const input = byTitle.get(title);
+      const input = byTitle.get(present(title));
       assert.ok(input, `checked task '${title}' dispatched a create`);
       assert.equal(input.stateType, "completed", `checked '${title}' → resolved real type (C1.1)`);
     }
     // 4. FR-009: the ONE unchecked create (title heading) omits stateType entirely.
-    const open = byTitle.get(OPEN_TITLE);
+    const open = byTitle.get(present(OPEN_TITLE));
     assert.ok(open, "open title-heading dispatched a create");
     assert.equal(open.stateType, undefined, "unchecked create omits stateType (C3.2 unchecked)");
 
@@ -99,7 +106,8 @@ test("US1 checked-create bootstrap: 14 issues land, checked carry the resolved c
     // 6. The created issues actually sit in the completed state (13) / backlog (1 open).
     const created = [...w.fake.world.issues.values()];
     const completedTitles = created.filter((i) => i.stateType === "completed").map((i) => i.title).sort();
-    assert.deepEqual(completedTitles, [...CHECKED_TITLES].sort(), "the checked thirteen landed in 'completed'");
+    // 026: the landed titles are the presented forms (`kiro-ec2autoshutdown: <base>`).
+    assert.deepEqual(completedTitles, CHECKED_TITLES.map(present).sort(), "the checked thirteen landed in 'completed'");
 
     // 7. ZERO indeterminate intents (FR-001/FR-003 — no silent create-loss).
     const { listIntentsByTask } = await import("task-linear-sync/state");

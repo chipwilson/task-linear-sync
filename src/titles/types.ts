@@ -7,6 +7,14 @@
 import type { Task } from "../domain/task.js"; // FROZEN 002 — imported, not redefined
 
 /**
+ * The tracker title preset (026 contract issue-title-preset.md; data-model §1) — the
+ * 005-local spelling of the frozen `ResolvedConfig.issueTitlePreset` union (interpreted
+ * here, never retyped at the slice level): `"feature-prefixed"` decorates the derived
+ * title with `<Feature_Name>: ` exactly once; `"plain"` leaves it undecorated.
+ */
+export type IssueTitlePreset = "feature-prefixed" | "plain";
+
+/**
  * Frozen-`Task` fields the title predicates read (data-model §4). The pin documents the
  * attr→field mapping (`framework` ⇔ `frameworkId`, `path` ⇔ `filePath`, `child` ⇔
  * `parentUuid`, `issueRef` ⇔ `issueRef`) via a type import — never a re-declaration.
@@ -80,4 +88,14 @@ export interface TitleConfigSlice {
   readonly titleStripPrefixes: readonly string[];
   /** Frozen (`config.confirmationKey`, default `SYNC`) — recognizes a redundant issue prefix. */
   readonly confirmationKey: string;
+  /**
+   * 026 contract issue-title-preset.md §4: the workspace-wide tracker title preset
+   * (`ResolvedConfig.issueTitlePreset`, the frozen twin — interpreted, never retyped).
+   * `deriveTitle` applies the automatic `<Feature_Name>: ` decoration ONLY when the value
+   * is `"feature-prefixed"`; under `"plain"`, `finalTitle === baseTitle` and
+   * `decorated === false` on every rule path. ABSENT reads as the built-in default
+   * `"feature-prefixed"` (the resolution layer's job; a hand-built diagnostic slice
+   * without the member observes the shipped default, never a silent alternative).
+   */
+  readonly issueTitlePreset?: IssueTitlePreset;
 }

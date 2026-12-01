@@ -1,0 +1,14 @@
+{
+  "$comment": "026 FR-013/Q1 — durable identity carried the feature move: checkpoint re-keyed to the CURRENT (billing) uuid, decorated pre-move presentation title, recorded featureName 'auth' (the pre-move folder identity). Run 1 refreshes the title exactly once.",
+  "1414da77-1fde-53f1-bfae-1e91ccdb5a82": {
+    "taskUuid": "1414da77-1fde-53f1-bfae-1e91ccdb5a82",
+    "issueId": "ac000000-0000-4000-8000-000000000301",
+    "checked": false,
+    "title": "auth: Rotate the alpha report",
+    "baseTitle": "Rotate the alpha report",
+    "featureName": "auth",
+    "issueUpdatedAt": "2026-01-01T00:00:01.000Z",
+    "issueStateType": "todo",
+    "descriptionContentHash": "2aae5e500a42281dd2ad757d02f8f9e2d0e17607fa238c209fb737ad71a8789c"
+  }
+}

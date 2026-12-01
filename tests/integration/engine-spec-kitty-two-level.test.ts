@@ -33,7 +33,7 @@ import type { ParseResult, TaskFileAdapter } from "task-linear-sync/parsing";
 import type { Task } from "task-linear-sync/domain";
 import { taskStableSeed } from "task-linear-sync/domain";
 
-import { attachEngine, buildWorld, callsOf, type EngineWorld, type PortCallRecord } from "../helpers/engine-harness.js";
+import { attachEngine, buildWorld, callsOf, presentedTitle, type EngineWorld, type PortCallRecord } from "../helpers/engine-harness.js";
 import { createSyncEngine } from "../../src/engine/create.js";
 import { deriveStableUuid } from "../../src/parsing/identity.js";
 import { DocumentIdentityCollisionError } from "../../src/engine/errors.js";
@@ -56,8 +56,13 @@ function gates(world: EngineWorld, plan: Plan): GateRequest {
 
 const createInput = (record: PortCallRecord): CreateIssueInput => record.args[0] as CreateIssueInput;
 
+/**
+ * 026: the tracker holds the PRESENTED title (`<Feature_Name>: <base>` = the spec-kitty mission
+ * folder here); the base names stay the fixture-side identity used throughout this file.
+ */
 function createdIssueByTitle(world: EngineWorld, title: string): { id: string } {
-  const hits = [...world.fake.world.issues.values()].filter((issue) => issue.title === title);
+  const presented = presentedTitle(world, MISSION, title);
+  const hits = [...world.fake.world.issues.values()].filter((issue) => issue.title === presented);
   assert.equal(hits.length, 1, `exactly one tracker issue titled '${title}'`);
   return { id: hits[0]!.id };
 }
@@ -240,7 +245,7 @@ test("spec-kitty-two-level: 023 apply: parent-before-child creates, child bodies
       ["OAuth bridge", linesWp02, [8, 24], WP02_CHILDREN],
     ] as const) {
       const parentIssue = createdIssueByTitle(w, wpTitle);
-      const parentCreate = creates.find((c) => createInput(c).title === wpTitle)!;
+      const parentCreate = creates.find((c) => createInput(c).title === presentedTitle(w, MISSION, wpTitle))!;
       assert.equal(createInput(parentCreate).parentId, undefined, "level-1 tasks stay parentless (C0.1)");
 
       // Parent description: the body MINUS every promoted span — hole-slice, source
@@ -249,7 +254,7 @@ test("spec-kitty-two-level: 023 apply: parent-before-child creates, child bodies
       assert.equal(createInput(parentCreate).description, expectedParent, `${wpTitle}: promoted sections are NOT duplicated on the parent`);
 
       for (const child of children) {
-        const childCreate = creates.find((c) => createInput(c).title === child.title);
+        const childCreate = creates.find((c) => createInput(c).title === presentedTitle(w, MISSION, child.title));
         assert.ok(childCreate, `child '${child.title}' created`);
         assert.equal(createInput(childCreate).parentId, parentIssue.id, `${child.id} links to its WP issue`);
         assert.ok(parentCreate.seq < childCreate.seq, `parent-before-child emission order (${child.id})`);
@@ -263,7 +268,7 @@ test("spec-kitty-two-level: 023 apply: parent-before-child creates, child bodies
 
     // The Activity-Log restatement is mirrored PARENT content at depth 2 — verbatim,
     // even though it visually matches the anchor grammar (C2.3).
-    const wp01Description = createInput(creates.find((c) => createInput(c).title === "Setup")!).description;
+    const wp01Description = createInput(creates.find((c) => createInput(c).title === presentedTitle(w, MISSION, "Setup"))!).description;
     assert.ok(wp01Description.includes("#### Subtask T001: Scaffold the package ✅"));
     assert.ok(wp01Description.includes("restatement AFTER the Activity Log stop line"));
     assert.ok(!wp01Description.includes("### Subtask T001 – Scaffold the package"), "the promoted anchor itself is gone");

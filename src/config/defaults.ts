@@ -159,6 +159,12 @@ export const builtInDefaults: ResolvedConfig = {
   descriptionNormalizationProfile: "standard",
   titleRules: [],
   titleStripPrefixes: [],
+  // 026 amendment A-026-1 (contract issue-title-preset.md §1): the tracker title preset is
+  // default-ON feature-prefixing — every title for a task with a derived Feature_Name
+  // carries `<Feature_Name>: ` exactly once. `"plain"` reproduces the pre-026 release
+  // byte-for-byte (SC-004 escape hatch). Benign words: the release scan never sees an
+  // organization literal; the prefix CONTENT is the consumer's own directory name.
+  issueTitlePreset: "feature-prefixed",
 
   // ── Run state (per constitution defaults; stateDirectory has NO default — platform default computed) ──
   auditManifestEnabled: true,

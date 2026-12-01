@@ -515,3 +515,53 @@ workflow. The normative feature contract is
   `tests/e2e/cli-bootstrap-refusal.test.ts`, `tests/unit/cli-exit-codes.test.ts` ·
   migration: sync-mode runs never execute the check (FR-011); a corrected config or
   Linear workflow makes an otherwise-identical re-run succeed (SC-004)
+
+## Feature 026 amendments — default-on `<Feature_Name>: ` issue titles, preset-overridable
+
+Tracker titles present the feature identity by default; one workspace-wide key governs
+the presentation and `plain` reproduces the pre-026 release byte-for-byte. The
+normative feature contracts are
+[specs/026-feature-prefixed-issue-titles/contracts/issue-title-preset.md](../specs/026-feature-prefixed-issue-titles/contracts/issue-title-preset.md)
+and
+[specs/026-feature-prefixed-issue-titles/contracts/tracker-title-presentation.md](../specs/026-feature-prefixed-issue-titles/contracts/tracker-title-presentation.md).
+
+- 2026-12-01 · config+titles · `issueTitlePreset` (root, built-in `"feature-prefixed"`) ·
+  `applyTitlePreset` (new non-frozen helper in `src/titles/decorate.ts`;
+  `decorateFeaturePrefix` itself stays byte-identical) · A-026-1 (contract
+  issue-title-preset.md §7: the 005 discipline wording "built-in, NON-CONFIGURABLE"
+  becomes "built-in, default-on, preset-overridable via `issueTitlePreset`" in
+  `docs/routing-and-titles.md` and the 005 title-derivation contract — the exactly-once
+  and strip-on-render clauses are retained verbatim; the preset gate wraps decoration in
+  `deriveTitle`, `"plain"` ⇒ `finalTitle === baseTitle`, `decorated === false` on every
+  rule path; the load-time refusal uses a new named error class deliberately kept OUT of
+  the frozen config barrel exports — mapped to exit 3 by stable name, so the frozen NAME
+  set does not move) · artifacts: `src/config/{schema,defaults,load,title-preset}.ts`,
+  `src/titles/{derive,decorate}.ts`, `docs/configuration-reference.md` · gate:
+  `tests/unit/config-title-preset.test.ts`, `tests/unit/titles-preset.test.ts`,
+  `tests/integration/engine-feature-prefix-plain.test.ts` · migration: nothing to write
+  ⇒ the decorated default; `"plain"` restores the current-release bytes; an invalid value
+  aborts the run before any read or mutation (no silent fallback)
+
+- 2026-12-01 · state · `Checkpoint.baseTitle?` · `Checkpoint.featureName?` · A-026-2
+  (002 checkpoint record describes what was WRITTEN: every title-advancing write lands
+  `title`/`baseTitle`/`featureName` atomically; `featureName` is recorded only when the
+  identity participated — a `plain` write records none; a record without `baseTitle`
+  reads as pre-upgrade state, which is what makes the one-time churn detectable —
+  data-model §3) · artifacts: `src/domain/checkpoint.ts`, `src/engine/apply.ts`
+  (`advanceCheckpoint`) · gate: `tests/integration/engine-feature-prefix-upgrade.test.ts`,
+  `tests/integration/engine-feature-prefix-plain.test.ts` · migration: additive optional
+  members; legacy records parse unchanged and converge on first write
+
+- 2026-12-01 · engine+report · `PlanTaskEntry.desiredTitle?` (screened presentation
+  title the apply lane writes — SC-005 byte-equality) · plan `reasons` vocabulary gains
+  `title-prefix-changed` (prefix-driven move; mutually exclusive with `title-changed`) ·
+  A-026-3 (`specs/002` `plan-report.schema.json` `$defs.reportTaskEntry` gains optional
+  `desiredTitle` — additive, the report still carries no raw body; and the 025
+  `title-channel-consistency` guarantee accepts `title-prefix-changed` exactly where it
+  accepted `title-changed`) · artifacts: `src/engine/{classify,build,apply,report}.ts`,
+  `specs/002-core-domain-contracts/contracts/plan-report.schema.json` · gate:
+  `tests/integration/cli-plan-report.test.ts`,
+  `tests/contract/engine-plan-report-schema.test.ts`,
+  `tests/integration/engine-feature-prefix-upgrade.test.ts` · migration: consumers that
+  pinned the pre-026 write channel re-pin to the presented title (the SPEC task line
+  keeps the undecorated base — the prefix is tracker presentation only)

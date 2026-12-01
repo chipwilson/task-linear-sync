@@ -125,8 +125,16 @@ test("e2e spec-kitty (022 US1): inventory + plan over the upstream reproduction 
       const creates = w.world.calls
         .filter((c) => c.method === "createIssue")
         .map((c) => (c.args[0] as { title: string; description?: string; parentId?: string }));
+      // 026 SC-005: the creates carry each entry's PRESENTED title (`<mission>: <base>`), and
+      // stripping that prefix gives the cascaded base back verbatim (front matter wins — the
+      // 022 C3.1/SC-002 posture this pin exists for).
       assert.deepEqual(
         creates.map((c) => c.title).sort(),
+        built.entries.map((e) => e.desiredTitle).sort(),
+        "026: creates carry the plan's presented titles byte-for-byte (SC-005)",
+      );
+      assert.deepEqual(
+        creates.map((c) => c.title.replace(/^[^:]+: /u, "")).sort(),
         [
           "Intake Template",
           "Weekly Export",
@@ -134,10 +142,10 @@ test("e2e spec-kitty (022 US1): inventory + plan over the upstream reproduction 
           "Publication Runbook",
           "Post-Release Verification",
         ].sort(),
-        "cascaded titles (front matter wins) land as issue titles (C3.1, SC-002)",
+        "cascaded titles (front matter wins) land behind the prefix as issue titles (C3.1, SC-002)",
       );
       assert.ok(creates.every((c) => c.parentId === undefined), "no dependency edges — no created issue has a parent (017 C3.7 stance retained)");
-      const target = creates.find((c) => c.title === "Release Validation Tooling");
+      const target = creates.find((c) => c.title === "002-lightweight-pypi-release: Release Validation Tooling");
       assert.ok(target, "the release-validation document created");
       const description = target!.description ?? "";
       assert.ok(description.includes("## Objectives & Success Criteria"), "Objectives mirrored verbatim");

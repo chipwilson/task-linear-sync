@@ -100,6 +100,12 @@ export interface ReportTaskEntry {
   readonly lowConfidenceGateStatus: "passed" | "failed";
   /** True ⇒ awaiting human resolution of conflict markers (009 FR-007). */
   readonly unresolvedConflict?: boolean;
+  /**
+   * 026 amendment A-026-3 (C4.2): the screened PRESENTATION title the apply lane writes
+   * for this cell — present on create + every title-bearing matched cell, absent on cells
+   * that never write a title (unresolved-block skips).
+   */
+  readonly desiredTitle?: string;
   readonly routing?: ReportRouting | null;
   /** Planned canonical/continuation attachment URLs (scheme contract). */
   readonly attachmentUrls?: readonly string[];
@@ -206,6 +212,7 @@ function toReportEntry(entry: PlanTaskEntry): ReportTaskEntry {
     expectedMarkdownChanges: [...entry.expectedMarkdownChanges],
     lowConfidenceGateStatus: entry.lowConfidenceGateStatus,
     unresolvedConflict: entry.unresolvedConflict ?? false,
+    ...(entry.desiredTitle !== undefined ? { desiredTitle: entry.desiredTitle } : {}),
     routing:
       entry.routing === undefined
         ? null
@@ -424,6 +431,11 @@ function renderEntryLines(entry: ReportTaskEntry): string[] {
     entry.featureName === null || entry.featureName === undefined ? "" : ` · feature \`${entry.featureName}\``;
   const awaiting = entry.unresolvedConflict === true ? " · **AWAITING HUMAN MARKER RESOLUTION**" : "";
   lines.push(`  - Decision: \`${entry.decision}\` · framework \`${entry.framework}\`${feature}${awaiting}`);
+  // 026 C4.2 — the markdown carries the screened desired title when the cell writes one
+  // (byte-equal to the apply-lane write, SC-005; screener-passed like every report string).
+  if (entry.desiredTitle !== undefined) {
+    lines.push(`  - Desired title: \`${entry.desiredTitle}\``);
+  }
   lines.push(
     `  - Confidence: ${entry.confidence} (score ${entry.score}, margin ${entry.margin})` +
       ` · low-confidence gate: ${entry.lowConfidenceGateStatus}`,

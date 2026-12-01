@@ -54,18 +54,17 @@
  * disagreeing hint appends `ModeSelection.diagnosticReason` verbatim — sanitized, R2).
  * T018/T019/T027 authors: read mode from those labels.
  *
- * Title comparison (documented decision, flagged for T018 reconciliation): the seven US1
- * fixture worlds and their `expected/checkpoint-seed.json` baselines record the
- * UNDECORATED title ("Rotate the alpha report" — feature-prefix-free; world READMEs pin
- * "Titles are stable (no titleChanged)"), so `ClassificationInput.derivedTitle` receives
- * the 005 derivation's `baseTitle` (matched-template output / pass-through raw title,
- * i.e. `finalTitle` minus the non-configurable `<Feature_Name>: ` decoration). The
- * decoration is a tracker-presentation concern that `decorateFeaturePrefix` re-applies
- * idempotently and 005 `stripTitleForRender` removes for render-back; comparing the
- * decorated `finalTitle` against these checkpoints would mark EVERY task title-changed
- * and flip every control cell from `no-change` to `update`, contradicting every
- * `expected/plan.json`. The apply lane (T043) must therefore store the same undecorated
- * comparison title into `Checkpoint.title` (flagged in the T024 report).
+ * Title presentation (026 supersedes the pre-026 "undecorated comparison title"
+ * decision note): the tracker-facing title is the PRESENTED title —
+ * `presented = applyTitlePreset(adapterDerivedTitle(deriveTitle(task).baseTitle),
+ * task.featureName, config.issueTitlePreset)` screened through the `SecurityScreener`
+ * (contracts/tracker-title-presentation.md C1; research R1/R3). Classification compares
+ * the screened presented title against `Checkpoint.title`; the prefix-vs-text taxonomy
+ * (data-model §4, contract C3) uses the screened UNDECORATED title against
+ * `checkpoint.baseTitle ?? checkpoint.title` to pick `title-prefix-changed` vs
+ * `title-changed` (mutually exclusive). The apply lane records all three checkpoint
+ * fields atomically (C2.1), so the one-time upgrade/preset-flip/feature-move churn
+ * converges on the next run (SC-002); `"plain"` keeps every pre-026 byte pin (SC-004).
  *
  * Unmatched tasks (create) and frozen tasks (skip-unresolved) sit OUTSIDE the
  * description-conflict machinery: their entries replace whatever description label
@@ -87,7 +86,7 @@ import type { Plan, PlanDecision, PlanTaskEntry, UnmappedIssue } from "../domain
 import { derivePlanId } from "../domain/plan.js";
 import type { RoutingResolution } from "../domain/routing.js";
 import type { Task } from "../domain/task.js";
-import type { BuildPlanOptions, EngineDependencies } from "../ports/engine.js";
+import type { BuildPlanOptions, EngineDependencies, SecurityScreener } from "../ports/engine.js";
 import type {
   AttachmentView,
   IssueScope,
@@ -106,6 +105,7 @@ import { parseTaskFile } from "../parsing/index.js";
 import type { TaskFileAdapter } from "../parsing/index.js";
 import { resolveRouting } from "../routing/index.js";
 import { deriveTitle } from "../titles/index.js";
+import { applyTitlePreset } from "../titles/decorate.js";
 import { adapterDerivedTitle } from "./derived-title.js";
 import {
   DurableIdentityCollisionError,
@@ -142,8 +142,10 @@ interface TaskUnit {
   /** Mirrored region: the task-section BODY below the task line (pinned decision 1). */
   readonly specSection: string;
   readonly routing: RoutingResolution;
-  /** 005 comparison title — `baseTitle` (undecorated); see header decision note. */
+  /** UNDECORATED presentation base — `adapterDerivedTitle(baseTitle)`; see header note (026 C1). */
   readonly derivedTitle: string;
+  /** 026 C1: preset-gated presentation title (pre-screening) — `applyTitlePreset(derivedTitle, …)`. */
+  readonly presentedTitle: string;
 }
 
 /** Frozen IssueScope assembled from the merged config (007 FR-001 per-team filters). */
@@ -295,6 +297,8 @@ interface EntryContext {
   readonly matchByTaskUuid: ReadonlyMap<string, Match>;
   readonly unmatchedTaskUuids: ReadonlySet<string>;
   readonly snapshot: ReadonlyArray<TeamMetadataCollections>;
+  /** 026 C1: the run's screener — `buildEntry` screens the presentation title with it. */
+  readonly screener: SecurityScreener;
   /** 023 C6: mission-directory → event-log posture (read ONLY during plan build; empty when no log). */
   readonly statusByMission: ReadonlyMap<string, MissionStatus>;
 }
@@ -354,11 +358,19 @@ function buildEntry(unit: TaskUnit, context: EntryContext): EntryBuild {
   const issue = match === undefined ? undefined : context.issueById.get(match.issueId);
   const matched = match !== undefined && issue !== undefined;
   const isCreate = !matched && context.unmatchedTaskUuids.has(task.stableUuid);
+  // 026 C1: the SCREENED presentation title is the single tracker-facing value (plan
+  // display `desiredTitle`, create/patch write, checkpoint record) — decoration lands
+  // BEFORE screening (research R6.2); the screened UNDECORATED base is the classification
+  // input for the prefix-vs-text taxonomy (C3).
+  const desiredTitle = context.screener.screen(unit.presentedTitle).output;
+  const screenedBaseTitle = context.screener.screen(unit.derivedTitle).output;
 
   const outcome = classifyTask({
     mode: context.mode.mode,
     task,
     derivedTitle: unit.derivedTitle,
+    desiredTitle,
+    derivedBaseTitle: screenedBaseTitle,
     specSection: unit.specSection,
     issueDescription: issue?.description ?? "",
     ...(checkpoint !== undefined ? { checkpoint } : {}),
@@ -553,6 +565,10 @@ function buildEntry(unit: TaskUnit, context: EntryContext): EntryBuild {
     // ANY entry sits below `high` — the plan-time projection of that gate.
     lowConfidenceGateStatus: (match?.confidence ?? "unmatched") === "high" ? "passed" : "failed",
     ...(unresolvedConflict !== undefined ? { unresolvedConflict } : {}),
+    // 026 C4.1/C4.3: the screened presented title rides create cells and every matched
+    // cell that CAN carry a title (conflict/deferred cells included — their deferral
+    // labels mark them); cells that never write a title (unresolved-block skips) omit it.
+    ...(decision === "skip-unresolved" ? {} : { desiredTitle }),
     routing: unit.routing,
     ...(match !== undefined ? { match } : {}),
   };
@@ -612,14 +628,17 @@ export async function buildSyncPlan(
     const parsed = parseTaskFile(file.filePath, content, parseAdapter, config);
     const routing = resolveRouting(file.filePath, config);
     for (const task of parsed.file.tasks) {
+      const derivedBase = adapterDerivedTitle(deriveTitle(task, config).baseTitle, task, adapter, config);
       units.push({
         task,
         filePath: file.filePath,
         specSection: mirrorRegion(rawLines, task),
         routing,
-        // Undecorated comparison title — header decision note; adapters carrying
-        // `titleTagPattern` strip capability tags from it (017 C3.5, inert otherwise).
-        derivedTitle: adapterDerivedTitle(deriveTitle(task, config).baseTitle, task, adapter, config),
+        // Undecorated presentation base (026 C1) — adapters carrying
+        // `titleTagPattern` strip capability tags from it (017 C3.5, inert otherwise);
+        // the preset gate composes the tracker-facing form on top of it.
+        derivedTitle: derivedBase,
+        presentedTitle: applyTitlePreset(derivedBase, task.featureName, config.issueTitlePreset),
       });
     }
   }
@@ -726,6 +745,7 @@ export async function buildSyncPlan(
     unmatchedTaskUuids,
     snapshot,
     statusByMission,
+    screener,
   };
   const entries: PlanTaskEntry[] = [];
   const validationAssertions: PlanReportAssertion[] = [];
@@ -764,13 +784,16 @@ export async function buildSyncPlan(
 
   // 025 T018 — `title-channel-consistency` (contracts/plan-entry-title-consistency.md C2;
   // mirrors the completion/lane-state validation pattern): I-T1 aggregated per plan —
-  // every entry asserting `title-changed` carries the `title` channel or a
-  // `title-deferred:*` label. Deferrals ⇒ one aggregated PASS naming the causes
-  // (emitted only when N ≥ 1 — clean plans stay byte-identical, FR-009). Unlabeled
-  // disagreement (the fleet's 473-row class) ⇒ FAIL; by-construction unreachable after
-  // the T017 post-branch pass — this guards future branch edits.
+  // every entry asserting title drift carries the `title` channel or a
+  // `title-deferred:*` label. 026 C3.2 — the guarantee accepts the machine label
+  // `title-prefix-changed` exactly where it accepted `title-changed`. Deferrals ⇒ one
+  // aggregated PASS naming the causes (emitted only when N ≥ 1 — clean plans stay
+  // byte-identical, FR-009). Unlabeled disagreement (the fleet's 473-row class) ⇒ FAIL;
+  // by-construction unreachable after the T017 post-branch pass — this guards future
+  // branch edits.
   {
-    const driftCells = entries.filter((entry) => entry.reasons.includes("title-changed"));
+    const titleLabels = new Set(["title-changed", "title-prefix-changed"]);
+    const driftCells = entries.filter((entry) => entry.reasons.some((r) => titleLabels.has(r)));
     const offenders = driftCells.filter(
       (entry) => !entry.changedFields.includes("title") && !entry.reasons.some((r) => r.startsWith("title-deferred:")),
     );

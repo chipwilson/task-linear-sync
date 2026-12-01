@@ -141,6 +141,19 @@ function createRecords(world: EngineWorld, sinceMark = 0): readonly PortCallReco
 
 const createTitle = (record: PortCallRecord): string => (record.args[0] as CreateIssueInput).title;
 
+/**
+ * 026: the title the write channel must carry for a create cell — the plan's PRESENTED
+ * title (`desiredTitle`: derived base + the configured `issueTitlePreset` decoration).
+ * Golden tables keep the raw derived base (fixture truth); SC-005 pins that the write
+ * channel carries exactly what the plan announced, so assertions read the presented form.
+ */
+function presentedTitleOf(plan: Plan, taskUuid: string): string {
+  const entry = plan.entries.find((e) => e.taskUuid === taskUuid);
+  const title = entry?.desiredTitle;
+  assert.ok(typeof title === "string", `entry ${taskUuid} must announce desiredTitle (C4.1)`);
+  return title;
+}
+
 /** First index into `world.calls` matching `pred`, or -1. */
 function indexOfCall(world: EngineWorld, pred: (record: PortCallRecord) => boolean): number {
   return world.calls.findIndex(pred);
@@ -281,9 +294,13 @@ test("engine-apply-creates — rollback-full apply: reversed siblings + parents-
     const creates = createRecords(w);
     assert.equal(creates.length, 2, "exactly Beta + Gamma are created");
     assert.ok(creates.every((c) => c.ok), "no create fails in this world");
-    assert.deepEqual(creates.map(createTitle).sort(), [beta.title, gamma.title].sort(), "derived titles land on the create inputs");
-    const gammaIdx = creates.findIndex((c) => createTitle(c) === gamma.title);
-    const betaIdx = creates.findIndex((c) => createTitle(c) === beta.title);
+    assert.deepEqual(
+      creates.map(createTitle).sort(),
+      [presentedTitleOf(plan, beta.taskUuid), presentedTitleOf(plan, gamma.taskUuid)].sort(),
+      "presented (derived + decorated) titles land on the create inputs",
+    );
+    const gammaIdx = creates.findIndex((c) => createTitle(c) === presentedTitleOf(plan, gamma.taskUuid));
+    const betaIdx = creates.findIndex((c) => createTitle(c) === presentedTitleOf(plan, beta.taskUuid));
     assert.ok(gammaIdx >= 0 && betaIdx >= 0);
     assert.ok(gammaIdx < betaIdx, "FR-011: same-parent siblings emit in REVERSED working order — GAMMA before BETA");
     for (const c of creates) {
@@ -306,36 +323,50 @@ test("engine-apply-creates — rollback-full apply: reversed siblings + parents-
     assert.ok(!pushed.includes(alpha.title), "the mirrored region never carries the task's own line title");
     assert.ok(!pushed.includes("Phase 1"), "the mirrored region never carries the heading");
 
-    // ── the no-change control: zero calls, payload byte-stable ──
-    assert.ok(
-      !w.calls.some((c) => (c.method === "updateIssue" || c.method === "archiveIssue") && c.args[0] === acme2Id),
-      "Zeta is untouched on the tracker",
+    // ── the no-change control: 026 moves its posture to the one-time prefix churn and
+    //    nothing else — the only tracker write it owes is a title-channel patch, and its
+    //    page-0 payload still never rewrites ──
+    const zetaWrites = w.calls.filter(
+      (c) => (c.method === "updateIssue" || c.method === "archiveIssue") && c.args[0] === acme2Id,
+    );
+    assert.deepEqual(
+      zetaWrites.map((c) =>
+        c.method === "updateIssue" ? `updateIssue:${Object.keys((c.args[1] ?? {}) as Record<string, unknown>).join()}` : c.method,
+      ),
+      ["updateIssue:title"],
+      "026: Zeta is untouched apart from the one-time prefix churn, bounded to the title channel",
     );
     assertOnePageZeroUpsert(w, alpha.taskUuid);
     assertOnePageZeroUpsert(w, beta.taskUuid);
     assertOnePageZeroUpsert(w, gamma.taskUuid);
-    assert.equal(
-      callsOf(w, "upsertAttachmentByUrl").filter((c) => (c.args[0] as { url: string }).url === attachmentUrlFor(w, zeta.taskUuid)).length,
-      0,
-      "zero-change ⇒ no page-0 rewrite for Zeta",
-    );
+    // 026: Zeta's one-time prefix churn IS an affecting action, so its page-0 gains exactly
+    // one rewrite (the history append) — the control's remaining posture stays inert.
+    assertOnePageZeroUpsert(w, zeta.taskUuid);
 
     // ── one history event per affecting action, append-only (FR-009) ──
     const alphaPayload = attachmentPayloadAt(w, attachmentUrlFor(w, alpha.taskUuid));
     assert.equal(alphaPayload.history[0]?.kind, "matched", "the seeded history entry is preserved (never rewound)");
-    assert.equal(eventsOfKind(alphaPayload, "description-updated"), 1, "exactly one description-updated event");
+    // 026: alpha's seeded checkpoint carries a pre-026 title, so run 1's patch is the combined
+    // churn+description write and the single-primary history rule names `title-updated`
+    // (C3.4); the description drift itself still lands (re-baselined below).
+    assert.equal(eventsOfKind(alphaPayload, "description-updated"), 0, "026: the combined patch names the primary field, not description-updated");
+    assert.equal(eventsOfKind(alphaPayload, "title-updated"), 1, "026: alpha's combined churn+description patch lands one title-updated event");
     for (const child of [beta, gamma]) {
       const payload = attachmentPayloadAt(w, attachmentUrlFor(w, child.taskUuid));
       assert.equal(payload.taskUuid, child.taskUuid);
       assert.equal(eventsOfKind(payload, "issue-created"), 1, `one issue-created event for ${child.localTaskId}`);
     }
     const zetaPayload = attachmentPayloadAt(w, attachmentUrlFor(w, zeta.taskUuid));
-    assert.deepEqual(zetaPayload.history.map((h) => h.kind), ["matched"], "Zeta's history log is untouched");
+    assert.deepEqual(
+      zetaPayload.history.map((h) => h.kind),
+      ["matched", "title-updated"],
+      "026: Zeta's seeded history is preserved and only the one-time churn event is appended",
+    );
     assert.equal(zetaPayload.descriptionContentHash, seed[zeta.taskUuid]?.descriptionContentHash);
 
     // ── created issues in the fake world ──
-    const betaView = fakeIssueByTitle(w, beta.title);
-    const gammaView = fakeIssueByTitle(w, gamma.title);
+    const betaView = fakeIssueByTitle(w, presentedTitleOf(plan, beta.taskUuid));
+    const gammaView = fakeIssueByTitle(w, presentedTitleOf(plan, gamma.taskUuid));
     assert.equal(betaView.archived, false);
     assert.equal(gammaView.archived, false);
 
@@ -348,9 +379,15 @@ test("engine-apply-creates — rollback-full apply: reversed siblings + parents-
     assert.equal(gammaTask.stableUuid, gamma.taskUuid);
     const betaCreate = creates[betaIdx]!;
     const gammaCreate = creates[gammaIdx]!;
+    // 026: the create INPUTS carried the presented (prefixed) title while the rendered SPEC
+    // lines above keep the undecorated base — the two channels differ BY CONTRACT (C1).
+    assert.equal(createTitle(betaCreate), presentedTitleOf(plan, beta.taskUuid), "026: the beta create input carries the presented title");
+    assert.equal(createTitle(gammaCreate), presentedTitleOf(plan, gamma.taskUuid), "026: the gamma create input carries the presented title");
     const assignments: readonly LineAssignment[] = [
-      { task: betaTask as Task, desiredTitle: createTitle(betaCreate), issueRef: splitIssueRef(w, betaView) },
-      { task: gammaTask as Task, desiredTitle: createTitle(gammaCreate), issueRef: splitIssueRef(w, gammaView) },
+      // 026: the SPEC task line keeps the undecorated base title (the prefix is tracker
+      // presentation only — C1), while the create above carried the presented title.
+      { task: betaTask as Task, desiredTitle: beta.title, issueRef: splitIssueRef(w, betaView) },
+      { task: gammaTask as Task, desiredTitle: gamma.title, issueRef: splitIssueRef(w, gammaView) },
     ];
     const expectedContent = renderTaskLines(TASKS_POSIX, preBytes, assignments, w.config).content;
     assert.equal(readFileSync(tasksPath, "utf8"), expectedContent, "assigned task lines carry issue ref + derived title");
@@ -371,7 +408,19 @@ test("engine-apply-creates — rollback-full apply: reversed siblings + parents-
     assert.equal(store.checkpoints[beta.taskUuid]?.issueId, betaView.id);
     assert.equal(store.checkpoints[gamma.taskUuid]?.issueId, gammaView.id);
     assert.notEqual(store.checkpoints[alpha.taskUuid]?.descriptionContentHash, seed[alpha.taskUuid]?.descriptionContentHash, "the drifted baseline is re-baselined");
-    assert.deepEqual(store.checkpoints[zeta.taskUuid], seed[zeta.taskUuid], "the no-change checkpoint is byte-stable");
+    // 026: the control's checkpoint advances ONLY on the presentation trio (C2.1/C2.3) —
+    // every description-side field stays byte-identical to the seed.
+    const zetaAfter = store.checkpoints[zeta.taskUuid];
+    const zetaSeed = seed[zeta.taskUuid];
+    assert.ok(zetaAfter !== undefined && zetaSeed !== undefined, "Zeta's checkpoint present before and after");
+    assert.equal(zetaAfter!.title, `sync-demo: ${zetaSeed!.title}`, "026: checkpoint.title records the presented write");
+    assert.equal(zetaAfter!.baseTitle, zetaSeed!.title, "026: checkpoint.baseTitle records the undecorated write");
+    assert.equal(zetaAfter!.featureName, "sync-demo", "026: checkpoint.featureName records the identity used");
+    assert.equal(
+      zetaAfter!.descriptionContentHash,
+      zetaSeed!.descriptionContentHash,
+      "026: the churn never moves the description identity",
+    );
     assert.equal(mutationCalls(w).every((c) => c.ok), true, "no mutation failed");
     assert.ok(result.reportPaths !== undefined && existsSync(result.reportPaths.json), "run report lands");
     const marker = await readLastRunMarker(w.state);
@@ -397,11 +446,11 @@ test("engine-apply-creates — indeterminate-create: scripted create failure + Z
     // ── exactly ONE create attempt; it fails in the harness injector, the fake never sees it ──
     const creates = createRecords(w);
     assert.equal(creates.length, 1, "a failed create is NEVER auto-retried");
-    assert.equal(createTitle(creates[0]!), probe.title);
+    assert.equal(createTitle(creates[0]!), presentedTitleOf(plan, probe.taskUuid), "026: the create carries the presented title");
     assert.equal(creates[0]!.ok, false);
     assert.match(creates[0]!.error ?? "", /HarnessCreateFailureError/);
     assert.equal(
-      w.requests().filter((r) => r.op === "issueCreate" && r.vars.title === probe.title).length,
+      w.requests().filter((r) => r.op === "issueCreate" && r.vars.title === presentedTitleOf(plan, probe.taskUuid)).length,
       0,
       "the scripted failure never reaches the fake (world unchanged)",
     );
@@ -436,7 +485,14 @@ test("engine-apply-creates — indeterminate-create: scripted create failure + Z
       pushedDescription(w, acme1Id).includes("Spec-side paragraph added since the last sync"),
       "healthy 2.2's update lands after the probe's abort",
     );
-    assert.equal(eventsOfKind(attachmentPayloadAt(w, attachmentUrlFor(w, healthy.taskUuid)), "description-updated"), 1);
+    // 026: the healthy cell's seeded checkpoint carries a pre-026 title, so run 1 writes the
+    // combined churn+description patch; the single-primary history rule names the primary
+    // field (`title-updated`) while the description still lands (asserted just above).
+    assert.equal(
+      eventsOfKind(attachmentPayloadAt(w, attachmentUrlFor(w, healthy.taskUuid)), "title-updated"),
+      1,
+      "026: the combined churn+description patch names the primary field (C3.4)",
+    );
     const marker = await readLastRunMarker(w.state);
     assert.ok(marker !== null, "the run completed far enough to write last-run.json");
 
@@ -512,7 +568,14 @@ test("engine-apply-creates — indeterminate-create ONE-match reconcile ⇒ adop
       pushedDescription(w, issueIdByKey(w, "ACME-1")).includes("Spec-side paragraph added since the last sync"),
       "healthy 2.2 still lands",
     );
-    assert.equal(eventsOfKind(attachmentPayloadAt(w, attachmentUrlFor(w, healthy.taskUuid)), "description-updated"), 1);
+    // 026: the healthy cell's seeded checkpoint carries a pre-026 title, so run 1 writes the
+    // combined churn+description patch; the single-primary history rule names the primary
+    // field (`title-updated`) while the description still lands (asserted just above).
+    assert.equal(
+      eventsOfKind(attachmentPayloadAt(w, attachmentUrlFor(w, healthy.taskUuid)), "title-updated"),
+      1,
+      "026: the combined churn+description patch names the primary field (C3.4)",
+    );
   } finally {
     await w.dispose();
   }
@@ -562,7 +625,14 @@ test("engine-apply-creates — indeterminate-create TWO carriers at one canonica
       pushedDescription(w, issueIdByKey(w, "ACME-1")).includes("Spec-side paragraph added since the last sync"),
       "the integrity abort is contained to its task — healthy 2.2 still lands (FR-012)",
     );
-    assert.equal(eventsOfKind(attachmentPayloadAt(w, attachmentUrlFor(w, healthy.taskUuid)), "description-updated"), 1);
+    // 026: the healthy cell's seeded checkpoint carries a pre-026 title, so run 1 writes the
+    // combined churn+description patch; the single-primary history rule names the primary
+    // field (`title-updated`) while the description still lands (asserted just above).
+    assert.equal(
+      eventsOfKind(attachmentPayloadAt(w, attachmentUrlFor(w, healthy.taskUuid)), "title-updated"),
+      1,
+      "026: the combined churn+description patch names the primary field (C3.4)",
+    );
   } finally {
     await w.dispose();
   }

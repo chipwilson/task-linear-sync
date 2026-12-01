@@ -312,14 +312,19 @@ async function buildAppliedFixture(worldName: string): Promise<AppliedFixture> {
   assert.equal(createOps.length, 2, "two journaled create ops (Beta + Gamma goldens)");
   let betaId = "";
   let gammaId = "";
+  // 026: created issues carry the PRESENTATION title — pin against each create entry's
+  // `desiredTitle` (SC-005: the written title equals the planned one byte-for-byte).
+  const betaTitle = plan.entries.find((e) => e.taskUuid === uuids.beta)!.desiredTitle;
+  const gammaTitle = plan.entries.find((e) => e.taskUuid === uuids.gamma)!.desiredTitle;
+  assert.ok(betaTitle !== undefined && gammaTitle !== undefined, "create entries carry desiredTitle (C4.1)");
   for (const op of createOps) {
     const issue = await w.port.getIssue(op.targetIssueId);
     assert.ok(issue, `created issue ${op.targetIssueId} is getIssue-able`);
     assert.equal(issue!.archived, false, "created issue is active post-apply");
-    if (issue!.title === "Beta child task") betaId = op.targetIssueId;
-    if (issue!.title === "Gamma sibling task") gammaId = op.targetIssueId;
+    if (issue!.title === betaTitle) betaId = op.targetIssueId;
+    if (issue!.title === gammaTitle) gammaId = op.targetIssueId;
   }
-  assert.ok(betaId !== "" && gammaId !== "", "created-issue titles match the golden table");
+  assert.ok(betaId !== "" && gammaId !== "", "created-issue titles match the golden table's presented forms");
 
   const postApplyIssueUrls: Record<string, string[]> = {};
   for (const [label, issueId] of Object.entries({ alpha: alphaId, beta: betaId, gamma: gammaId })) {
@@ -532,10 +537,21 @@ async function assertFullRestoration(fx: AppliedFixture, rb: RollbackResult): Pr
     assert.ok(meta, `${label} run-created canonical RETAINED (FR-016)`);
     assert.equal(parsePayload(meta!, w).taskUuid, uuids[label], `${label} canonical keeps its identity anchor`);
   }
-  // The no-change control was never touched: byte-identical metadata across the whole run.
+  // 026: the pre-upgrade control took its ONE-TIME title-churn write this run, so the
+  // FR-016 battery applies to it too: canonical retained, exactly one appended rollback
+  // event, every prior event (including the pre-run prefix) byte-identical, and the
+  // checkpoint record itself restored to the seed by the map assertion above.
   const zetaFinal = await canonicalMeta(w, uuids.zeta);
-  assert.notDeepEqual(zetaFinal, null, "Zeta control canonical present");
-  assert.deepEqual(zetaFinal, fx.preRunCanonical.zeta, "Zeta control canonical byte-identical — zero events, zero ops");
+  assert.ok(zetaFinal !== null, "Zeta control canonical present after the churn write");
+  const zetaHistory = parsePayload(zetaFinal!, w).history;
+  const zetaPostApply = parsePayload(fx.postApplyCanonical.zeta!, w).history;
+  assert.equal(zetaHistory.length, zetaPostApply.length + 1, "Zeta: exactly one rollback event appended");
+  assert.deepEqual(zetaHistory.slice(0, zetaPostApply.length), zetaPostApply, "Zeta: zero prior events altered");
+  assert.equal(zetaHistory[zetaHistory.length - 1]!.kind, "rollback", "Zeta: appended event kind");
+  if (fx.preRunCanonical.zeta !== null) {
+    const zetaPreRun = parsePayload(fx.preRunCanonical.zeta, w).history;
+    assert.deepEqual(zetaHistory.slice(0, zetaPreRun.length), zetaPreRun, "Zeta: pre-run prefix survives byte-for-byte");
+  }
 }
 
 // ════════════════════════════════════════════════════════════════════════ CELLS

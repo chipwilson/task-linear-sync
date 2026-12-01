@@ -6,11 +6,12 @@
  * incl. `4.1`–`4.3`, the `4.` task body-less) at `.kiro/specs/auth/tasks.md`, shipped defaults — through the
  * fake-`Linear_Port` seams: `buildSyncPlan` → `applySyncPlan`. Pre-fix the parser collapsed the file into
  * ONE giant `Plan` issue; post-fix the engine must create exactly 14 issues (the 13 checklist tasks + the
- * title-heading task), each carrying its own line text as its title (create/update titles are the 005
- * derivation's undecorated `baseTitle` — the frozen engine decision in `build.ts`; the `<feature>: `
- * decoration is a tracker-presentation view, not the create input), each description carrying ONLY its
- * own task region (contract C4), and the body-less `4.` task plus the preamble-less title heading landing
- * with EMPTY descriptions. The title-heading issue is titled `Implementation Plan` — never `Plan`.
+ * title-heading task), each carrying its own line text as its title — since 026 the write channel carries
+ * the PRESENTED title: the 005 derivation's `baseTitle` under the shipped `issueTitlePreset`, i.e.
+ * `auth: <own text>` for this world's featureName (tracker-title-presentation.md C1; the SPEC task line
+ * keeps the undecorated base), each description carrying ONLY its own task region (contract C4), and the
+ * body-less `4.` task plus the preamble-less title heading landing with EMPTY descriptions. The
+ * title-heading issue is titled `auth: Implementation Plan` — never `auth: Plan`.
  *
  * Exact per-region description equality (modulo the `default` normalization profile) is T013's scope; this
  * cell pins the containment-side regression: own detail bullet present, foreign task text absent, and no
@@ -28,6 +29,7 @@ import type { CreateIssueInput } from "task-linear-sync/ports";
 import { parseTaskFile } from "task-linear-sync/parsing";
 
 import { attachEngine, buildWorld, callsOf, callsSince, type EngineWorld } from "../helpers/engine-harness.js";
+import { applyTitlePreset } from "../../src/titles/decorate.js";
 import { kiroFixtureAdapter, makeTestConfig, readFixture } from "../helpers/parsing-fixtures.js";
 import { createSyncEngine } from "../../src/engine/create.js";
 
@@ -50,10 +52,19 @@ const TASK_TITLES: readonly string[] = [
   "Create deployment and monitoring setup",
 ];
 
-/** The exact created-issue title set: the title-heading task + the 13 checklist tasks' own texts.
- * Create/update titles are the UNDECORATED `baseTitle` (build.ts cross-lane decision) — the kiro
- * featureName `auth` drives routing and identity, not the create title. */
-const EXPECTED_TITLES: readonly string[] = ["Implementation Plan", ...TASK_TITLES];
+/** The world's feature folder (`.kiro/specs/auth/tasks.md`) ⇒ the routing identity `auth`. */
+const FEATURE = "auth";
+
+/**
+ * 026: the write channel carries the PRESENTED title — the 005 `baseTitle` run through the
+ * shipped `issueTitlePreset` (`feature-prefixed` ⇒ `auth: <base>`). Every title assertion in this
+ * file reads the presented form; the raw `TASK_TITLES` stay the fixture's own-text derivation base.
+ */
+const present = (base: string): string => applyTitlePreset(base, FEATURE, "feature-prefixed");
+
+/** The exact created-issue title set: the title-heading task + the 13 checklist tasks' own texts,
+ * in their presented (026-decorated) form. */
+const EXPECTED_TITLES: readonly string[] = ["Implementation Plan", ...TASK_TITLES].map(present);
 
 /** One checklist task's created-issue expectation: own-text title + one of its OWN detail bullets. */
 interface TaskCell {
@@ -125,7 +136,7 @@ test("engine kiro-plan world: reported implementation-plan shape creates one iss
     assert.deepEqual(
       created.map((input) => input.title).sort(),
       [...EXPECTED_TITLES].sort(),
-      "created titles set-equal the 14 expected own-text titles (undecorated baseTitle)",
+      "created titles set-equal the 14 expected own-text titles, presented (026 `auth: ` preset)",
     );
     for (const input of created) {
       assert.ok(
@@ -137,7 +148,7 @@ test("engine kiro-plan world: reported implementation-plan shape creates one iss
     // 4. REGRESSION (C4) — no description carries another task's text or spans the whole file.
     for (const input of created) {
       for (const taskTitle of TASK_TITLES) {
-        if (input.title === taskTitle) continue; // the issue's own title is not foreign text
+        if (input.title === present(taskTitle)) continue; // the issue's own title is not foreign text
         assert.ok(
           !input.description.includes(taskTitle),
           `issue '${input.title}' must not contain other task '${taskTitle}' text (C4)`,
@@ -158,7 +169,7 @@ test("engine kiro-plan world: reported implementation-plan shape creates one iss
     //    task `4.` and the preamble-less title heading land with EMPTY descriptions. (Full per-region
     //    equality modulo the `default` normalization profile is T013.)
     for (const cell of TASK_CELLS) {
-      const input = created.find((c) => c.title === cell.title);
+      const input = created.find((c) => c.title === present(cell.title));
       assert.ok(input !== undefined, `create input for '${cell.title}' exists`);
       if (cell.bullet === undefined) {
         assert.equal(input.description, "", `body-less task '${cell.title}' creates an empty description`);
@@ -169,7 +180,7 @@ test("engine kiro-plan world: reported implementation-plan shape creates one iss
         );
       }
     }
-    const planIssue = created.find((c) => c.title === "Implementation Plan");
+    const planIssue = created.find((c) => c.title === present("Implementation Plan"));
     assert.ok(planIssue !== undefined, "the title-heading task creates its own issue");
     assert.equal(planIssue.description, "", "the title heading has only its preamble — here none — so its description is empty");
   } finally {
@@ -181,8 +192,10 @@ test("engine kiro-plan world: reported implementation-plan shape creates one iss
 
 /** Task title → own task line in the fixture (mirrors the committed bytes; heading first). */
 const TITLE_TO_LINE: ReadonlyMap<string, number> = new Map<string, number>([
-  ["Implementation Plan", 1],
-  ...TASK_TITLES.map((title, index) => [title, [3, 9, 15, 22, 23, 30, 37, 44, 52, 59, 65, 72, 79][index] as number] as [string, number]),
+  [present("Implementation Plan"), 1],
+  ...TASK_TITLES.map(
+    (title, index) => [present(title), [3, 9, 15, 22, 23, 30, 37, 44, 52, 59, 65, 72, 79][index] as number] as [string, number],
+  ),
 ]);
 
 /** Following task line per own line (85 = past EOF; the fixture file ends at line 84). */
@@ -239,14 +252,14 @@ test("engine kiro-plan world: every created description equals its own task regi
         `description of '${input.title}' spans more than one task region (multiple _Requirements_ notes)`,
       );
       assert.ok(
-        !input.description.includes("Set up project structure") || input.title === "Set up project structure and dependencies",
+        !input.description.includes("Set up project structure") || input.title === present("Set up project structure and dependencies"),
         "task 1's title text appears in no other description",
       );
     }
 
     // The body-less `4.` task and the preamble-less title heading: EMPTY descriptions.
     for (const title of ["Implement EC2 service module", "Implementation Plan"]) {
-      const input = created.find((c) => c.title === title);
+      const input = created.find((c) => c.title === present(title));
       assert.ok(input);
       assert.equal(input.description, "", `'${title}' has no region below its line — empty description`);
     }
@@ -299,7 +312,7 @@ test("engine kiro-plan world: flipping one checkbox updates exactly that task's 
     const parsed = parseTaskFile(".kiro/specs/auth/tasks.md", readFixture("parsing/kiro-plan/tasks.md"), kiroFixtureAdapter, makeTestConfig());
     const task9 = parsed.file.tasks.find((t) => t.lineNumber === 72);
     assert.ok(task9);
-    const issue9 = [...w.fake.world.issues.values()].find((i) => i.title === "Add comprehensive error handling tests");
+    const issue9 = [...w.fake.world.issues.values()].find((i) => i.title === present("Add comprehensive error handling tests"));
     assert.ok(issue9);
 
     // Flip ONLY the state byte on task 9's line in the temp repo (written-back issue refs kept):

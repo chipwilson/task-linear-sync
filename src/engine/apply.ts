@@ -101,6 +101,7 @@ import { resolveRouting } from "../routing/index.js";
 import type { RoutingResolution } from "../domain/routing.js";
 import { canonicalAttachmentUrl } from "../urls/attachment-url.js";
 import { deriveTitle } from "../titles/index.js";
+import { applyTitlePreset } from "../titles/decorate.js";
 import { adapterDerivedTitle } from "./derived-title.js";
 import { discoverTaskFiles } from "../discovery/index.js";
 import type { MatchCandidate, TaskMatchInput } from "../matching/index.js";
@@ -160,8 +161,10 @@ interface TaskFlow {
   readonly routing: RoutingResolution;
   /** Mirror region — the section body BELOW the task line (pinned cross-lane decision 1). */
   readonly specSection: string;
-  /** Undecorated derived title (the create/update title, the checkpoint title). */
+  /** Undecorated presentation base (checkpoint `baseTitle` material; 026 C1). */
   readonly baseTitle: string;
+  /** 026 C1: preset-gated presentation title — the ONLY tracker title value (create/patch/checkpoint). */
+  readonly presentedTitle: string;
   /** Base title before adapter tag stripping — the file-line rewrite material (017 C3.5/C3.8). */
   readonly rawBaseTitle: string;
   /** 017 amendment 2: the selected adapter's local-id grammar for write-back rendering. */
@@ -528,6 +531,8 @@ async function deriveFlows(
     specSection: string;
     routing: RoutingResolution;
     baseTitle: string;
+    /** 026 C1: preset-gated presentation title — plan and apply compose it with the SAME helper (SC-005). */
+    presentedTitle: string;
     /** Base title BEFORE adapter tag stripping — what repository file lines keep (017 C3.5/C3.8). */
     rawBaseTitle: string;
     /** 017 amendment 2: the selected adapter's local-id grammar for write-back rendering. */
@@ -548,14 +553,18 @@ async function deriveFlows(
     const routing = resolveRouting(file.filePath, config);
     for (const task of parsed.file.tasks) {
       const rawBaseTitle = deriveTitle(task, config).baseTitle;
+      const baseTitle = adapterDerivedTitle(rawBaseTitle, task, adapter, config);
       units.push({
         task,
         filePath: file.filePath,
         specSection: mirrorRegion(rawLines, task),
         routing,
-        // Issue/checkpoint title — adapters carrying `titleTagPattern` strip capability
-        // tags here (017 C3.5); the file rewrite below keeps the RAW title instead.
-        baseTitle: adapterDerivedTitle(rawBaseTitle, task, adapter, config),
+        // Undecorated presentation base — adapters carrying `titleTagPattern` strip
+        // capability tags here (017 C3.5); the file rewrite below keeps the RAW title.
+        baseTitle,
+        // 026 C1: the tracker title is the preset-gated presented form (same composition
+        // the plan lane used — SC-005 byte-equality).
+        presentedTitle: applyTitlePreset(baseTitle, task.featureName, config.issueTitlePreset),
         rawBaseTitle,
         checklistIdPattern: adapter.checklistIdPattern,
       });
@@ -621,6 +630,7 @@ async function deriveFlows(
       routing: unit.routing,
       specSection: unit.specSection,
       baseTitle: unit.baseTitle,
+      presentedTitle: unit.presentedTitle,
       rawBaseTitle: unit.rawBaseTitle,
       checklistIdPattern: unit.checklistIdPattern,
       entry,
@@ -846,7 +856,7 @@ async function applyFlow(context: RunContext, flow: TaskFlow, ledger: StepLedger
   }
 
   // ── Screen EVERY outbound string BEFORE any transmission (categories-only detail). ──
-  const categories = blockCategories(context.screener, [flow.baseTitle, flow.specSection]);
+  const categories = blockCategories(context.screener, [flow.presentedTitle, flow.specSection]);
   if (categories.length > 0) {
     context.screeningBlocked = true;
     context.outcomes.set(uuid, {
@@ -948,7 +958,7 @@ async function runCreateFlow(context: RunContext, flow: TaskFlow, ledger: StepLe
 
   const teamKey = flow.routing.teamKey;
   const projectId = createProject(context, flow);
-  const title = screenText(context.screener, flow.baseTitle);
+  const title = screenText(context.screener, flow.presentedTitle);
   const description = desiredIssueDescription(context, flow);
 
   // 024 T009 durable-anchor guard: with default-on mapping a mapped lane can place an
@@ -1297,7 +1307,7 @@ async function runUpdateFlow(context: RunContext, flow: TaskFlow, ledger: StepLe
   // checkbox (the event log is the sole status authority, C6.1).
   const laneLabel = flow.entry.reasons.find((r) => r.startsWith("lane:"));
   const laneDriven = laneLabel !== undefined;
-  const screenedTitle = screenText(context.screener, flow.baseTitle);
+  const screenedTitle = screenText(context.screener, flow.presentedTitle);
   if (changed.includes("title") && issue.title !== screenedTitle) patch.title = screenedTitle;
   if (changed.includes("description")) {
     const desired = desiredIssueDescription(context, flow);
@@ -1674,9 +1684,9 @@ function historyEvent(
 function historyDescription(kind: SyncHistoryEventKind, flow: TaskFlow): string {
   switch (kind) {
     case "issue-created":
-      return `issue created${flow.baseTitle.length > 0 ? ` for '${flow.baseTitle}'` : ""}`;
+      return `issue created${flow.presentedTitle.length > 0 ? ` for '${flow.presentedTitle}'` : ""}`;
     case "title-updated":
-      return `title updated to '${flow.baseTitle}'`;
+      return `title updated to '${flow.presentedTitle}'`;
     case "description-updated":
       return "description updated by the configured conflict action";
     case "checkbox-changed":
@@ -1883,7 +1893,7 @@ function planOps(
     // text must never ride the journal's planned after-snapshot either. Plan only the
     // fields that can actually transmit (all-but-blocked keeps partial updates intact).
     if (entry.changedFields.includes("title")) {
-      const screened = screener.screen(flow.baseTitle);
+      const screened = screener.screen(flow.presentedTitle);
       if (screened.blocked.length === 0) patched.title = screened.output;
     }
     if (entry.changedFields.includes("description")) {
@@ -1954,12 +1964,26 @@ function takeStep(ledger: StepLedger, draft: PlannedOpDraft): PlannedOp | null {
 
 function advanceCheckpoint(context: RunContext, flow: TaskFlow, view: IssueView): void {
   const uuid = flow.task.stableUuid;
+  const featureName = flow.task.featureName;
+  // 026 FR-010 / C2.1: `featureName` is recorded ONLY when the feature identity actually
+  // participated in the presentation title — the record describes what was WRITTEN
+  // (a `plain`-preset write composes no identity, so none is recorded).
+  const identityComposed =
+    context.config.issueTitlePreset !== "plain" &&
+    featureName !== undefined &&
+    featureName !== "" &&
+    flow.presentedTitle.trim() !== "";
   context.checkpointMap[uuid] = {
     taskUuid: uuid,
     issueId: view.id,
     ...(flow.task.checked !== undefined ? { checked: flow.task.checked } : {}),
-    // The SCREENED title — what the tracker actually holds (R12); clean content is the identity.
-    title: screenText(context.screener, flow.baseTitle),
+    // 026 C2.1: a title-advancing write sets all three title fields ATOMICALLY —
+    // title/baseTitle/featureName together (a partial update is a defect).
+    // The SCREENED PRESENTED title — what the tracker actually holds (R12; C2.3).
+    title: screenText(context.screener, flow.presentedTitle),
+    // The SCREENED UNDECORATED write — the classification input for the 026 taxonomy (C2).
+    baseTitle: screenText(context.screener, flow.baseTitle),
+    ...(identityComposed && featureName !== undefined ? { featureName } : {}),
     issueUpdatedAt: view.updatedAt,
     issueStateType: view.stateType,
     descriptionContentHash: mirrorHashFor(context, flow),

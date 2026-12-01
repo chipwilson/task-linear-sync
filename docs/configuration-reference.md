@@ -201,6 +201,7 @@ listing.
 | `descriptionNormalizationProfile` | string | `"standard"` | The configured alias of the built-in `"default"` normalizer (NFC, LF terminators, trailing-whitespace trim, blank-line collapse, one trailing newline). Programmatic `EngineOptions.normalizationProfiles` can register more; unknown names fail loudly. |
 | `titleRules` | string[] | `[]` | No custom title derivation. Entries follow the `<guard> => <template>` grammar (conditions on `featureName`, `localId`, `phase`, `framework`, `kind`, `path`, `child`, `issueRef`); malformed rules fail with the offending index. |
 | `titleStripPrefixes` | string[] | `[]` | Extra literal prefixes `cleanTitle()` strips from derived issue titles (beyond its built-in reference-token/local-id cleaning). |
+| `issueTitlePreset` | string | `"feature-prefixed"` | The tracker-title presentation preset (026 amendment A-026-1). `"feature-prefixed"` (default): the derived title is presented on the tracker behind `<Feature_Name>: ` exactly once; `"plain"` reproduces the pre-026 release byte-for-byte (escape hatch — zero decoration, zero title churn). Any other value (wrong type, unknown string, `null`) is refused AT CONFIG LOAD with a named diagnostic identifying the key and the offending value (`IssueTitlePresetConfigError`, CLI exit 3) — before any task-file read, parse, or tracker call, never a silent fallback. One workspace-wide value per run; not routable per team or path; orthogonal to `titleRules`/`titleStripPrefixes` (026 contract issue-title-preset.md). |
 
 ## Run state & rollback journal
 

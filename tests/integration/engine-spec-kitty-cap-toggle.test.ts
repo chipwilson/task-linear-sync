@@ -17,12 +17,20 @@ import { join } from "node:path";
 import type { GateRequest } from "task-linear-sync/gates";
 import type { Plan } from "task-linear-sync/domain";
 
-import { attachEngine, buildWorld, callsMark, callsOf, type EngineWorld } from "../helpers/engine-harness.js";
+import { attachEngine, buildWorld, callsMark, callsOf, presentedTitle, type EngineWorld } from "../helpers/engine-harness.js";
 import { createSyncEngine } from "../../src/engine/create.js";
 
 const MISSION = "002-auth-system";
 const WP01 = `kitty-specs/${MISSION}/tasks/WP01-setup.md`;
 const WP02 = `kitty-specs/${MISSION}/tasks/WP02-oauth.md`;
+
+/**
+ * 026: the tracker holds the PRESENTED title (`<Feature_Name>: <base>` = the spec-kitty mission
+ * folder), so every title lookup here goes through the world's preset; the base names below stay
+ * the fixture-side identity.
+ */
+const childTitlesPresented = (world: EngineWorld, titles: readonly string[]): string[] =>
+  titles.map((t) => presentedTitle(world, MISSION, t));
 
 const CHILD_TITLES = [
   "Scaffold the package",
@@ -86,7 +94,9 @@ test("023 cap toggle 2 → 1 → 2: children fold verbatim, former children surf
     assert.equal(applied1.status, "applied");
     assert.equal(callsOf(w, "createIssue").length, 9, "2 parents + 7 children");
     const childIssueIds = new Set(
-      [...w.fake.world.issues.values()].filter((i) => (CHILD_TITLES as readonly string[]).includes(i.title)).map((i) => i.id),
+      [...w.fake.world.issues.values()]
+        .filter((i) => childTitlesPresented(w, CHILD_TITLES).includes(i.title))
+        .map((i) => i.id),
     );
     assert.equal(childIssueIds.size, 7, "all seven child issues exist");
 
@@ -116,7 +126,7 @@ test("023 cap toggle 2 → 1 → 2: children fold verbatim, former children surf
     const updates = callsOf(w, "updateIssue", mark2);
     assert.equal(updates.length, 2, "the two parent descriptions fold back");
     for (const [title, expected] of Object.entries(flatBodies)) {
-      const issue = [...w.fake.world.issues.values()].find((i) => i.title === title)!;
+      const issue = [...w.fake.world.issues.values()].find((i) => i.title === presentedTitle(w, MISSION, title))!;
       assert.equal(issue.description, expected.body, `${title}: folded body is BYTE-EQUAL to the flat baseline`);
       assert.ok(issue.description.includes(expected.anchor), `${title}: sections ride verbatim`);
     }
@@ -141,7 +151,7 @@ test("023 cap toggle 2 → 1 → 2: children fold verbatim, former children surf
     assert.equal(callsOf(w, "createIssue", mark3).length, 0, "zero re-creation through the toggle back");
     assert.equal(w.fake.world.issues.size, 9, "still exactly nine issues in the tracker");
     for (const title of CHILD_TITLES) {
-      const issue = [...w.fake.world.issues.values()].find((i) => i.title === title)!;
+      const issue = [...w.fake.world.issues.values()].find((i) => i.title === presentedTitle(w, MISSION, title))!;
       assert.ok(issue.description.startsWith("### Subtask T"), `${title}: child body is back on the SAME issue`);
     }
 

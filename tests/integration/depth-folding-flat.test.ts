@@ -54,6 +54,7 @@ import {
   attachEngine,
   buildWorld,
   callsOf,
+  presentedTitle,
   type EngineWorld,
   type PortCallRecord,
 } from "../helpers/engine-harness.js";
@@ -76,6 +77,10 @@ const ORPHAN_LINE = "- [ ] 9.1: Orphaned checklist line (depth 2 under the headi
 const ALPHA_TITLE = "Alpha flat root task";
 const ZETA_TITLE = "Zeta flat root task";
 const HEADING_TITLE = "Heading task with an orphaned checklist";
+
+/** 026: this world routes under the feature folder `flat-demo`, so the write channel carries
+ *  `<Feature_Name>: <base>` for every created title (tracker-title-presentation.md C1). */
+const FEATURE = "flat-demo";
 
 /** 1-based source lines of the three `depth-folded` exclusions (measured at cap 1). */
 const FOLDED_LINES: Readonly<Record<number, string>> = { 6: BETA_LINE, 9: GAMMA_LINE, 17: ORPHAN_LINE };
@@ -247,8 +252,8 @@ test("depth-folding-flat — gated apply: every createIssue carries no parentId 
     }
     assert.deepEqual(
       creates.map((c) => createInput(c).title).sort(),
-      [ALPHA_TITLE, HEADING_TITLE, ZETA_TITLE].sort(),
-      "the three surviving titles reach the create inputs",
+      [ALPHA_TITLE, HEADING_TITLE, ZETA_TITLE].map((t) => presentedTitle(w, FEATURE, t)).sort(),
+      "026: the three surviving titles reach the create inputs in their presented (prefixed) form",
     );
 
     const createWith = (marker: string): CreateIssueInput => {
@@ -272,7 +277,11 @@ test("depth-folding-flat — gated apply: every createIssue carries no parentId 
     assert.ok(!alpha.description.includes("Phase 1"), "the mirrored region never carries the heading");
 
     const heading = createWith(ORPHAN_LINE);
-    assert.equal(heading.title, HEADING_TITLE, "the orphan rides in its nearest surviving ancestor — heading task 9.0");
+    assert.equal(
+      heading.title,
+      presentedTitle(w, FEATURE, HEADING_TITLE),
+      "the orphan rides in its nearest surviving ancestor — heading task 9.0 (presented title, 026)",
+    );
     assert.equal(heading.parentId, undefined, "the 9.0 create is parentless despite the orphaned depth-2 checklist");
     assert.ok(heading.description.includes(ORPHAN_LINE), "9.0's description carries the orphan line verbatim");
 

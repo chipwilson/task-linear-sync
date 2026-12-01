@@ -16,6 +16,7 @@ import {
   buildWorld,
   callsOf,
   clearCheckpoints,
+  presentedTitle,
   readCheckpointStore,
 } from "../helpers/engine-harness.js";
 import { fixtureRepoPath } from "../helpers/discovery-fixtures.js";
@@ -116,17 +117,23 @@ test("spec-superpower sync: issues created for 2026-11-01-sync.md NEVER match ta
     assert.equal(applied.status, "applied");
 
     // Which fake issue belongs to which plan — via the create titles (all nine unique).
-    const fileByTitle = new Map<string, string>([
-      ["SyncJournalWriter", "docs/superpowers/plans/2026-11-01-sync.md"],
-      ["DriftDetector", "docs/superpowers/plans/2026-11-01-sync.md"],
-      ["MirrorRenderer", "docs/superpowers/plans/2026-11-01-sync.md"],
-      ["SessionStore", "docs/superpowers/plans/2026-11-02-auth.md"],
-      ["AuthMiddleware", "docs/superpowers/plans/2026-11-02-auth.md"],
-      ["LoginRoute", "docs/superpowers/plans/2026-11-02-auth.md"],
-      ["LedgerRecordCodec", "docs/superpowers/plans/2026-11-09-sync.md"],
-      ["LedgerWalk", "docs/superpowers/plans/2026-11-09-sync.md"],
-      ["LedgerHistoryRoute", "docs/superpowers/plans/2026-11-09-sync.md"],
-    ]);
+    // 026: the tracker holds the PRESENTED title (`<Feature_Name>: <base>`), so the ownership
+    // table is keyed in that form (`sync` / `auth` are the documents' Feature_Names here).
+    const fileByTitle = new Map<string, string>(
+      (
+        [
+          ["sync", "SyncJournalWriter", "docs/superpowers/plans/2026-11-01-sync.md"],
+          ["sync", "DriftDetector", "docs/superpowers/plans/2026-11-01-sync.md"],
+          ["sync", "MirrorRenderer", "docs/superpowers/plans/2026-11-01-sync.md"],
+          ["auth", "SessionStore", "docs/superpowers/plans/2026-11-02-auth.md"],
+          ["auth", "AuthMiddleware", "docs/superpowers/plans/2026-11-02-auth.md"],
+          ["auth", "LoginRoute", "docs/superpowers/plans/2026-11-02-auth.md"],
+          ["sync", "LedgerRecordCodec", "docs/superpowers/plans/2026-11-09-sync.md"],
+          ["sync", "LedgerWalk", "docs/superpowers/plans/2026-11-09-sync.md"],
+          ["sync", "LedgerHistoryRoute", "docs/superpowers/plans/2026-11-09-sync.md"],
+        ] as const
+      ).map(([feature, base, file]) => [presentedTitle(w, feature, base), file]),
+    );
     const fileByIssueId = new Map<string, string>();
     for (const view of w.fake.world.issues.values()) {
       const origin = fileByTitle.get(view.title);

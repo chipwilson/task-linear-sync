@@ -55,8 +55,10 @@ export function stripTitleForRender(finalTitle: string, task: Task, config: Titl
 
 **Feature_Name decoration (FR-004 / FR-005):**
 
-5. **Exactly-once prefix on every path** (001 R6.8/R6.9): "as a built-in **non-configurable** step
-   applied **automatically after** the title derivation … completes, prepend the verbatim
+5. **Exactly-once prefix on every path** (001 R6.8/R6.9): "as a built-in **default-on,
+   preset-overridable via `issueTitlePreset`** step (026 amendment A-026-1 — the wording was
+   "non-configurable"; the exactly-once and strip-on-render clauses of this requirement stand
+   verbatim) applied **automatically after** the title derivation … completes, prepend the verbatim
    `Feature_Name` followed by a colon and a single space … `producing <Feature_Name>: <derived-title>`
    … independent of any consumer title rule"; applied "regardless of whether a consumer title rule
    matched, no consumer title rule matched, or the built-in pass-through default … produced the
