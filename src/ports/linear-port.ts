@@ -57,6 +57,16 @@ export interface IssueView {
   readonly archived: boolean;
 }
 
+/**
+ * 028 contract C11.1 — a candidate returned by `searchIssueCandidates`: issue IDENTITY
+ * fields only (never descriptions — 007 FR-004 boundary preserved by the type).
+ */
+export interface IssueCandidate {
+  readonly id: string;
+  readonly key: string;
+  readonly title: string;
+}
+
 export interface CreateIssueInput {
   readonly teamKey: string;
   readonly projectId: string;
@@ -119,6 +129,21 @@ export interface LinearPort {
    * implementations MUST NOT search descriptions for identity (007 FR-004).
    */
   findIssuesByAttachmentUrl(attachmentUrl: string): Promise<IssueView[]>;
+
+  /**
+   * 028 contract C11.1 (capability `issueCandidateSearch`) — OPTIONAL candidate discovery
+   * for the re-ambiguity alternate channel: scope filter (team ∧ project) + exact-title
+   * predicate + `limit`, ONE bounded call (implementations MUST NOT paginate). Results
+   * carry identity fields ONLY — never descriptions (007 FR-004 boundary). Candidates
+   * only PROPOSE; the durable identity carrier confirms before any adoption (C11.3.1).
+   * An adapter that does not declare the capability leaves it absent — callers fall back.
+   */
+  searchIssueCandidates?(q: {
+    readonly teamKey: string;
+    readonly project: string;
+    readonly title: string;
+    readonly limit: number;
+  }): Promise<IssueCandidate[]>;
 
   /**
    * Create-or-update by deterministic URL: updates in place, no duplicate, no attachment id

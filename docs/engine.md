@@ -124,8 +124,21 @@ carrier ⇒ adopted (row goes terminal `reconciled`, subtree resumes, nothing is
 recreated); two or more ⇒ permanently contained (never guessed, never re-probed);
 zero with recorded zero-evidence ⇒ the ONE evidence-guarded re-dispatch — two fresh
 same-run zero observations, the second immediately before a single dispatch that rides
-a NEW spawned intent. An ambiguous outcome of that guarded attempt hardens to
-permanent containment: a second re-dispatch is structurally impossible. Rows written
+a NEW spawned intent. An ambiguous outcome of that guarded attempt hardens:
+a second re-dispatch is structurally impossible. Feature 028 gives that hardening a
+diagnosis and a bound: when the guarded attempt re-observes the SAME ambiguity class the
+chain already holds (the classic zero-carrier "identical loss every apply"), the run
+records durable recognition (`reAmbiguous`, `reAmbiguityCount`, an append-only re-ambiguity
+`trail` with the linked original row), makes ONE bounded read-only alternate-channel search
+for a carrier that is observable but not identity-URL-referenced (candidate-search capability
+where declared, else a run-shared bounded enumeration — contract C11), then freezes the row
+terminal `contained-reambiguated`. An alternate-channel identity CONFIRMATION heals the lane
+to the normal adoption posture (the report marks it `viaAlternateChannel`); a failed search
+only annotates the trail and never terminates; multi-carrier confirmation keeps the 027
+containment unchanged, never re-ambiguity-labelled. Frozen rows never re-probe, re-dispatch,
+or reopen: every later run emits the identical honest `failed` cell with ZERO port calls for
+the row, the cause reading "… reproducible — observed N times (028 re-ambiguity; never
+transient)". Rows written
 before feature 027 carry no class, are never re-classified or re-probed, and keep the
 0.9.0 containment posture byte-identically. New-class contained rows surface an honest
 `failed` cell (and a Degradations finding) every run they are walked — unresolved
@@ -189,10 +202,10 @@ planned `render-file` operations):
 | --- | --- | --- |
 | checkpoint store | `sync-state.json` | plain JSON; one checkpoint per task with a completed sync |
 | stored plan | `plans/<planId>.json` | the `StoredPlan` the `planReference` gate reads back |
-| run/plan reports | `reports/<runId>/report.json` + `report.md` | JSON conforms field-for-field to the frozen [`plan-report.schema.json`](../specs/002-core-domain-contracts/contracts/plan-report.schema.json); markdown is screener-passed (no raw bodies/descriptions) |
+| run/plan reports | `reports/<runId>/report.json` + `report.md` | JSON conforms field-for-field to the frozen [`plan-report.schema.json`](../specs/002-core-domain-contracts/contracts/plan-report.schema.json); markdown is screener-passed (no raw bodies/descriptions). Feature-028 additive optional fields are schema-declared (A-028-2): `degradations.entries[].reAmbiguous`/`reAmbiguityCount`/`ambiguityClass`/`intentId`/`attemptCount`/`terminal` and `reconciliations.entries[].viaAlternateChannel` — the `kind` enum, section presence rules, and exit map are unchanged, and the cause SENTENCE remains NOT a matching surface |
 | audit manifest | `manifests/<runId>.json` | frozen 002 shape, AES-256-GCM sealed envelope, expiry per `config.manifestExpiryDays` |
 | step journal | `runs/<runId>/journal.json` | 008-local sealed envelope carrying the per-step before/after snapshots the frozen manifest shape cannot (research R9 — documented amendment candidate) |
-| create intents | `intents/<intentId>.json` | intent-before-attempt; terminal `indeterminate` never blindly replayed; feature-027 rows carry `ambiguityClass`/`resolution`/`guard` + an append-only `transitions` trail (absent ⇒ pre-027 legacy posture) |
+| create intents | `intents/<intentId>.json` | intent-before-attempt; terminal `indeterminate` never blindly replayed; feature-027 rows carry `ambiguityClass`/`resolution`/`guard` + an append-only `transitions` trail (absent ⇒ pre-027 legacy posture); feature-028 rows carry `reAmbiguous`/`reAmbiguityCount`/`reAmbiguity` (link to the original) + an append-only re-ambiguity `trail` of `AlternateChannelAttempt`-annotated observations, with terminal `contained-reambiguated` never re-probed or reopened (absent ⇒ pre-028 posture) |
 | outcome marker | `last-run.json` | `runId` + `outcome` (`completed`/`failed`/`aborted`) + report paths |
 
 ## Who consumes the engine (009 / 010 / 012)

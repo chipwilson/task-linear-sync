@@ -161,7 +161,7 @@ These five route through the `QueueSurface` seam, not the engine:
 | 6 | `LOCK_HELD` | another sync holds the lock — reported, never waited on or stolen |
 | 7 | `SURFACE_UNAVAILABLE` | queue command while `task-linear-sync/queue` (010) is absent |
 | 8 | `CHECK_FINDINGS` | `check` only: findings present in the report |
-| 9 | `RUN_DEGRADED` | applying run COMPLETED but ≥1 degradation: failed/indeterminate creates or a planned, not-applied channel — the report's `Degradations` section names them; safe to re-run (025). Feature 027: re-running is how an indeterminate create HEALS — a later run adopts a discovered carrier or grants the ONE evidence-guarded re-dispatch (exit 0 once healed); permanently-contained lanes keep exiting 9 honestly every run |
+| 9 | `RUN_DEGRADED` | applying run COMPLETED but ≥1 degradation: failed/indeterminate creates or a planned, not-applied channel — the report's `Degradations` section names them; safe to re-run (025). Feature 027: re-running is how an indeterminate create HEALS — a later run adopts a discovered carrier or grants the ONE evidence-guarded re-dispatch (exit 0 once healed); permanently-contained lanes keep exiting 9 honestly every run. Feature 028: a deterministically re-ambiguating create stays exit 9 — NO new code — but the finding is now actionable: `reAmbiguous`/`reAmbiguityCount`/`ambiguityClass`/`intentId`/`attemptCount`/`terminal` attributes ride the entry and the cause appends "reproducible — observed N times"; the frozen row never re-probes or re-dispatches, so re-running remains safe forever |
 
 No code outside this table is ever returned.
 

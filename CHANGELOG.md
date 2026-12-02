@@ -7,6 +7,46 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+Bug-fix escalation — **deterministically re-ambiguating creates are recognized
+and contained** (feature 028). 0.11.0 taught indeterminate lanes to *heal*;
+this release handles the lane that never can: a create whose every attempt
+ends in the identical ambiguous outcome (the fleet's "one row, six weeks,
+twenty-eight identical applies"). No honesty semantics change — nothing
+converges silently, nothing is blindly replayed, unresolved lanes still exit 9
+— and no exit code, finding kind, or projection shape is added.
+
+- **Re-ambiguity is recognized, durably.** When a guarded re-dispatch
+  re-observes the *same* ambiguity class the chain already holds, the run
+  records it: `reAmbiguous`, `reAmbiguityCount`, an append-only observation
+  `trail` linking the original classification — one atomic ledger act,
+  crash-safe, readable across processes (contract C9). A first-time ambiguity
+  carries none of these fields (C10.1.2): the machine distinction is
+  presence, not prose.
+- **One bounded alternate-channel search, then the frozen terminal.** Before
+  containing, the engine makes ONE read-only search for a carrier that exists
+  but is not identity-URL-referenced: a candidate-search capability where a
+  port declares it (C11.1), else a run-shared bounded enumeration (C11.2.2 —
+  the shipping adapter declares nothing, staying inside the frozen R12
+  document allow-list). An identity CONFIRMATION heals the lane to the normal
+  adoption posture (report-marked `viaAlternateChannel`); a failed search only
+  annotates the trail; multi-carrier confirmation keeps 0.11.0's containment
+  unchanged. Otherwise the row freezes terminal `contained-reambiguated` —
+  never re-probed, re-dispatched, or reopened, with ZERO tracker requests
+  attributable to the row on every later run (FR-014).
+- **The report tells operators what to do.** Degradation findings for
+  re-ambiguous rows gain additive attributes (`ambiguityClass`, `intentId`,
+  `attemptCount ≤ 2`, `terminal`) and the cause appends
+  "reproducible — observed N times (028 re-ambiguity; never transient)";
+  exit stays 9 and the finding `kind` enum is unchanged (C10).
+- **Long-title determinism has exactly two sanctioned end states.** The
+  ~300-character-title investigation (FR-010) audited the client paths and
+  found no client-side truncation — so no `titleCharLimit` option shipped.
+  Instead the contract is behavioral and test-pinned: definite
+  nothing-dispatched failures keep the replay-allowed posture and land
+  deterministically; ambiguous wire shapes end reported-as-reproducible with
+  the frozen terminal. An unexplained first-time-style repeat forever is
+  structurally unreachable.
+
 ## [0.11.0] - 2026-12-01
 
 Bug fix — **indeterminate creates can now heal** (feature 027). 0.9.0 made

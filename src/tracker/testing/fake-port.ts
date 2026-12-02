@@ -14,6 +14,7 @@ import type {
   AttachmentMetadata,
   AttachmentView,
   CreateIssueInput,
+  IssueCandidate,
   IssueScope,
   IssueUpdatePatch,
   IssueView,
@@ -123,6 +124,13 @@ export interface FakeRequestLog {
 export interface FakeLinearPort extends LinearPort {
   readonly world: FakeWorld;
   scriptFailure(method: keyof LinearPort, script: FailureScript): void;
+  /**
+   * 028 contract C11.4.1 — script `searchIssueCandidates` results: the next call
+   * answers with this queue (identity fields only, `limit` enforced), then falls back
+   * to the world scan. Models differently-observable carriers the frozen world scan
+   * cannot surface.
+   */
+  scriptCandidates(results: readonly IssueCandidate[]): void;
   /** Port-level call proofs (request-count mechanism, SC-001). */
   readonly callLog: ReadonlyArray<{ method: string; args: unknown[] }>;
   /** Attempt-level request-equivalents with GraphQL operation names. */
@@ -138,6 +146,7 @@ const OP_FOR_METHOD: Readonly<Record<string, string>> = {
   updateIssue: "issueUpdate",
   archiveIssue: "issueArchive",
   findIssuesByAttachmentUrl: "attachmentsForURL",
+  searchIssueCandidates: "issueCandidateSearch",
   upsertAttachmentByUrl: "attachmentCreate",
   updateAttachment: "attachmentUpdate",
   getAttachmentByUrl: "attachmentsForURL",
@@ -217,6 +226,8 @@ export function createFakeLinearPort(seed?: FakeWorldSeed): FakeLinearPort {
   const callLog: Array<{ method: string; args: unknown[] }> = [];
   const requests: FakeRequestLog[] = [];
   const counters = new Map<string, number>();
+  /** 028 C11.4.1 — scripted `searchIssueCandidates` results (each call consumes one queue item). */
+  const candidateScripts: IssueCandidate[][] = [];
   const warmed = new Set<string>();
   let created = 0;
   let newAttachments = 0;
@@ -549,6 +560,37 @@ export function createFakeLinearPort(seed?: FakeWorldSeed): FakeLinearPort {
     updateIssue: updateIssueImpl,
     archiveIssue: archiveIssueImpl,
     findIssuesByAttachmentUrl: findIssuesByAttachmentUrlImpl,
+    /**
+     * 028 contract C11.1/C11.4 — candidate discovery for the re-ambiguity alternate
+     * channel: scope filter (team ∧ project identity), EXACT-title predicate on the
+     * presentation title, `limit` enforced, IDENTITY fields only (never descriptions).
+     * Counter + request log feed the C11.4.2 call-budget assertions (≤ 1 call per
+     * recognized row; zero creates during recognition).
+     */
+    searchIssueCandidates: async (q) => {
+      const vars = { teamKey: q.teamKey, project: q.project, title: q.title, limit: q.limit };
+      maybeFail("searchIssueCandidates", vars);
+      logRequest("issueCandidateSearch", vars, true);
+      const scripted = candidateScripts.shift();
+      if (scripted !== undefined) {
+        // Scripted results (contracts/tracker-testing C11.4.1): the queue answers whole,
+        // identity fields only, `limit` still enforced.
+        return scripted
+          .slice(0, Math.max(0, Math.floor(q.limit)))
+          .map((c) => ({ id: c.id, key: c.key, title: c.title }));
+      }
+      const team = requireTeam(q.teamKey);
+      const resolved = team.projects.find((p) => p.id === q.project || p.name === q.project);
+      const projectId = resolved?.id ?? q.project;
+      const out: IssueCandidate[] = [];
+      for (const issue of world.issues.values()) {
+        if (out.length >= Math.max(0, Math.floor(q.limit))) break;
+        if (issue.teamKey !== q.teamKey || issue.projectId !== projectId) continue;
+        if (issue.title !== q.title) continue;
+        out.push({ id: issue.id, key: issue.key, title: issue.title });
+      }
+      return out;
+    },
     upsertAttachmentByUrl: upsertAttachmentByUrlImpl,
     updateAttachment: updateAttachmentImpl,
     getAttachmentByUrl: getAttachmentByUrlImpl,
@@ -558,6 +600,9 @@ export function createFakeLinearPort(seed?: FakeWorldSeed): FakeLinearPort {
       const bucket = world.scriptFailures.get(method) ?? [];
       bucket.push({ script, fired: false });
       world.scriptFailures.set(method, bucket);
+    },
+    scriptCandidates(results: readonly IssueCandidate[]): void {
+      candidateScripts.push([...results]);
     },
     callLog,
     requests: () => [...requests],

@@ -47,6 +47,7 @@
     "derivePlanId"
   ],
   "domain/run-records": [
+    "AlternateChannelAttempt",
     "AuditManifest",
     "AuditOperation",
     "AuditStepState",
@@ -60,6 +61,9 @@
     "HookDefinition",
     "LastRunMarker",
     "PendingJob",
+    "ReAmbiguityAttributes",
+    "ReAmbiguityRecord",
+    "ReAmbiguityTrailEntry",
     "RunLockRecord"
   ],
   "config/schema": [
@@ -134,8 +138,12 @@
     "sealManifest"
   ],
   "state/intent": [
+    "CreateIntentReAmbiguityPatch",
     "CreateIntentTransitionPatch",
+    "ReAmbiguityObservationInput",
     "listIntentsByTask",
+    "readCreateIntent",
+    "recordReAmbiguityObservation",
     "transitionCreateIntent",
     "updateCreateIntentStatus",
     "writeCreateIntentBeforeAttempt"
@@ -164,6 +172,7 @@
     "AttachmentMetadata",
     "AttachmentView",
     "CreateIssueInput",
+    "IssueCandidate",
     "IssueScope",
     "IssueUpdatePatch",
     "IssueView",
