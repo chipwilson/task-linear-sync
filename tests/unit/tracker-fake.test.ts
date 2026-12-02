@@ -232,7 +232,16 @@ test("fake: NO description-search capability exists anywhere on the fake (FR-004
   ];
   const portKeys = Object.keys(port).filter((k) => frozenMembers.includes(k as keyof FrozenPort));
   assert.deepEqual(portKeys.sort(), [...frozenMembers].sort(), "exactly the 11 frozen members");
-  for (const key of Object.keys(port)) assert.ok(!/search|description/i.test(key), `member '${key}' must not expose search/description lookup`);
+  // 028 contract C11 amendment (docs/contract-amendments.md): ONE additive, OPTIONAL
+  // capability member exists — candidate discovery over the TITLE (an identity field).
+  // The description-lookup ban is unchanged; no OTHER search-shaped member may appear.
+  for (const key of Object.keys(port)) {
+    if (key === "searchIssueCandidates") continue;
+    assert.ok(!/search|description/i.test(key), `member '${key}' must not expose search/description lookup`);
+  }
+  // C11.1.2: the capability returns identity fields ONLY — a description leak is a defect.
+  const candidates = await port.searchIssueCandidates!({ teamKey: "acme-team", project: "proj-alpha", title: "Adversarial", limit: 5 });
+  for (const c of candidates) assert.deepEqual(Object.keys(c).sort(), ["id", "key", "title"], "IssueCandidate carries identity fields only");
   // A UUID-shaped description never produces a match — only attachment metadata resolves identity:
   const adversarial = await port.createIssue({
     teamKey: "acme-team",

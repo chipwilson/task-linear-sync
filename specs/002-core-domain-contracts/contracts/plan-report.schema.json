@@ -92,7 +92,13 @@
               "taskUuid": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "description": "Offending cell (durable uuid)." },
               "kind": { "enum": ["create-lost", "create-indeterminate", "channel-not-applied"] },
               "field": { "enum": ["title", "description", "state"], "description": "Set only for channel-not-applied (FR-008 per-field visibility)." },
-              "cause": { "type": "string", "description": "Sanitized; screened before propagation." }
+              "cause": { "type": "string", "description": "Sanitized; screened before propagation. Feature-028: re-ambiguous entries may append 'reproducible — observed N times'; the sentence is NOT a matching surface (C10.1.4)." },
+              "reAmbiguous": { "const": true, "description": "Feature-028 amendment A-028-2 (specs/028-re-ambiguity-escalation/contracts/run-report-reambiguity-projection.md C10.1): present ONLY on re-ambiguity-recognized create-indeterminate entries — the machine-distinguishability rule (C10.1.2)." },
+              "reAmbiguityCount": { "type": "integer", "minimum": 2, "description": "Durable identical-class observation count (C10.1)." },
+              "ambiguityClass": { "enum": ["zero-carrier", "multi-carrier", "search-failure"], "description": "The recognized class (class-EQUALITY trigger, C11/research D2)." },
+              "intentId": { "type": "string", "description": "The ledger row behind the finding — the actionable pointer (intent file names the row)." },
+              "attemptCount": { "type": "integer", "minimum": 1, "maximum": 2, "description": "Create dispatches for the intent chain, original + guarded attempt; <= 2 always (C10.1.3)." },
+              "terminal": { "const": "contained-reambiguated", "description": "Frozen terminal on the named row: never re-probed, re-dispatched, or reopened (clarification Q2)." }
             }
           }
         }
@@ -117,7 +123,8 @@
               "mode": { "enum": ["carrier-adopted", "guarded-re-dispatch-landed"], "description": "Reconciled by adoption vs healed by a landed guarded re-dispatch (SC-006)." },
               "intentId": { "type": "string", "description": "Intent carrying the terminal heal transition (adopted original / spawned re-dispatch)." },
               "issueId": { "type": "string", "description": "Landed or adopted issue id." },
-              "spawnedFromIntentId": { "type": "string", "description": "Present only for guarded-re-dispatch-landed — the original contained intent." }
+              "spawnedFromIntentId": { "type": "string", "description": "Present only for guarded-re-dispatch-landed — the original contained intent." },
+              "viaAlternateChannel": { "const": true, "description": "Feature-028 amendment A-028-2 (contracts/run-report-reambiguity-projection.md C10.2): adoption followed the bounded alternate-channel search (identity adoption from the identity-URL probe never claims it)." }
             }
           }
         }

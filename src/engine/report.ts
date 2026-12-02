@@ -252,6 +252,19 @@ export interface RunDegradations {
     readonly kind: "create-lost" | "create-indeterminate" | "channel-not-applied";
     readonly field?: "title" | "description" | "state";
     readonly cause: string;
+    /**
+     * 028 contracts/run-report-reambiguity-projection.md C10.1 — additive attributes on
+     * EXISTING `create-indeterminate` entries. ABSENT on first-time ambiguities; presence
+     * of `reAmbiguous === true` is the machine discriminator (C10.1.2). No `kind` value
+     * added, no aggregate meaning changed, no new exit code.
+     */
+    readonly reAmbiguous?: true;
+    readonly reAmbiguityCount?: number;
+    readonly ambiguityClass?: "zero-carrier" | "multi-carrier" | "search-failure";
+    readonly intentId?: string;
+    /** Create dispatches for the intent (original + guarded attempt) — always ≤ 2 (C10.1.3). */
+    readonly attemptCount?: number;
+    readonly terminal?: "contained-reambiguated";
   }>;
 }
 
@@ -268,6 +281,12 @@ export interface ReconciliationEntry {
   readonly issueId: string;
   /** Present only for `guarded-re-dispatch-landed` — the original contained intent. */
   readonly spawnedFromIntentId?: string;
+  /**
+   * 028 contract C10.2 — adoption followed the re-ambiguity ALTERNATE-CHANNEL attempt
+   * (contract C11: candidates only propose; the durable identity carrier confirmed).
+   * All other reconciliation semantics unchanged; additive-optional only.
+   */
+  readonly viaAlternateChannel?: true;
 }
 
 /** 027 — the additive `reconciliations` projection (ABSENT, not empty, when nothing healed). */

@@ -597,3 +597,59 @@ and
   field, and the exit-code map (0–9) stay byte-identical; consumers match the `kind` enum
   and the additive `reconciliations` projection instead · mirrored in
   `docs/cli.md`, `docs/engine.md`, `docs/tracker-integration.md` in the same change
+
+## Feature 028 amendments — recognize and escalate deterministically re-ambiguating creates
+
+- 2026-12-02 · state (002 frozen surface) · `recordReAmbiguityObservation` (new export of
+  `src/state/intent.ts`) · absent → atomic re-ambiguity recorder (one read-modify-write
+  appends the ordered `trail` entry, advances `reAmbiguityCount`, links the original row via
+  `reAmbiguity.linkedIntentId`, and applies the frozen-terminal transition in the same act;
+  a `countObservation: false` variant records the alternate-channel attempt without
+  counting — C9.2.4) · feature 028 FR-006/FR-007: recognition must be durable across runs
+  and crash-safe as ONE ledger act
+  (`specs/028-re-ambiguity-escalation/contracts/reambiguity-ledger.md` C9) ·
+  artifacts (three-artifact rule): `src/state/intent.ts`, the additive row fields on
+  `src/domain/run-records.ts` (`CreateIntent.reAmbiguous`/`reAmbiguityCount`/`reAmbiguity`/
+  `trail` — additive JSON, absent ⇒ pre-028 posture), and the regenerated
+  `tests/contract/snapshots/frozen-surface.json` (`state/intent` gains
+  `recordReAmbiguityObservation`) · migration: none — pure addition; existing rows,
+  readers, and the existing writers are unchanged
+
+- 2026-12-02 · report (002 contract) · `plan-report.schema.json` · added optional
+  per-entry attributes on the EXISTING `degradations` entries (`reAmbiguous` const-true,
+  `reAmbiguityCount ≥ 2`, `ambiguityClass`, `intentId`, `attemptCount ≤ 2`, `terminal`
+  const `contained-reambiguated`) and `viaAlternateChannel` const-true on `reconciliations`
+  entries; `additionalProperties:false` preserved at every level · feature 028 FR-009/
+  FR-013: machine-distinguishability of re-ambiguity from the run report alone
+  (`specs/028-re-ambiguity-escalation/contracts/run-report-reambiguity-projection.md` C10) ·
+  artifacts: the schema, `src/engine/report.ts` additive types (engine module, outside the
+  frozen surface), `tests/contract/report-028-additivity.test.ts` with byte-baseline
+  fixtures under `tests/fixtures/reports/028-reambiguity/` · migration: none (additive
+  optional fields; `kind` enum, section presence, count/byKind semantics, and the exit-code
+  map 0–9 unchanged — re-ambiguity remains exit 9)
+
+- 2026-12-02 · tracker port (002 contract; 007 R12 boundary) · optional `LinearPort.
+  issueCandidateSearch?` capability member + `IssueCandidate` (identity fields `id`/`key`/
+  `title` ONLY) · absent → MAY-declared read-only capability for the bounded
+  alternate-channel search (`specs/028-re-ambiguity-escalation/contracts/
+  alternate-channel-search.md` C11): never required, never mutating, failures map through
+  the same R12 taxonomy with the non-create retry posture · the SHIPPING adapter declares
+  NO capability — the frozen R12 GraphQL document allow-list (007 FR-004, structural
+  invariant 3) forbids search documents, and adding one is out of scope — so real trackers
+  run the engine's ladder leg 2 (run-shared bounded `listIssues` enumeration, C11.2.2),
+  which uses only frozen documents · artifacts: `src/ports/linear-port.ts` (optional member),
+  `src/tracker/testing/fake-port.ts` (`searchIssueCandidates` world scan + `scriptCandidates`
+  scripting), the name-scan exemption for `searchIssueCandidates` in
+  `tests/unit/tracker-fake.test.ts` (identity-fields-only candidates asserted), and
+  `tests/contract/port-candidate-search.test.ts` · migration: none — undeclared ports
+  observe ZERO candidate-search calls (C11.2.2, pinned)
+
+- 2026-12-02 · documentation note · the Degradations cause sentence REMAINS not a matching
+  surface: re-ambiguous entries append "reproducible — observed N times (028 re-ambiguity;
+  never transient)", while consumers match `kind` + the C10.1 attributes; the terminal
+  `contained-reambiguated` is FROZEN (never re-probed, re-dispatched, or reopened, and
+  frozen rows make ZERO port calls) · mirrored in `docs/cli.md` (exit table) and
+  `docs/engine.md` (intent ledger + report rows) in the same change; no `titleCharLimit`
+  option shipped — the US3 audit (specs/028-re-ambiguity-escalation/investigation-long-title.md)
+  found NO client-side truncation to bound, so the long-title contract is the two
+  sanctioned end states, both test-pinned

@@ -99,10 +99,70 @@ export interface CreateIntentGuard {
 export interface CreateIntentTransition {
   /** ISO-8601, injected clock. */
   readonly at: string;
-  /** `classified` | `re-resolved` | `reconciled-by-adoption` | `guard-granted` | `contained` | `delegated-to-guarded-re-dispatch` | `known-failure-replay-allowed`. */
+  /** `classified` | `re-resolved` | `reconciled-by-adoption` | `guard-granted` | `contained` | `delegated-to-guarded-re-dispatch` | `known-failure-replay-allowed` | `re-ambiguity-observed` | `contained-reambiguated` (028). */
   readonly kind: string;
   /** Audit-quality, sanitized + screened. */
   readonly cause: string;
+}
+
+/**
+ * 028 contracts/reambiguity-ledger.md C9 — one identical-ambiguity re-observation entry
+ * (research D2/D7). Appended ONLY through `appendReAmbiguityObservation` in the SAME
+ * atomic write as the count increment; the `idempotencyKey`
+ * (`<intentId>|<runId>|<observationKind>`) appears at most once per row, so a resumed or
+ * replayed run observes without double-counting. `alternate-channel-search` entries
+ * record the attempt outcome and NEVER increment the count (C9.2.4).
+ */
+export interface ReAmbiguityTrailEntry {
+  /** 1-based append order within `trail`. */
+  readonly seq: number;
+  /** ISO-8601, injected clock. */
+  readonly observedAt: string;
+  readonly class: CreateIntentAmbiguityClass;
+  readonly trigger: "post-dispatch-carrier-search" | "guarded-redispatch-carrier-search" | "alternate-channel-search";
+  readonly idempotencyKey: string;
+  /** Only on the recognition entry (C11.3.3 — at most one per row for its lifetime). */
+  readonly alternateChannel?: AlternateChannelAttempt;
+}
+
+/**
+ * 028 contract C11 — the ONE bounded alternate-channel candidate-resolution attempt
+ * (data-model §3). Constraints: `identityConfirmed <= candidates`; adoption
+ * (`outcome: "adopted"`) requires `identityConfirmed === 1` — title/candidate matching
+ * only PROPOSES, the durable identity carrier confirms (007 FR-004).
+ */
+export interface AlternateChannelAttempt {
+  readonly attemptedAt: string;
+  readonly channel: "capability-search" | "container-enumeration" | "skipped-no-capability";
+  readonly candidates: number;
+  readonly identityConfirmed: number;
+  readonly outcome: "adopted" | "contained-multi-carrier" | "no-confirmation" | "search-failed" | "skipped";
+}
+
+/**
+ * 028 contract C10.1 — the additive attributes a re-ambiguity run/cell carries toward the
+ * report projection (keyed by taskUuid at the outcome site, copied verbatim onto the
+ * existing `create-indeterminate` entry — no new `kind`, no aggregate change).
+ */
+export interface ReAmbiguityAttributes {
+  readonly intentId: string;
+  readonly reAmbiguityCount: number;
+  readonly ambiguityClass: CreateIntentAmbiguityClass;
+  /** Create dispatches for the intent chain (original + guarded) — always 2 (C10.1.3). */
+  readonly attemptCount: number;
+  readonly terminal?: "contained-reambiguated";
+}
+
+/** 028 — the reproducibility record linked to the ORIGINAL classification (C9.1.2). */
+export interface ReAmbiguityRecord {
+  /** The class originally recorded (never re-pointed). */
+  readonly originalClass: CreateIntentAmbiguityClass;
+  /** ISO-8601 of the FIRST identical-observation recognition. */
+  readonly firstObservedAt: string;
+  readonly lastObservedAt: string;
+  readonly alternateChannel?: AlternateChannelAttempt;
+  /** The intent row whose recorded ambiguity was re-observed (the guarded-attempt parent). */
+  readonly linkedIntentId?: string;
 }
 
 /**
@@ -136,6 +196,23 @@ export interface CreateIntent {
   readonly spawnedFromIntentId?: string;
   /** 027 — append-only transition trail within the row (FR-012). */
   readonly transitions?: readonly CreateIntentTransition[];
+  /**
+   * 028 (contracts/reambiguity-ledger.md C9) — ALL fields below are additive-optional:
+   * ABSENT on every pre-028 row and on rows that never re-ambiguate (C9.1.1, absent ⇒
+   * serialization byte-identical). `reAmbiguous === true` is the machine discriminator
+   * distinguishing a reproducible failure from a first-time ambiguity (contract C10.1.2).
+   */
+  readonly reAmbiguous?: true;
+  /** ≥ 2 whenever `reAmbiguous` is present; monotonic; one increment per atomic append. */
+  readonly reAmbiguityCount?: number;
+  readonly reAmbiguity?: ReAmbiguityRecord;
+  /** Append-only, `seq`-ordered re-observation trail (C9.2). */
+  readonly trail?: readonly ReAmbiguityTrailEntry[];
+  /**
+   * Additive terminal marker (C9.3) complementing `status`/027 `resolution` — frozen by
+   * design: never re-probed, never reopened, zero per-run tracker reads.
+   */
+  readonly terminal?: "contained-reambiguated";
 }
 
 /** Dedup-queue record (behavior 010; single deduplicated record, 001 R13 thresholds). */

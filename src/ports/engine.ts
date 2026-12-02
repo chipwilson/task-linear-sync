@@ -5,6 +5,7 @@
  * Mirror: contracts/engine-gates.md.
  */
 import type { Plan, PlanDecision } from "../domain/plan.js";
+import type { ReAmbiguityAttributes } from "../domain/run-records.js";
 import type { GateFailure, GateRequest } from "../gates/gates.js";
 import type { LinearPort } from "./linear-port.js";
 
@@ -48,6 +49,11 @@ export interface DegradationFinding {
   readonly field: "title" | "description" | "state" | null;
   /** Sanitized + screened; names the discriminator (e.g. `TrackerConfigError: …`). */
   readonly cause: string;
+  /**
+   * 028 contract C10.1 — additive re-ambiguity attributes (present only on recognized
+   * `create-indeterminate` findings); projected onto the report entry unchanged.
+   */
+  readonly reambiguity?: ReAmbiguityAttributes;
 }
 
 export interface ApplyResult {

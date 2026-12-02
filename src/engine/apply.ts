@@ -101,6 +101,14 @@ import { parseTaskFile, renderTaskLines, type LineAssignment } from "../parsing/
 import { resolveRouting } from "../routing/index.js";
 import type { RoutingResolution } from "../domain/routing.js";
 import { canonicalAttachmentUrl } from "../urls/attachment-url.js";
+import {
+  newReAmbiguityRunState,
+  recognizeGuardedAmbiguity,
+  recordedClassOf,
+  reproducibleClause,
+  rowReAmbiguityAttributes,
+  type ReAmbiguityRunState,
+} from "./reambiguity.js";
 import { deriveTitle } from "../titles/index.js";
 import { applyTitlePreset } from "../titles/decorate.js";
 import { adapterDerivedTitle } from "./derived-title.js";
@@ -235,6 +243,12 @@ interface RunContext {
    * `reconciliations` projection; absent (never empty) when nothing healed.
    */
   reconciliations: ReconciliationEntry[];
+  /**
+   * 028 — per-run re-ambiguity state (contract C11): the run-shared alternate-channel
+   * enumeration cache + taskUuid→attributes mapping feeding the report's additive
+   * C10.1 projection. Never read across runs (durable state lives in the intent rows).
+   */
+  reambig: ReAmbiguityRunState;
 }
 
 /**
@@ -419,6 +433,7 @@ async function runUnderLock(
     screeningBlocked: false,
     degradations: [],
     reconciliations: [],
+    reambig: newReAmbiguityRunState(),
   };
   const ledger = buildLedger(planned.ops);
 
@@ -1084,6 +1099,28 @@ async function dispatchCreateAttempt(
   const probe = await probeCarriers(context.deps.port, context.config, uuid);
   if ("searchFailure" in probe) {
     const detail = screenText(context.screener, searchFailureDetail("create", probe.searchFailure));
+    // 028 US1/D2 — a born row re-observing its parent's RECORDED class is a reproducible
+    // condition: annotate the trail + count, but NEVER terminate a search-failure (the
+    // 027 rule stands: an unobserved probe hardens nothing). Non-equality ⇒ 027 path.
+    if (bornOfGuardedAttempt) {
+      const res = await recognizeGuardedAmbiguity(context.deps, context.reambig, {
+        row: intent,
+        uuid,
+        runId: context.runId,
+        parentClass: await recordedClassOf(context.deps, intent),
+        observedClass: "search-failure",
+        observationKind: "guarded-classification",
+        baseCause: detail,
+        presentedTitle: flow.presentedTitle,
+        teamKey: intent.targetTeamKey,
+        project: intent.targetProject,
+      });
+      if (res.kind === "annotated") {
+        context.reambig.findings.set(uuid, res.attrs);
+        context.outcomes.set(uuid, { taskUuid: uuid, decision: "create", status: "failed", detail });
+        return;
+      }
+    }
     await transitionCreateIntent(
       context.deps.state,
       intent.intentId,
@@ -1116,6 +1153,69 @@ async function dispatchCreateAttempt(
       detail: "create reconciled by canonical attachment URL — existing issue adopted (FR-012)",
     });
     return;
+  }
+  // 028 US1/US2 — the recognition point: a guarded re-dispatch whose carrier search
+  // re-observes the parent's recorded zero-carrier class is DETERMINISTICALLY
+  // re-ambiguating. Order (FR-003): record the observation atomically → ONE bounded
+  // alternate-channel attempt → adoption (identity-confirmed carrier, never a create)
+  // or the frozen `contained-reambiguated` terminal. Recognition never grants,
+  // consumes, or restores a dispatch attempt (FR-007 — the budget already spent).
+  if (bornOfGuardedAttempt && probe.carriers.length === 0) {
+    const parentClass = await recordedClassOf(context.deps, intent);
+    if (parentClass === "zero-carrier") {
+      const res = await recognizeGuardedAmbiguity(context.deps, context.reambig, {
+        row: intent,
+        uuid,
+        runId: context.runId,
+        parentClass,
+        observedClass: "zero-carrier",
+        observationKind: "guarded-classification",
+        baseCause: indeterminateDetail(0, "create"),
+        presentedTitle: flow.presentedTitle,
+        teamKey: intent.targetTeamKey,
+        project: intent.targetProject,
+      });
+      if (res.kind === "adopted") {
+        await landIssue(context, flow, res.carrier, intent.intentId, ledger, true);
+        context.reambig.findings.delete(uuid);
+        context.outcomes.set(uuid, {
+          taskUuid: uuid,
+          decision: "create",
+          status: "applied",
+          issueId: res.carrier.id,
+          detail: `re-ambiguity alternate channel confirmed the identity carrier (${res.carrier.id}) — adopted with no create (028 US2)`,
+        });
+        context.reconciliations.push({
+          taskUuid: uuid,
+          mode: "carrier-adopted",
+          intentId: intent.intentId,
+          issueId: res.carrier.id,
+          viaAlternateChannel: true,
+        });
+        return;
+      }
+      if (res.kind === "multi-carrier-contained") {
+        // C11.3.2 — channel evidence reclassifies: honest multi-carrier containment.
+        context.outcomes.set(uuid, {
+          taskUuid: uuid,
+          decision: "create",
+          status: "failed",
+          detail: indeterminateDetail(2, "create"),
+        });
+        return;
+      }
+      if (res.kind === "terminated") {
+        context.reambig.findings.set(uuid, res.attrs);
+        context.outcomes.set(uuid, {
+          taskUuid: uuid,
+          decision: "create",
+          status: "failed",
+          detail: `${indeterminateDetail(0, "create")}${reproducibleClause(res.attrs.reAmbiguityCount)}`,
+        });
+        return;
+      }
+      // "annotated" cannot occur for a zero-carrier observation; defensive fall-through.
+    }
   }
   const detail = indeterminateDetail(probe.carriers.length, "create");
   await transitionCreateIntent(
@@ -1274,6 +1374,59 @@ async function reconcilePendingCreate(
     "searchFailure" in probe
       ? screenText(context.screener, searchFailureDetail("prior create", probe.searchFailure))
       : indeterminateDetail(probe.carriers.length, "prior create");
+  // 028 US1 — a CRASHED guarded attempt re-observing its parent's recorded class at
+  // re-classification time is the same reproducible condition (FR-001 covers both
+  // legs); class equality decides, never raw text. search-failure equality annotates.
+  if (born && (cls === "zero-carrier" || cls === "search-failure")) {
+    const parentClass = await recordedClassOf(context.deps, open);
+    if (parentClass === cls) {
+      const res = await recognizeGuardedAmbiguity(context.deps, context.reambig, {
+        row: open,
+        uuid,
+        runId: context.runId,
+        parentClass,
+        observedClass: cls,
+        observationKind: "crashed-guarded-classification",
+        baseCause: detail,
+        presentedTitle: flow.presentedTitle,
+        teamKey: open.targetTeamKey,
+        project: open.targetProject,
+      });
+      if (res.kind === "adopted") {
+        await landIssue(context, flow, res.carrier, open.intentId, ledger, true);
+        context.reambig.findings.delete(uuid);
+        context.outcomes.set(uuid, {
+          taskUuid: uuid,
+          decision: "create",
+          status: "applied",
+          issueId: res.carrier.id,
+          detail: `re-ambiguity alternate channel confirmed the identity carrier (${res.carrier.id}) — adopted with no create (028 US2)`,
+        });
+        context.reconciliations.push({
+          taskUuid: uuid,
+          mode: "carrier-adopted",
+          intentId: open.intentId,
+          issueId: res.carrier.id,
+          viaAlternateChannel: true,
+        });
+        return;
+      }
+      if (res.kind === "multi-carrier-contained") {
+        context.outcomes.set(uuid, { taskUuid: uuid, decision: "create", status: "failed", detail: indeterminateDetail(2, "prior create") });
+        return;
+      }
+      if (res.kind === "terminated" || res.kind === "annotated") {
+        context.reambig.findings.set(uuid, res.attrs);
+        context.outcomes.set(uuid, {
+          taskUuid: uuid,
+          decision: "create",
+          status: "failed",
+          detail: res.kind === "terminated" ? `${detail}${reproducibleClause(res.attrs.reAmbiguityCount)}` : detail,
+        });
+        return;
+      }
+    }
+  }
   await transitionCreateIntent(
     context.deps.state,
     open.intentId,
@@ -1314,6 +1467,22 @@ async function reResolveIndeterminate(
 ): Promise<boolean> {
   const uuid = flow.task.stableUuid;
 
+  // 028 C9.3 (frozen terminal — clarification 2026-12-02 Q2): a `contained-reambiguated`
+  // row is short-circuited BEFORE any port call. It never re-probes, never re-dispatches,
+  // never reopens; it surfaces the same honest failed cell (degradation ⇒ exit 9) with
+  // ZERO tracker requests on every later run (FR-014).
+  if (row.terminal === "contained-reambiguated") {
+    const attrs = rowReAmbiguityAttributes(row);
+    if (attrs !== undefined) context.reambig.findings.set(uuid, attrs);
+    context.outcomes.set(uuid, {
+      taskUuid: uuid,
+      decision: "create",
+      status: "failed",
+      detail: screenText(context.screener, row.ambiguityCause ?? indeterminateDetail(0, "prior create")),
+    });
+    return true;
+  }
+
   if (row.ambiguityClass === undefined) {
     // Pre-feature legacy row: 0.9.0 posture byte-identical, never re-probed (FR-002).
     skipOutcome(context, flow, "prior create outcome indeterminate — replay permanently prohibited (FR-012); subtree remains skipped");
@@ -1325,6 +1494,23 @@ async function reResolveIndeterminate(
     // later run re-attempts the create as a normal fresh attempt — fall through.
     const spawned = intents.find((i) => i.intentId === row.guard?.spawnedIntentId);
     if (spawned !== undefined && spawned.status === "failed") return false;
+    // 028 — when the guarded attempt RECOGNIZED and froze, the chain-relevant row is
+    // the spawned terminal: surface ITS honest cell (clause + attributes), regardless
+    // of same-millisecond `createdAt` tie-breaks in the intent listing.
+    if (spawned !== undefined && spawned.terminal === "contained-reambiguated") {
+      const spawnedAttrs = rowReAmbiguityAttributes(spawned);
+      if (spawnedAttrs !== undefined) context.reambig.findings.set(uuid, spawnedAttrs);
+      context.outcomes.set(uuid, {
+        taskUuid: uuid,
+        decision: "create",
+        status: "failed",
+        detail: screenText(context.screener, spawned.ambiguityCause ?? indeterminateDetail(0, "prior create")),
+      });
+      return true;
+    }
+    // 028 — an annotated re-ambiguity row (search-failure trail) carries its attributes.
+    const rowAttrs = rowReAmbiguityAttributes(row);
+    if (rowAttrs !== undefined) context.reambig.findings.set(uuid, rowAttrs);
     context.outcomes.set(uuid, {
       taskUuid: uuid,
       decision: "create",
@@ -1336,7 +1522,10 @@ async function reResolveIndeterminate(
 
   if (row.resolution !== "re-resolvable") {
     // permanently-contained: no adoption, no re-dispatch, ever — but the run says so
-    // (failed cell ⇒ finding ⇒ exit 9, research R5).
+    // (failed cell ⇒ finding ⇒ exit 9, research R5). 028 — annotated re-ambiguity rows
+    // (search-failure equality, count only) carry their additive attributes here.
+    const rowAttrs = rowReAmbiguityAttributes(row);
+    if (rowAttrs !== undefined) context.reambig.findings.set(uuid, rowAttrs);
     context.outcomes.set(uuid, {
       taskUuid: uuid,
       decision: "create",
@@ -2534,6 +2723,18 @@ function degradationsProjection(findings: readonly DegradationFinding[]): RunDeg
       kind: finding.kind,
       ...(finding.field !== null ? { field: finding.field } : {}),
       cause: finding.cause,
+      // 028 C10.1 — additive attributes on the existing entry (ABSENT otherwise; the
+      // presence of `reAmbiguous` is the machine discriminator, C10.1.2).
+      ...(finding.reambiguity !== undefined
+        ? {
+            reAmbiguous: true as const,
+            reAmbiguityCount: finding.reambiguity.reAmbiguityCount,
+            ambiguityClass: finding.reambiguity.ambiguityClass,
+            intentId: finding.reambiguity.intentId,
+            attemptCount: finding.reambiguity.attemptCount,
+            ...(finding.reambiguity.terminal !== undefined ? { terminal: finding.reambiguity.terminal } : {}),
+          }
+        : {}),
     })),
   };
 }
@@ -2567,6 +2768,18 @@ function renderRunMarkdown(
       lines.push(
         `- \`${f.taskUuid}\` — **${f.kind}**${f.field !== null ? ` (\`${f.field}\`)` : ""} — ${f.cause}`,
       );
+      // 028 FR-004 — actionable degradation: an operator reading only the human report
+      // learns the root cause and the next step for a reproducible re-ambiguity.
+      if (f.reambiguity !== undefined) {
+        lines.push(
+          `  - Root cause: identical ambiguity (${f.reambiguity.ambiguityClass}) re-observed on intent \`${f.reambiguity.intentId}\` — a reproducible condition, not a transient (observed ${f.reambiguity.reAmbiguityCount} times)`,
+        );
+        lines.push(
+          f.reambiguity.terminal === "contained-reambiguated"
+            ? "  - Next step: investigate this lane's create path (tracker-side); the intent row is terminal `contained-reambiguated` — it will never re-dispatch, re-probe, or reopen (the ledger trail under `intents/` carries the full machine-readable history)"
+            : "  - Next step: the row stays annotated only (search-failure observations never harden); the next run's identity probe re-attempts resolution",
+        );
+      }
     }
   }
   // 027 T006 (C3.3) — one bullet per healing; the section is ABSENT (not empty) when
@@ -2574,7 +2787,9 @@ function renderRunMarkdown(
   if (report.reconciliations !== undefined) {
     lines.push("", "## Reconciliations", "");
     for (const r of report.reconciliations.entries) {
-      lines.push(`- \`${r.taskUuid}\` — **${r.mode}** — issue \`${r.issueId}\` (intent \`${r.intentId}\`)`);
+      lines.push(
+        `- \`${r.taskUuid}\` — **${r.mode}** — issue \`${r.issueId}\` (intent \`${r.intentId}\`)${r.viaAlternateChannel === true ? " — via the 028 alternate channel (identity-confirmed)" : ""}`,
+      );
     }
   }
   lines.push("", "## Security assertions", "");
@@ -2630,7 +2845,15 @@ export function deriveRunVerdict(findings: readonly DegradationFinding[]): "appl
 function runDegradationFindings(context: RunContext): DegradationFinding[] {
   const findings: DegradationFinding[] = [];
   for (const outcome of orderedOutcomes(context)) {
-    findings.push(...deriveDegradationFindings([outcome]));
+    // 028 C10.1 — attach the run's re-ambiguity attributes to the (single)
+    // `create-indeterminate` finding of the cell — kind/count/byKind semantics unchanged.
+    const attrs = context.reambig.findings.get(outcome.taskUuid);
+    const seeded = deriveDegradationFindings([outcome]);
+    findings.push(
+      ...seeded.map((finding) =>
+        attrs !== undefined && finding.kind === "create-indeterminate" ? { ...finding, reambiguity: attrs } : finding,
+      ),
+    );
     findings.push(...context.degradations.filter((finding) => finding.taskUuid === outcome.taskUuid));
   }
   return findings;

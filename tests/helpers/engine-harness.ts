@@ -982,6 +982,11 @@ function decoratePort(fake: FakeLinearPort, st: WorldState, issueKeyNamespace: s
         fake.findIssuesByAttachmentUrl(attachmentUrl),
       );
     },
+    // 028 C11 — capability pass-through so engine tests exercise the declared channel
+    // (tests needing the undeclared posture delete the member from a port wrapper).
+    searchIssueCandidates(q) {
+      return invoke("searchIssueCandidates", [q], () => fake.searchIssueCandidates!(q));
+    },
     upsertAttachmentByUrl(input) {
       return invoke("upsertAttachmentByUrl", [input], () => fake.upsertAttachmentByUrl(input));
     },
