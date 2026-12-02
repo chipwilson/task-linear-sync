@@ -7,6 +7,8 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-02
+
 Bug-fix escalation — **deterministically re-ambiguating creates are recognized
 and contained** (feature 028). 0.11.0 taught indeterminate lanes to *heal*;
 this release handles the lane that never can: a create whose every attempt
