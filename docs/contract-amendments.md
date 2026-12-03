@@ -653,3 +653,57 @@ and
   option shipped — the US3 audit (specs/028-re-ambiguity-escalation/investigation-long-title.md)
   found NO client-side truncation to bound, so the long-title contract is the two
   sanctioned end states, both test-pinned
+
+## Feature 029 amendments — remediation path for permanently-contained zero-carrier ambiguity
+
+- 2026-12-03 · clarification narrowing (028 posture) · "terminal rows are never reopened"
+  is NARROWED for post-029 ZERO-CARRIER containments only, by contract C12 alone:
+  `uncontainCreateIntent` (`src/state/intent.ts`) is the ONE writer permitted to move such
+  a row, and only on a gated apply carrying a valid same-run trigger proof — an
+  evidence-change (the RECORDED sibling collision disappeared from the current plan,
+  C14.1.4/Q1) or an operator-release consuming a pending `release-recorded` key (C12.3.2) ·
+  **multi-carrier containments stay permanently frozen (FR-010) and pre-029 legacy
+  containments (no `containment` evidence block) stay permanently frozen (Q3)** — neither
+  can satisfy the writer's preconditions; `TERMINAL_RESOLUTIONS` and every existing guard
+  are UNTOUCHED (C12.2.1) · `specs/029-zero-carrier-remediation/contracts/
+  containment-ledger.md` C12/C14 · artifacts: `src/state/intent.ts`
+  (`uncontainCreateIntent`, `appendReleaseRecord`, `pendingReleaseOf` — the regenerated
+  `tests/contract/snapshots/frozen-surface.json` records the additive surface),
+  `src/domain/run-records.ts` (additive `containment` block + `release-recorded`/
+  `release-consumed`/`uncontained`/`retry-cycle-landed`/`retry-cycle-recontained` trail
+  vocabulary), `tests/contract/report-029-additivity.test.ts` + the 028 byte-baseline
+  fixtures amended under the `UPDATE_028_FIXTURES` governance (an amendment act) ·
+  migration: none — pure addition; the block's PRESENCE is the era marker (D8)
+
+- 2026-12-03 · report (002 contract) · `plan-report.schema.json` (A-029-1) · added the
+  OPTIONAL top-level `containments` section (`count`, `byClass`, `entries[]` with
+  `intentId`/`taskUuid`/`class`/`terminal?`/`conflictingTitles?`/`planRef?`/`remediation`/
+  `note?`/`reAmbiguityCount?` — PRESENT iff ≥1 contained intent is observable, ABSENT
+  (never empty) otherwise) and the additive `contained`/`containmentClass` attributes on
+  EXISTING `create-indeterminate` `degradations` entries · feature 029 FR-007/FR-008/
+  FR-011 (`specs/029-zero-carrier-remediation/contracts/run-report-containment-
+  projection.md` C13) · the `kind` enum gains NO value, `count`/`byKind` meanings are
+  unchanged, and a fully converged run's report stays byte-identical to 0.12.0 (SC-005) ·
+  artifacts: the schema, `src/engine/report.ts`/`src/engine/containment.ts` (projection —
+  engine modules outside the frozen surface), retained 029 baselines under
+  `tests/fixtures/reports/029-additivity/` (`UPDATE_029_FIXTURES` governance) ·
+  migration: none (additive optional; pre-029 readers round-trip, C13.5.2)
+
+- 2026-12-03 · CLI + CI surfaces (additive registration) · `intent-release
+  <intentId|taskUuid> [--reason] [--json]` — the thirteenth command (the frozen twelve
+  unchanged; a durable-state write OUTSIDE the read-only guard exactly like `apply`, zero
+  tracker calls), engine API `releaseContainedIntent` (`src/engine/release.ts`) ·
+  `action.yml` gains TWO inputs (`fail-on-contained`, default `"true"` — omission gates
+  merges; `contained-threshold`, default `0`) and the action-shape contract test pins
+  fifteen inputs · `src/ci/evaluate.ts` `ConditionId` gains `"contained-zero-carrier"` as
+  condition (d) (stable order last; `counts` always reports it; `triggered` gains it only
+  when enabled, C13.4.4) · `specs/029-zero-carrier-remediation/contracts/
+  containment-ledger.md` C14 + `run-report-containment-projection.md` C13.4 ·
+  artifacts: `src/cli/commands/intent-release.ts`, `src/cli/commands.ts`, `src/ci/*`,
+  `action.yml`, `docs/cli.md`, `docs/ci-enforcement.md` · migration: none — the exit-code
+  table is UNCHANGED end to end (usage 2, precondition refusal 5, degraded 9; no new code)
+
+- 2026-12-03 · read-path determinism note · `listIntentsByTask` returns a DETERMINISTIC
+  durable order (`createdAt`, `intentId` tie-break) instead of directory luck — "newest"
+  now means the same thing on every machine (C14.3.1 requires it); no writer changed and
+  no stored byte changed

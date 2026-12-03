@@ -7,6 +7,34 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+Feature 029 — **remediation path for permanently-contained zero-carrier
+ambiguity**. Positioned as a remediation follow-up to 0.12.0: it gives the
+frozen `contained-reambiguated` lane an honest exit without changing any
+honesty semantics — nothing converges silently, nothing is guessed, no exit
+code, finding kind, or pre-029 report byte changes.
+
+- **Loud, actionable containment.** `report.json` gains the additive optional
+  `containments` projection (count, per-class breakdown, conflicting titles,
+  plan location, both remediation paths) and the human report renders a
+  "Contained — Remediation Required" clause naming the task, its source
+  location, the conflicting titles where stored, and how to fix it. Contained
+  rows keep appearing in the existing `degradations` vocabulary with only
+  additive `contained`/`containmentClass` attributes. A persisting containment
+  stays exit 9 — no new code. CI gains condition (d)
+  `contained-zero-carrier` (`fail-on-contained`, default true;
+  `contained-threshold`, default 0).
+- **Two ways out — and only two.** An edit to the spec (renaming the contained
+  task OR a sibling) such that the recorded collision disappears un-contains
+  the row on the next gated apply (`evidence-change`); `intent-release
+  <intentId|taskUuid>` grants exactly ONE retry cycle consumed by the next
+  gated apply (`operator-release`, ledger-only, zero tracker calls, pending
+  across aborted runs, never self-renewing). Each trigger authorizes one cycle
+  through the existing guarded-dispatch machinery; outcomes append to the
+  append-only trail (`retry-cycle-landed`/`retry-cycle-recontained` with fresh
+  evidence snapshots). Elapsed time, similarity, and engine probing remain
+  non-triggers; multi-carrier and pre-029 legacy containments stay permanently
+  frozen. Fully converged reports stay byte-identical to 0.12.0 (SC-005).
+
 ## [0.12.0] - 2026-12-02
 
 Bug-fix escalation — **deterministically re-ambiguating creates are recognized

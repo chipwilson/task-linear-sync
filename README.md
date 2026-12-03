@@ -457,10 +457,12 @@ map.
 | `worker [repo] [--once]` | Drain the queue: `--once` exits after one pass, no flag runs until stopped |
 | `last-run [repo] [--json]` | Outcome of the most recent recorded run |
 | `rollback [repo] <runId>` | Reverse a journaled run |
+| `intent-release <intentId\|taskUuid> [--reason <text>] [--json]` | Grant ONE retry cycle to a post-029 contained zero-carrier create (029) — ledger-only, zero tracker calls; the next gated apply honors it exactly once |
 
 Exit codes: `0` success · `1` unexpected · `2` usage · `3` configuration ·
 `4` gate-refused · `5` run-aborted · `6` lock-held · `7` surface-unavailable ·
-`8` check-findings.
+`8` check-findings · `9` run-degraded (unchanged since 025 — feature 029 adds
+no code).
 
 One token drives everything Linear-facing: `LINEAR_ACCESS_TOKEN` (the
 *variable name* is configuration, the value is never read from a file and

@@ -135,6 +135,11 @@ test("029 convergence — SELF rename: one dispatch, same taskUuid, clause gone,
       (c.args[0] as CreateIssueInput).title.includes("Reconcile the quiet index"),
     );
     assert.equal(creates.length, 1, "EXACTLY ONE dispatch for the intent (request log)");
+    assert.equal(
+      callsOf(t.w, "createIssue", mark).filter((c) => (c.args[0] as CreateIssueInput).title.includes("Recalibrate the probe needle")).length,
+      1,
+      "the contained parent's subtree becomes eligible in the SAME applying run (spec Edge Case)",
+    );
 
     const row = await rowOf(t.w, t.contained.intentId);
     assert.equal(row.taskUuid, PROBE, "it lands under the SAME taskUuid");
