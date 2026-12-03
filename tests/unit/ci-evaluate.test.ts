@@ -41,6 +41,8 @@ function condSettings(over: Partial<CondSettings> = {}): CondSettings {
     failOnConflicts: true,
     failOnDrift: true,
     driftThreshold: 0,
+    failOnContained: true,
+    containedThreshold: 0,
     protectedBranches: ["main"],
     targetBranch: "main",
     ...over,
@@ -49,11 +51,12 @@ function condSettings(over: Partial<CondSettings> = {}): CondSettings {
 
 const TRIGGERED_PROTECTED = condSettings();
 
-test("CONDITION_IDS is the stable (a)(b)(c) order", () => {
+test("CONDITION_IDS is the stable (a)(b)(c)(d) order", () => {
   assert.deepEqual([...CONDITION_IDS], [
     "unmapped-high-confidence",
     "unresolved-conflict-block",
     "spec-drift",
+    "contained-zero-carrier",
   ]);
 });
 
@@ -138,7 +141,7 @@ test("disabled conditions are counted but NEVER enter triggered (per-condition)"
     entry({ issueId: "TLS-3", reasons: ["conflict:spec-changed"] }),
   );
   const off = evaluateConditions(all, condSettings({ failOnUnmapped: false, failOnConflicts: false, failOnDrift: false }));
-  assert.deepEqual(off.counts, { unmappedHighConfidence: 1, unresolvedConflictBlocks: 1, specDrift: 1 });
+  assert.deepEqual(off.counts, { unmappedHighConfidence: 1, unresolvedConflictBlocks: 1, specDrift: 1, containedZeroCarrier: 0 });
   assert.deepEqual(off.triggered, []);
   assert.equal(off.protectionSkipped, false, "disabled (b) cannot be skipped");
   const aOnly = evaluateConditions(all, condSettings({ failOnConflicts: false, failOnDrift: false }));
@@ -152,7 +155,7 @@ test("full 2×2×2 toggle matrix over the violates-all-three fixture (counts 1/2
     for (const b of [true, false]) {
       for (const c of [true, false]) {
         const r = evaluateConditions(report, condSettings({ failOnUnmapped: a, failOnConflicts: b, failOnDrift: c }));
-        assert.deepEqual(r.counts, { unmappedHighConfidence: 1, unresolvedConflictBlocks: 2, specDrift: 3 });
+        assert.deepEqual(r.counts, { unmappedHighConfidence: 1, unresolvedConflictBlocks: 2, specDrift: 3, containedZeroCarrier: 0 });
         const expected = [
           ...(a ? ["unmapped-high-confidence"] : []),
           ...(b ? ["unresolved-conflict-block"] : []),
@@ -177,4 +180,59 @@ test("deterministic: same bytes ⇒ identical results (pure)", () => {
   const first = evaluateConditions(report, condSettings());
   const second = evaluateConditions(report, condSettings());
   assert.deepEqual(first, second);
+});
+
+// ── 029 T012 — condition (d) `contained-zero-carrier` (C13.4.2) ────────────────────
+
+function containedReport(n: number | undefined): ParsedReport {
+  const base = reportOf(entry());
+  return n === undefined ? base : { ...base, containedZeroCarrier: n };
+}
+
+test("(d) contained-zero-carrier: counted ALWAYS; triggers when enabled and count EXCEEDS threshold", () => {
+  const r = evaluateConditions(containedReport(2), condSettings());
+  assert.equal(r.counts.containedZeroCarrier, 2, "count always reported (C13.4.2)");
+  assert.deepEqual(r.triggered.at(-1), { condition: "contained-zero-carrier", count: 2 }, "(d) joins the stable order LAST");
+
+  const at = evaluateConditions(containedReport(2), condSettings({ containedThreshold: 2 }));
+  assert.equal(at.counts.containedZeroCarrier, 2);
+  assert.deepEqual(
+    at.triggered.filter((t) => t.condition === "contained-zero-carrier"),
+    [],
+    "at-threshold passes — the count must EXCEED the threshold",
+  );
+
+  const off = evaluateConditions(containedReport(3), condSettings({ failOnContained: false }));
+  assert.equal(off.counts.containedZeroCarrier, 3, "disabled ⇒ still counted");
+  assert.deepEqual(
+    off.triggered.filter((t) => t.condition === "contained-zero-carrier"),
+    [],
+    "disabled ⇒ never triggered",
+  );
+});
+
+test("(d) with no `containments` projection in the report ⇒ count 0, never triggered", () => {
+  const r = evaluateConditions(containedReport(undefined), condSettings());
+  assert.equal(r.counts.containedZeroCarrier, 0, "absent projection reads as zero (ABSENT-not-empty posture)");
+  assert.ok(!r.triggered.some((t) => t.condition === "contained-zero-carrier"), "zero never triggers");
+});
+
+test("(d) stable order: (a)(b)(c)(d) — CONDITION_IDS and triggered agree", () => {
+  assert.deepEqual(CONDITION_IDS, [
+    "unmapped-high-confidence",
+    "unresolved-conflict-block",
+    "spec-drift",
+    "contained-zero-carrier",
+  ]);
+  const all = reportOf(
+    entry({ confidence: "high", issueId: null }),
+    entry({ unresolvedConflict: true }),
+    entry({ issueId: "TLS-3", reasons: ["conflict:spec-changed"] }),
+  );
+  const r = evaluateConditions({ ...all, containedZeroCarrier: 1 }, condSettings());
+  assert.deepEqual(
+    r.triggered.map((t) => t.condition),
+    ["unmapped-high-confidence", "unresolved-conflict-block", "spec-drift", "contained-zero-carrier"],
+    "all four fire in stable order",
+  );
 });

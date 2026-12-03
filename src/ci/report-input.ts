@@ -26,6 +26,12 @@ export interface ParsedReport {
   readonly planId: string;
   readonly path: string;
   readonly entries: readonly ReportEntryView[];
+  /**
+   * 029 C13.4.2 — `containments.byClass["zero-carrier"]` from the frozen artifact
+   * (the condition-(d) read set). Absent projection (pre-029 artifact) ⇒ 0:
+   * additive-only reader, unchanged consumption otherwise (C13.4.4).
+   */
+  readonly containedZeroCarrier?: number;
 }
 
 /** Locator result: artifact path + planId claimed by the CLI's stdout. */
@@ -105,6 +111,7 @@ export function loadReportArtifact(path: string): ParsedReport {
   const problems: string[] = [];
   const entries: ReportEntryView[] = [];
   let planId = "";
+  let containedZeroCarrier = 0;
   if (!isPlainObject(doc)) {
     problems.push("root: not a JSON object");
   } else {
@@ -138,6 +145,30 @@ export function loadReportArtifact(path: string): ParsedReport {
         });
       });
     }
+    // 029 C13.4.2 — OPTIONAL `containments` read set (additive-only reader,
+    // C13.5.2: unknown/absent keys never disturb pre-029 consumption).
+    const containments = doc["containments"];
+    if (containments !== undefined) {
+      if (!isPlainObject(containments)) {
+        problems.push("containments: expected object when present");
+      } else {
+        const byClass = containments["byClass"];
+        if (byClass !== undefined) {
+          if (!isPlainObject(byClass)) {
+            problems.push("containments.byClass: expected object");
+          } else {
+            const zero = byClass["zero-carrier"];
+            if (zero !== undefined) {
+              if (typeof zero !== "number" || !Number.isInteger(zero) || zero < 0) {
+                problems.push("containments.byClass['zero-carrier']: expected non-negative integer");
+              } else {
+                containedZeroCarrier = zero;
+              }
+            }
+          }
+        }
+      }
+    }
   }
   if (problems.length > 0) {
     throw new CiArtifactError(
@@ -145,7 +176,7 @@ export function loadReportArtifact(path: string): ParsedReport {
       path,
     );
   }
-  return { planId, path, entries };
+  return { planId, path, entries, containedZeroCarrier };
 }
 
 function locatorFailure(command: "check" | "plan", stdout: string, screener: SecurityScreener): CiArtifactError {

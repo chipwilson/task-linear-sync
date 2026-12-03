@@ -175,3 +175,55 @@ test("resolved defaults carry zero org identifiers (defaults-scan posture)", () 
   const rendered = JSON.stringify(resolveSettings({ cwd: "/" }));
   assert.ok(!/contoso|globex|initech|umbrella|hooli|vandelay|acme|example\.com|lin_api_/i.test(rendered), rendered);
 });
+
+// ── 029 T013 — condition (d) settings: failOnContained (default TRUE) + containedThreshold (C13.4.3) ──
+
+test("029: fail-on-contained defaults TRUE — omission gates by default; contained-threshold defaults 0", () => {
+  const s = resolveSettings({ cwd: "/" });
+  assert.equal(s.failOnContained, true, "the omission must gate by default (research D7)");
+  assert.equal(s.containedThreshold, 0);
+});
+
+test("029: fail-on-contained parses booleans; contained-threshold parses non-negative ints (explicit opt-out honored)", () => {
+  assert.equal(resolveSettings({ cwd: "/", flags: { "fail-on-contained": "false" } }).failOnContained, false);
+  assert.equal(resolveSettings({ cwd: "/", flags: { "fail-on-contained": "0" } }).failOnContained, false);
+  assert.equal(resolveSettings({ cwd: "/", flags: { "fail-on-contained": "true" } }).failOnContained, true);
+  assert.equal(resolveSettings({ cwd: "/", flags: { "contained-threshold": "3" } }).containedThreshold, 3);
+  for (const raw of ["-1", "1.5", "x", "NaN"]) {
+    assert.throws(
+      () => resolveSettings({ cwd: "/", flags: { "contained-threshold": raw } }),
+      (err: unknown) => {
+        assert.ok(err instanceof CiConfigError);
+        assert.match(err.problems[0] ?? "", /^settings\.contained-threshold: not a non-negative integer/);
+        return true;
+      },
+      `raw=${JSON.stringify(raw)} must be rejected`,
+    );
+  }
+  assert.throws(
+    () => resolveSettings({ cwd: "/", flags: { "fail-on-contained": "yes" } }),
+    (err: unknown) => {
+      assert.ok(err instanceof CiConfigError);
+      assert.match(err.problems[0] ?? "", /^settings\.fail-on-contained: not a boolean/);
+      return true;
+    },
+  );
+});
+
+test("029: TLS_CI_FAIL_ON_CONTAINED / TLS_CI_CONTAINED_THRESHOLD env fallback; flags win", () => {
+  assert.equal(
+    resolveSettings({ cwd: "/", env: { TLS_CI_FAIL_ON_CONTAINED: "false", TLS_CI_CONTAINED_THRESHOLD: "4" } }).failOnContained,
+    false,
+  );
+  assert.equal(
+    resolveSettings({ cwd: "/", env: { TLS_CI_FAIL_ON_CONTAINED: "false", TLS_CI_CONTAINED_THRESHOLD: "4" } }).containedThreshold,
+    4,
+  );
+  const s = resolveSettings({
+    cwd: "/",
+    flags: { "fail-on-contained": "true", "contained-threshold": "1" },
+    env: { TLS_CI_FAIL_ON_CONTAINED: "false", TLS_CI_CONTAINED_THRESHOLD: "4" },
+  });
+  assert.equal(s.failOnContained, true, "flags > env");
+  assert.equal(s.containedThreshold, 1, "flags > env");
+});

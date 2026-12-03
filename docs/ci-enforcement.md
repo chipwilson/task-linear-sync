@@ -5,14 +5,14 @@ repository root) plus a small wrapper (`task-linear-sync/ci`) that gates a
 pull request on sync hygiene. The wrapper is **strictly read-only**: it wraps
 the published `task-linear-sync check` / `task-linear-sync plan` commands,
 consumes only the sanitized plan-report JSON artifact they produce, and fails
-the step on three configurable violation conditions. There is zero tracker
+the step on four configurable violation conditions. There is zero tracker
 mutation, zero repository writing, and no apply or mutate mode anywhere in
 the layer — the apply path is not reachable from this code by construction
 (and `tests/contract/ci-hygiene.test.ts` scans to keep it that way).
 
-## The three conditions
+## The four conditions
 
-Every run computes all three counts from the report JSON, even when a
+Every run computes all four counts from the report JSON, even when a
 condition is toggled off (the counts are always reported as outputs). The
 predicates are pure functions of the report entries:
 
@@ -21,6 +21,7 @@ predicates are pure functions of the report entries:
 | a | `unmapped-high-confidence` | entry with high-band confidence and no mapped issue | `fail-on-unmapped` (`true`) | `unmapped-threshold` (`0`) — the count must EXCEED it to trigger |
 | b | `unresolved-conflict-block` | entry carrying the unresolved-conflict marker | `fail-on-conflicts` (`true`) | — (any targeted marker block triggers) |
 | c | `spec-drift` | MATCHED entry (mapped issue) whose reasons include a spec-change/both-changed conflict, or whose `changedFields` / `expectedMarkdownChanges` are non-empty | `fail-on-drift` (`true`) | `drift-threshold` (`0`) — the count must EXCEED it to trigger |
+| d | `contained-zero-carrier` | intents contained by the zero-carrier re-ambiguity ladder — read purely from the report's `containments` projection (`byClass["zero-carrier"]`; absent projection ⇒ 0, feature 029) | `fail-on-contained` (`true`) | `contained-threshold` (`0`) — the count must EXCEED it to trigger |
 
 A disabled condition NEVER fails the step (FR-002). On failure the step exits
 non-zero and prints a one-line, screened summary naming each triggered
@@ -33,7 +34,7 @@ task-linear-sync enforcement failed — unmapped-high-confidence: 1; spec-drift:
 On success:
 
 ```
-task-linear-sync enforcement passed (unmapped-high-confidence: 0, unresolved-conflict-block: 0, spec-drift: 0)
+task-linear-sync enforcement passed (unmapped-high-confidence: 0, unresolved-conflict-block: 0, spec-drift: 0, contained-zero-carrier: 0)
 ```
 
 ## Protected-branch resolution (condition b)
@@ -64,6 +65,8 @@ and belongs to the protected set.
 | `fail-on-conflicts` | `"true"` | condition (b) toggle |
 | `fail-on-drift` | `"true"` | condition (c) toggle |
 | `drift-threshold` | `"0"` | condition (c) threshold (count exceeds) |
+| `fail-on-contained` | `"true"` | condition (d) toggle — contained zero-carrier intents gate merges by default; explicit `"false"` opts out (029 C13.4.3) |
+| `contained-threshold` | `"0"` | condition (d) threshold (count exceeds) |
 | `protected-branches` | `""` | CSV protected set; empty ⇒ `GITHUB_BASE_REF` fallback |
 | `branch` | `""` | target-branch override; empty ⇒ `GITHUB_BASE_REF` → `GITHUB_REF_NAME` |
 | `auto-build` | `"true"` | run `npm ci && npm run build` in the action dir when `dist/ci/main.js` is absent |
@@ -150,7 +153,7 @@ wrapper invokes only `check` and `plan` — there is no other command surface.
 | `GITHUB_BASE_REF` / `GITHUB_REF_NAME` | branch resolution for condition (b) |
 | `GITHUB_OUTPUT` | the wrapper's ONLY write target (step outputs) |
 | `GITHUB_WORKSPACE` | default workspace |
-| `TLS_CI_WORKSPACE`, `TLS_CI_CONFIG`, `TLS_CI_COMMAND`, `TLS_CI_REPORT`, `TLS_CI_CLI_ENTRY`, `TLS_CI_FAIL_ON_UNMAPPED`, `TLS_CI_UNMAPPED_THRESHOLD`, `TLS_CI_FAIL_ON_CONFLICTS`, `TLS_CI_FAIL_ON_DRIFT`, `TLS_CI_DRIFT_THRESHOLD`, `TLS_CI_PROTECTED_BRANCHES`, `TLS_CI_BRANCH` | flag fallbacks (flags win) |
+| `TLS_CI_WORKSPACE`, `TLS_CI_CONFIG`, `TLS_CI_COMMAND`, `TLS_CI_REPORT`, `TLS_CI_CLI_ENTRY`, `TLS_CI_FAIL_ON_UNMAPPED`, `TLS_CI_UNMAPPED_THRESHOLD`, `TLS_CI_FAIL_ON_CONFLICTS`, `TLS_CI_FAIL_ON_DRIFT`, `TLS_CI_DRIFT_THRESHOLD`, `TLS_CI_FAIL_ON_CONTAINED`, `TLS_CI_CONTAINED_THRESHOLD`, `TLS_CI_PROTECTED_BRANCHES`, `TLS_CI_BRANCH` | flag fallbacks (flags win) |
 
 ## Embedding
 

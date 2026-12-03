@@ -76,6 +76,7 @@ test("runtime exports match the contract list EXACTLY (12 value names)", async (
     "unmapped-high-confidence",
     "unresolved-conflict-block",
     "spec-drift",
+    "contained-zero-carrier",
   ]);
   for (const errorName of ["CiConfigError", "CiArtifactError", "CiCliFailureError"]) {
     assert.equal(typeof ci[errorName], "function", `${errorName} is a class`);

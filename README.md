@@ -415,10 +415,12 @@ of mislabeling your tasks.
 
 A GitHub composite action (`action.yml` at the repository root — consume it
 as `owner/repo@vN` from the tag you publish) wraps the read-only
-`check`/`plan` commands and gates the step on three independently
+`check`/`plan` commands and gates the step on four independently
 togglable conditions: unmapped high-confidence tasks, unresolved conflict
-blocks, and spec drift. Zero writes, zero tracker mutation — the apply path
-is not reachable from the CI layer by construction, and a Linear/plan outage
+blocks, spec drift, and contained zero-carrier intents (feature 029; opt out
+with `fail-on-contained: "false"`). Zero writes, zero tracker mutation — the
+apply path is not reachable from the CI layer by construction, and a
+Linear/plan outage
 degrades to a warning rather than a false failure:
 
 ```yaml

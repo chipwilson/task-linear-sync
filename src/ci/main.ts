@@ -34,6 +34,8 @@ const FLAG_NAMES: readonly string[] = [
   "fail-on-conflicts",
   "fail-on-drift",
   "drift-threshold",
+  "fail-on-contained",
+  "contained-threshold",
   "protected-branches",
   "branch",
 ];

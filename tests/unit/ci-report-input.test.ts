@@ -28,6 +28,7 @@ const VALID_FIXTURES = [
   "drift-boundaries.json",
   "high-band-null-issue.json",
   "unmatched-not-high.json",
+  "contained-zero-carrier.json",
 ] as const;
 
 const FROZEN_SCHEMA = JSON.parse(
@@ -248,4 +249,36 @@ test("locator error text passes the screener (screened stdout head, spy-proven)"
   };
   assert.throws(() => parseLocator(locatorRequest("check", "totally unscreened noise", spy)));
   assert.ok(seen.length >= 1, "screener must be consulted before error text surfaces");
+});
+
+// ── 029 T012 — the `containments` projection read set (C13.4.2, additive reader) ──
+
+test("029: a report with `containments` parses byClass['zero-carrier'] into the read set", () => {
+  const parsed = loadReportArtifact(fixtureReport("contained-zero-carrier.json"));
+  assert.equal(parsed.containedZeroCarrier, 1, "zero-carrier count surfaces for condition (d)");
+});
+
+test("029: a report WITHOUT `containments` (pre-029 artifact) reads containedZeroCarrier 0 — consumer unchanged", () => {
+  for (const name of VALID_FIXTURES) {
+    if (name === "contained-zero-carrier.json") continue; // the projection fixture
+    const parsed = loadReportArtifact(fixtureReport(name));
+    assert.equal(parsed.containedZeroCarrier, 0, name);
+  }
+});
+
+test("029: malformed `containments` (non-integer class count) ⇒ CiArtifactError naming the artifact", () => {
+  withTmp((dir) => {
+    const doc = JSON.parse(readFileSync(fixtureReport("clean.json"), "utf8")) as Record<string, unknown>;
+    doc["containments"] = { count: 1, byClass: { "zero-carrier": "2" } };
+    const path = join(dir, "bad-containments.json");
+    writeFileSync(path, JSON.stringify(doc));
+    assert.throws(
+      () => loadReportArtifact(path),
+      (err: unknown) => {
+        assert.ok(err instanceof CiArtifactError);
+        assert.match(err.message, /containments/);
+        return true;
+      },
+    );
+  });
 });
