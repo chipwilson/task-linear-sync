@@ -7,7 +7,7 @@
  * option kills Node fatally ("bad option", exit 9), so every optional flag is probed
  * against the actual runtime binary before use.
  *
- * Usage: node scripts/run-tests.mjs [--tier <unit|contract|integration|e2e>] [--all] [extra node --test args…]
+ * Usage: node scripts/run-tests.mjs [--tier <unit|contract|integration|e2e|property>] [--all] [extra node --test args…]
  * Extra args (e.g. --test-name-pattern "config") are forwarded to node --test.
  */
 import { spawnSync } from "node:child_process";

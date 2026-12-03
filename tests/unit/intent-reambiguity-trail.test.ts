@@ -22,8 +22,14 @@ import {
   listIntentsByTask,
 } from "task-linear-sync/state";
 import type { StateStore } from "task-linear-sync/state";
+import type { CreateIntentTrailEntry, ReAmbiguityTrailEntry } from "task-linear-sync/domain";
 import { loadConfig } from "task-linear-sync/config";
 import { FakeClock } from "../helpers/test-utils.js";
+
+/** Narrow to the 028 re-observation vocabulary (029's kinded entries are never produced here). */
+function reObs(entry: CreateIntentTrailEntry | undefined): ReAmbiguityTrailEntry | undefined {
+  return entry === undefined || "kind" in entry ? undefined : entry;
+}
 
 let scratch: string;
 const TASKS = [
@@ -93,7 +99,7 @@ test("append + count commit atomically; seq is monotonic; counts track observati
   assert.equal(updated.reAmbiguityCount, 2, "the originally recorded observation is count 1, this one 2 (D7)");
   assert.equal(updated.trail?.length, 1);
   assert.equal(updated.trail?.[0]?.seq, 1);
-  assert.equal(updated.trail?.[0]?.idempotencyKey, "int-028-1|run-2|guarded-classification");
+  assert.equal(reObs(updated.trail?.[0])?.idempotencyKey, "int-028-1|run-2|guarded-classification");
   assert.equal(updated.reAmbiguity?.originalClass, "zero-carrier");
   assert.notEqual(updated.reAmbiguity?.firstObservedAt, undefined);
 
@@ -138,11 +144,11 @@ test("alternate-channel entries record but NEVER increment the count (C9.2.4)", 
   });
   assert.equal(updated.reAmbiguityCount, 2, "one observation ⇒ count 2 regardless of the attempt entry");
   assert.equal(updated.trail?.length, 2);
-  assert.equal(updated.trail?.[0]?.trigger, "alternate-channel-search");
-  assert.equal(updated.trail?.[1]?.trigger, "guarded-redispatch-carrier-search");
-  assert.equal(updated.trail?.[0]?.alternateChannel?.outcome, "no-confirmation");
+  assert.equal(reObs(updated.trail?.[0])?.trigger, "alternate-channel-search");
+  assert.equal(reObs(updated.trail?.[1])?.trigger, "guarded-redispatch-carrier-search");
+  assert.equal(reObs(updated.trail?.[0])?.alternateChannel?.outcome, "no-confirmation");
   // identityConfirmed ≤ candidates invariant holds in the recorded attempt.
-  assert.ok((updated.trail?.[0]?.alternateChannel?.identityConfirmed ?? 9) <= (updated.trail?.[0]?.alternateChannel?.candidates ?? 0));
+  assert.ok((reObs(updated.trail?.[0])?.alternateChannel?.identityConfirmed ?? 9) <= (reObs(updated.trail?.[0])?.alternateChannel?.candidates ?? 0));
 });
 
 test("countObservation:false records ONLY the attempt evidence — no re-ambiguity label (C11.3.2)", async () => {
@@ -169,7 +175,7 @@ test("countObservation:false records ONLY the attempt evidence — no re-ambigui
   assert.equal(updated.ambiguityClass, "multi-carrier");
   assert.equal(updated.resolution, "permanently-contained");
   assert.equal(updated.trail?.length, 1);
-  assert.equal(updated.trail?.[0]?.trigger, "alternate-channel-search");
+  assert.equal(reObs(updated.trail?.[0])?.trigger, "alternate-channel-search");
 });
 
 test("a fresh store instance replays the ordered trail — durable history across processes (C9.2.2)", async () => {

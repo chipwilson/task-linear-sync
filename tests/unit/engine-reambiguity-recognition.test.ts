@@ -22,7 +22,7 @@ import { join } from "node:path";
 import type { Checkpoint, Plan } from "task-linear-sync/domain";
 import type { GateRequest } from "task-linear-sync/gates";
 import type { ApplyResult, CreateIssueInput, IssueView, LinearPort } from "task-linear-sync/ports";
-import type { CreateIntent } from "task-linear-sync/state";
+import type { CreateIntent, ReAmbiguityTrailEntry } from "task-linear-sync/state";
 import { listIntentsByTask } from "task-linear-sync/state";
 
 import {
@@ -222,9 +222,11 @@ test("028(b) — the identical zero-carrier class on the guarded re-dispatch rec
     assert.equal(spawned.resolution, "permanently-contained", "027 semantics preserved");
     assert.equal(spawned.status, "indeterminate");
     assert.equal(spawned.reAmbiguity?.originalClass, "zero-carrier", "linked to the ORIGINAL classification (C9.1.2)");
-    assert.equal(spawned.trail?.some((e) => e.trigger === "guarded-redispatch-carrier-search"), true);
-    assert.equal(spawned.trail?.[0]?.class, "zero-carrier", "class EQUALITY is what recognized (D2)");
-    const attempt = spawned.reAmbiguity?.alternateChannel ?? spawned.trail?.find((e) => e.alternateChannel !== undefined)?.alternateChannel;
+    assert.equal(spawned.trail?.some((e) => !("kind" in e) && e.trigger === "guarded-redispatch-carrier-search"), true);
+    const reObsEntries = (spawned.trail ?? []).filter((e): e is ReAmbiguityTrailEntry => !("kind" in e));
+    assert.equal(reObsEntries[0]?.class, "zero-carrier", "class EQUALITY is what recognized (D2)");
+    const attempt =
+      spawned.reAmbiguity?.alternateChannel ?? reObsEntries.find((e) => e.alternateChannel !== undefined)?.alternateChannel;
     assert.ok(attempt, "the ONE AlternateChannelAttempt was recorded (C11)");
     assert.ok(["no-confirmation", "skipped-no-capability", "search-failed"].includes(attempt!.outcome));
     assert.equal(spawned.transitions?.some((t) => t.kind === "contained-reambiguated"), true);

@@ -18,6 +18,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { reObsEntries } from "../helpers/test-utils.js";
+
 import type { Checkpoint, Plan } from "task-linear-sync/domain";
 import type { GateRequest } from "task-linear-sync/gates";
 import type { ApplyResult, CreateIssueInput, IssueCandidate, IssueView, LinearPort } from "task-linear-sync/ports";
@@ -186,7 +188,7 @@ test("028 alt-channel (a) — one identity-confirmed candidate is adopted; the a
     assert.equal(spawned.resolution, "reconciled-by-adoption");
     assert.equal(spawned.terminal, undefined, "an adoption is a HEAL — no terminal label");
     assert.equal(spawned.reAmbiguityCount, 2, "the observation counted once (recognition)");
-    const alt = spawned.trail?.find((e) => e.trigger === "alternate-channel-search");
+    const alt = reObsEntries(spawned.trail).find((e) => e.trigger === "alternate-channel-search");
     assert.equal(alt?.alternateChannel?.outcome, "adopted");
     assert.equal(alt?.alternateChannel?.identityConfirmed, 1);
     assert.equal(alt?.alternateChannel?.channel, "capability-search");
@@ -224,7 +226,7 @@ test("028 alt-channel (b) — two identity-confirmed carriers ⇒ unchanged mult
     assert.equal(spawned.terminal, undefined, "C11.3.2 — multi-carrier stays the UNCHANGED containment");
     assert.equal(spawned.reAmbiguous, undefined, "no re-ambiguity label; the attempt entry never counts");
     assert.equal(spawned.reAmbiguityCount, undefined);
-    assert.equal(spawned.trail?.find((e) => e.trigger === "alternate-channel-search")?.alternateChannel?.outcome, "contained-multi-carrier");
+    assert.equal(reObsEntries(spawned.trail).find((e) => e.trigger === "alternate-channel-search")?.alternateChannel?.outcome, "contained-multi-carrier");
     assert.equal(result2.status, "degraded", "containment stays an honest degradation");
   } finally {
     await w.dispose();
@@ -242,7 +244,7 @@ test("028 alt-channel (c) — a scripted candidate-search failure reports honest
 
     const spawned = (await intentsFor(w, probe.taskUuid)).find((r) => r.spawnedFromIntentId !== undefined)!;
     assert.equal(spawned.terminal, "contained-reambiguated");
-    assert.equal(spawned.trail?.find((e) => e.trigger === "alternate-channel-search")?.alternateChannel?.outcome, "search-failed");
+    assert.equal(reObsEntries(spawned.trail).find((e) => e.trigger === "alternate-channel-search")?.alternateChannel?.outcome, "search-failed");
     assert.equal(spawned.reAmbiguityCount, 2);
   } finally {
     await w.dispose();
@@ -261,7 +263,7 @@ test("028 alt-channel (d) — capability undeclared: the enumeration ladder reco
 
     const spawned = (await intentsFor(w, probe.taskUuid)).find((r) => r.spawnedFromIntentId !== undefined)!;
     assert.equal(spawned.terminal, "contained-reambiguated", "no candidate surfaces ⇒ honest terminal");
-    assert.equal(spawned.trail?.find((e) => e.trigger === "alternate-channel-search")?.alternateChannel?.channel, "container-enumeration");
+    assert.equal(reObsEntries(spawned.trail).find((e) => e.trigger === "alternate-channel-search")?.alternateChannel?.channel, "container-enumeration");
     assert.equal(callsOf(w, "searchIssueCandidates", mark).length, 0, "undeclared capability ⇒ zero candidate-search calls");
   } finally {
     await w.dispose();
@@ -327,8 +329,8 @@ test("028 alt-channel (g) — a title-matching candidate WITHOUT the identity ca
 
     const spawned = (await intentsFor(w, probe.taskUuid)).find((r) => r.spawnedFromIntentId !== undefined)!;
     assert.equal(spawned.terminal, "contained-reambiguated", "candidates only PROPOSE; identity confirms");
-    assert.equal(spawned.trail?.find((e) => e.trigger === "alternate-channel-search")?.alternateChannel?.outcome, "no-confirmation");
-    assert.equal(spawned.trail?.find((e) => e.trigger === "alternate-channel-search")?.alternateChannel?.candidates, 1);
+    assert.equal(reObsEntries(spawned.trail).find((e) => e.trigger === "alternate-channel-search")?.alternateChannel?.outcome, "no-confirmation");
+    assert.equal(reObsEntries(spawned.trail).find((e) => e.trigger === "alternate-channel-search")?.alternateChannel?.candidates, 1);
     assert.equal(outcomeFor(result2, probe.taskUuid)?.status, "failed", "the lane stays an honest degradation");
   } finally {
     await w.dispose();

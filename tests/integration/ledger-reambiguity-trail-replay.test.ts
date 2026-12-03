@@ -10,10 +10,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { reObsEntries } from "../helpers/test-utils.js";
+
 import type { Checkpoint, Plan } from "task-linear-sync/domain";
 import type { GateRequest } from "task-linear-sync/gates";
 import type { ApplyResult, CreateIssueInput, LinearPort } from "task-linear-sync/ports";
-import type { CreateIntent, ReAmbiguityTrailEntry } from "task-linear-sync/state";
+import type { CreateIntent } from "task-linear-sync/state";
 import { createStateStore, listIntentsByTask } from "task-linear-sync/state";
 
 import {
@@ -97,7 +99,7 @@ test("028 trail — a fresh process replays the ordered machine-readable history
     const parent = rows.find((r) => r.intentId === spawned.spawnedFromIntentId);
     assert.ok(parent, "the linking to the ORIGINAL classification row is durable (C9.1.2)");
     assert.equal(parent.transitions?.[0]?.kind, "classified", "the original classification is retained on the linked row");
-    const trail: readonly ReAmbiguityTrailEntry[] = raw.trail ?? [];
+    const trail = reObsEntries(raw.trail);
     assert.ok(trail.length >= 2, "attempt entry + observation entry");
     assert.deepEqual(
       trail.map((e) => e.seq),

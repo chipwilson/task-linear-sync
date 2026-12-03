@@ -11,7 +11,7 @@
  * clarification 2026-12-02) or adopts the confirmed carrier (never recreated).
  * Honesty is unchanged: the row still degrades, the run still exits 9.
  */
-import type { AlternateChannelAttempt, CreateIntent, CreateIntentAmbiguityClass, ReAmbiguityAttributes } from "../domain/run-records.js";
+import type { AlternateChannelAttempt, ContainmentEvidence, CreateIntent, CreateIntentAmbiguityClass, ReAmbiguityAttributes } from "../domain/run-records.js";
 import type { EngineDependencies } from "../ports/engine.js";
 import type { IssueView } from "../ports/linear-port.js";
 import { readCreateIntent, recordReAmbiguityObservation } from "../state/intent.js";
@@ -221,6 +221,18 @@ export async function recognizeGuardedAmbiguity(
     presentedTitle: string;
     teamKey: string;
     project: string;
+    /**
+     * 029 D2 — the containment-evidence inputs known only at the apply site: the
+     * normalized collision title(s) from the CURRENT plan (excluding the row's own title)
+     * and the plan location. Consumed ONLY by the zero-carrier terminal write, which
+     * records the additive `containment` block exactly once (C12.1.1); the recorder never
+     * re-derives titles (no tracker probing, no similarity — FR-012).
+     */
+    containment?: {
+      readonly collisionTitles: readonly string[];
+      readonly file?: string;
+      readonly line?: number;
+    };
   },
 ): Promise<RecognitionResult> {
   if (!isReAmbiguity(args.parentClass, args.observedClass) || args.parentClass === undefined) return { kind: "first-time" };
@@ -315,6 +327,10 @@ export async function recognizeGuardedAmbiguity(
       resolution: "permanently-contained",
       ambiguityCause: cause,
       terminal: "contained-reambiguated",
+      // 029 D2 — structured containment evidence written at THE zero-carrier terminal
+      // write, exactly once, never re-pointed (the recorder enforces C12.1.1). Presence
+      // is the post-029 era marker (D8); machine data, never prose (ambiguityCause untouched).
+      containment: containmentEvidence(deps, args),
     },
     transition: {
       kind: "contained-reambiguated",
@@ -327,6 +343,37 @@ export async function recognizeGuardedAmbiguity(
 function stripCarrier(attempt: AlternateChannelResult): AlternateChannelAttempt {
   const { carrier: _carrier, ...rest } = attempt;
   return rest;
+}
+
+/**
+ * 029 D2/C12.1 — assemble the `containment` evidence block at the zero-carrier terminal
+ * write: the screened dispatched title, the caller-supplied normalized collision titles
+ * (stable-sorted, deduplicated copy — frozen history), the durable plan reference, and
+ * the injected-clock containment stamp. V1 by construction: this is the ONLY call site,
+ * and it lives on the zero-carrier termination path.
+ */
+function containmentEvidence(
+  deps: EngineDependencies,
+  args: {
+    uuid: string;
+    runId: string;
+    presentedTitle: string;
+    containment?: { readonly collisionTitles: readonly string[]; readonly file?: string; readonly line?: number };
+  },
+): ContainmentEvidence {
+  const collisionTitles = [...new Set(args.containment?.collisionTitles ?? [])].sort();
+  return {
+    class: "zero-carrier",
+    dispatchedTitle: dispatchedTitle(deps, args.presentedTitle),
+    collisionTitles,
+    planRef: {
+      taskUuid: args.uuid,
+      ...(args.containment?.file !== undefined ? { file: args.containment.file } : {}),
+      ...(args.containment?.line !== undefined ? { line: args.containment.line } : {}),
+    },
+    containedAt: deps.clock.now().toISOString(),
+    containedRunId: args.runId,
+  };
 }
 
 function attributes(row: CreateIntent, intentId: string, originalClass: CreateIntentAmbiguityClass): ReAmbiguityAttributes {

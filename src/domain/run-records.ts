@@ -153,7 +153,9 @@ export interface ReAmbiguityAttributes {
   readonly terminal?: "contained-reambiguated";
 }
 
-/** 028 — the reproducibility record linked to the ORIGINAL classification (C9.1.2). */
+/**
+ * 028 — the reproducibility record linked to the ORIGINAL classification (C9.1.2).
+ */
 export interface ReAmbiguityRecord {
   /** The class originally recorded (never re-pointed). */
   readonly originalClass: CreateIntentAmbiguityClass;
@@ -163,6 +165,121 @@ export interface ReAmbiguityRecord {
   readonly alternateChannel?: AlternateChannelAttempt;
   /** The intent row whose recorded ambiguity was re-observed (the guarded-attempt parent). */
   readonly linkedIntentId?: string;
+}
+
+/**
+ * 029 data-model §2 (contract C12.1) — the structured containment evidence written ONLY
+ * at a zero-carrier terminal write (post-029). Its PRESENCE is the era marker for
+ * remediation eligibility (research D8 — structural, never clock/feature-version).
+ * Written exactly once per row (first containment) and never re-pointed (C12.1.1);
+ * later retry cycles append evidence SNAPSHOTS as trail entries. Absent ⇒ the row's
+ * serialization stays byte-identical (028 additive-optional discipline, C12.1.3) and
+ * the row enjoys the unchanged legacy immutability (C12.2.3, clarification Q3).
+ * V1: `class` is always `"zero-carrier"` — multi-carrier/search-failure rows never
+ * gain the block (FR-010, research D2).
+ */
+export interface ContainmentEvidence {
+  readonly class: "zero-carrier";
+  /** The screened presentation title actually dispatched (what a candidate would carry). */
+  readonly dispatchedTitle: string;
+  /** Normalized title(s) observed in collision at containment time — stable-sorted; frozen history. */
+  readonly collisionTitles: readonly string[];
+  readonly planRef: {
+    /** Durable task identity (positional — never re-minted by a title edit). */
+    readonly taskUuid: string;
+    /** Source location known at containment time. */
+    readonly file?: string;
+    readonly line?: number;
+  };
+  /** ISO-8601, injected clock. */
+  readonly containedAt: string;
+  readonly containedRunId: string;
+}
+
+/** 029 data-model §4 — the ONLY two triggers that may lift a post-029 zero-carrier containment (FR-003). */
+export type UncontainmentTrigger = "evidence-change" | "operator-release";
+
+/**
+ * 029 data-model §3 — the five NEW append-only trail entry kinds (contract C12.3/C12.4),
+ * joined to the existing `ReAmbiguityTrailEntry` vocabulary (whose shape is UNCHANGED —
+ * those entries carry no `kind` discriminator). `seq`/`at` discipline mirrors C9.2:
+ * `seq` is 1-based append order, `at` is injected-clock ISO-8601, arrays only grow (C12.5.2).
+ */
+export interface ReleaseRecordedTrailEntry {
+  readonly kind: "release-recorded";
+  readonly seq: number;
+  readonly at: string;
+  /** `${intentId}|${releasedRunTokenOrCommandId}` — replay-stable pairing key (C12.3.3). */
+  readonly idempotencyKey: string;
+  /** Screened operator identity; never credentials (C12.3.4). */
+  readonly actor: string;
+  /** Optional screened, non-matching prose (C12.3.4). */
+  readonly reason?: string;
+}
+
+export interface ReleaseConsumedTrailEntry {
+  readonly kind: "release-consumed";
+  readonly seq: number;
+  readonly at: string;
+  /** Pairs 1:1 with a `release-recorded` key — a consumed release is never re-honored (C12.3.2). */
+  readonly idempotencyKey: string;
+  readonly runId: string;
+}
+
+export interface UncontainedTrailEntry {
+  readonly kind: "uncontained";
+  readonly seq: number;
+  readonly at: string;
+  readonly trigger: UncontainmentTrigger;
+  /** Audit snapshot of the decision evidence (data-model §3). */
+  readonly evidence: {
+    readonly currentTitle: string;
+    readonly collisionTitlesAtDecision: readonly string[];
+  };
+  readonly runId: string;
+}
+
+export interface RetryCycleLandedTrailEntry {
+  readonly kind: "retry-cycle-landed";
+  readonly seq: number;
+  readonly at: string;
+  readonly trigger: UncontainmentTrigger;
+  readonly runId: string;
+  /** Reuses the existing reconciliation modes (C13.3.3). */
+  readonly mode: "carrier-adopted" | "guarded-re-dispatch-landed";
+}
+
+export interface RetryCycleRecontainedTrailEntry {
+  readonly kind: "retry-cycle-recontained";
+  readonly seq: number;
+  readonly at: string;
+  readonly trigger: UncontainmentTrigger;
+  readonly runId: string;
+  /**
+   * The FRESH evidence snapshot of the re-containment (current collision titles —
+   * escalation names the NEWEST snapshot, C12.4.2/FR-005). Absent when the cycle ended
+   * in a non-zero-carrier containment (V1: the block-shaped evidence is zero-carrier-only).
+   */
+  readonly evidence?: ContainmentEvidence;
+}
+
+/** The `trail[]` union: 028 re-observation entries (kindless, shape unchanged) + the five 029 kinds. */
+export type CreateIntentTrailEntry =
+  | ReAmbiguityTrailEntry
+  | ReleaseRecordedTrailEntry
+  | ReleaseConsumedTrailEntry
+  | UncontainedTrailEntry
+  | RetryCycleLandedTrailEntry
+  | RetryCycleRecontainedTrailEntry;
+
+/** True for a 029 discriminated trail entry (028 re-observation entries carry no `kind`). */
+export function isKindedTrailEntry(entry: CreateIntentTrailEntry): entry is
+  | ReleaseRecordedTrailEntry
+  | ReleaseConsumedTrailEntry
+  | UncontainedTrailEntry
+  | RetryCycleLandedTrailEntry
+  | RetryCycleRecontainedTrailEntry {
+  return "kind" in entry;
 }
 
 /**
@@ -206,13 +323,20 @@ export interface CreateIntent {
   /** ≥ 2 whenever `reAmbiguous` is present; monotonic; one increment per atomic append. */
   readonly reAmbiguityCount?: number;
   readonly reAmbiguity?: ReAmbiguityRecord;
-  /** Append-only, `seq`-ordered re-observation trail (C9.2). */
-  readonly trail?: readonly ReAmbiguityTrailEntry[];
+  /** Append-only, `seq`-ordered trail: 028 re-observation entries + the five 029 kinds (C12.1/C12.3/C12.4). */
+  readonly trail?: readonly CreateIntentTrailEntry[];
   /**
-   * Additive terminal marker (C9.3) complementing `status`/027 `resolution` — frozen by
-   * design: never re-probed, never reopened, zero per-run tracker reads.
+   * Additive terminal marker (C9.3) complementing `status`/027 `resolution`. 028 froze it;
+   * 029 contract C12.2.2 narrows the freeze for post-029 zero-carrier rows ONLY, through
+   * the single `uncontainCreateIntent` writer — every other state-changing path still throws.
    */
   readonly terminal?: "contained-reambiguated";
+  /**
+   * 029 (contract C12.1) — structured containment evidence, written ONLY by the
+   * zero-carrier terminal write, exactly once, never re-pointed. Presence is the
+   * post-029 era marker (research D8); absence ⇒ unchanged legacy immutability.
+   */
+  readonly containment?: ContainmentEvidence;
 }
 
 /** Dedup-queue record (behavior 010; single deduplicated record, 001 R13 thresholds). */
