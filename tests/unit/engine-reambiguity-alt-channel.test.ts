@@ -285,7 +285,7 @@ test("028 alt-channel (d2) — the enumeration leg ADOPTS an identity-confirmed 
     const { searchIssueCandidates: _omit, ...plain } = w.fake;
     const deps = { ...w.deps, port: plain as LinearPort };
     // Point the enumeration title at the carrier (the screener is identity here).
-    const result = await runAlternateChannel(deps, newReAmbiguityRunState(), probe.taskUuid, carrier.title, "TEAM-A", "proj-alpha");
+    const result = await runAlternateChannel(deps, newReAmbiguityRunState(), probe.taskUuid, "intent-direct-ladder", carrier.title, "TEAM-A", "proj-alpha");
     assert.equal(result.channel, "container-enumeration");
     assert.equal(result.outcome, "adopted");
     assert.equal(result.identityConfirmed, 1);
@@ -332,6 +332,33 @@ test("028 alt-channel (g) — a title-matching candidate WITHOUT the identity ca
     assert.equal(reObsEntries(spawned.trail).find((e) => e.trigger === "alternate-channel-search")?.alternateChannel?.outcome, "no-confirmation");
     assert.equal(reObsEntries(spawned.trail).find((e) => e.trigger === "alternate-channel-search")?.alternateChannel?.candidates, 1);
     assert.equal(outcomeFor(result2, probe.taskUuid)?.status, "failed", "the lane stays an honest degradation");
+  } finally {
+    await w.dispose();
+  }
+});
+
+// ── 029 T024 (C14.2.3) — the Q2 channel bound: ≤ 1 attempt per intent per run ──────
+
+test("029 alt-channel (g) — the alternate channel is spent at most ONCE per intent per run (C14.2.3)", async () => {
+  const { world: w, probe } = await seeded();
+  try {
+    const runState = newReAmbiguityRunState();
+
+    const mark1 = callsMark(w);
+    const first = await runAlternateChannel(w.deps, runState, probe.taskUuid, "intent-bound", probe.title, "TEAM-A", "proj-alpha");
+    assert.ok(callsOf(w, "searchIssueCandidates", mark1).length >= 1, "the first attempt uses the channel");
+    assert.notEqual(first.outcome, "skipped", "a fresh intent is never born spent");
+
+    const mark2 = callsMark(w);
+    const second = await runAlternateChannel(w.deps, runState, probe.taskUuid, "intent-bound", probe.title, "TEAM-A", "proj-alpha");
+    assert.equal(second.outcome, "skipped", "a spent intent is honestly skipped — never a second attempt");
+    assert.equal(callsOf(w, "searchIssueCandidates", mark2).length, 0, "ZERO port calls for the spent intent (C14.2.3)");
+    assert.equal(second.candidates, 0);
+    assert.equal(second.identityConfirmed, 0);
+
+    const third = await runAlternateChannel(w.deps, runState, probe.taskUuid, "intent-other", probe.title, "TEAM-A", "proj-alpha");
+    assert.ok(callsOf(w, "searchIssueCandidates", mark2).length > 0, "a DIFFERENT intent still gets its one attempt (the bound is per-intent, not per-run)");
+    assert.notEqual(third.outcome, "skipped");
   } finally {
     await w.dispose();
   }

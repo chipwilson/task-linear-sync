@@ -26,10 +26,17 @@ export interface ReAmbiguityRunState {
   readonly enumerationDone: Set<string>;
   /** taskUuid → additive degradation attributes for this run's projection. */
   readonly findings: Map<string, ReAmbiguityAttributes>;
+  /**
+   * 029 C14.2.3 — intents whose ONE alternate-channel attempt is SPENT this run.
+   * The channel is re-granted per un-containment/termination EVENT (a new run, or a
+   * distinct intent, starts fresh) while AT MOST ONE channel attempt per intent per
+   * run holds under ALL paths, retry cycles included (C12.4.3, Q2 bound).
+   */
+  readonly channelSpent: Set<string>;
 }
 
 export function newReAmbiguityRunState(): ReAmbiguityRunState {
-  return { enumeration: new Map(), enumerationDone: new Set(), findings: new Map() };
+  return { enumeration: new Map(), enumerationDone: new Set(), findings: new Map(), channelSpent: new Set() };
 }
 
 /** C10.1.4 — the non-matching cause clause appended to a reproducible failure. */
@@ -157,11 +164,19 @@ export async function runAlternateChannel(
   deps: EngineDependencies,
   runState: ReAmbiguityRunState,
   uuid: string,
+  intentId: string,
   presentedTitle: string,
   teamKey: string,
   project: string,
 ): Promise<AlternateChannelResult> {
   const attemptedAt = deps.clock.now().toISOString();
+  // 029 C14.2.3 — the Q2 bound: ONE channel attempt per intent per RUN, enforced at
+  // the single channel entry so it holds under ALL paths (retry cycles included).
+  // A spent intent is honestly skipped — zero port calls, no carrier, no hardening.
+  if (runState.channelSpent.has(intentId)) {
+    return { attemptedAt, channel: "skipped-no-capability", candidates: 0, identityConfirmed: 0, outcome: "skipped" };
+  }
+  runState.channelSpent.add(intentId);
   const channel = typeof deps.port.searchIssueCandidates === "function" ? "capability-search" : "container-enumeration";
   const title = dispatchedTitle(deps, presentedTitle);
   const discovery = await discoverCandidates(deps, runState, teamKey, project, title);
@@ -262,7 +277,7 @@ export async function recognizeGuardedAmbiguity(
   }
 
   // zero-carrier equality: ONE bounded alternate-channel attempt BEFORE terminating (FR-003 order).
-  const attempt = await runAlternateChannel(deps, runState, args.uuid, args.presentedTitle, args.teamKey, args.project);
+  const attempt = await runAlternateChannel(deps, runState, args.uuid, args.row.intentId, args.presentedTitle, args.teamKey, args.project);
   if (attempt.outcome === "adopted" && attempt.carrier !== undefined) {
     const carrier = attempt.carrier;
     const updated = await recordReAmbiguityObservation(deps.state, args.row.intentId, {
