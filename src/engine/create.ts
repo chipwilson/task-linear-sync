@@ -20,6 +20,7 @@ import { buildSyncPlan } from "./build.js";
 import type { EngineOptions } from "./options.js";
 import { resolveEngineOptions } from "./options.js";
 import { rollbackRun as runRollbackPipeline } from "./rollback.js";
+import { releaseContainedIntent } from "./release.js";
 
 /**
  * Compose the sync engine over the frozen injectable dependencies (port, config, state,
@@ -57,6 +58,12 @@ export function createSyncEngine(deps: EngineDependencies, options?: EngineOptio
       // reverse-order guarded walk, checkpoint-store restore, history preservation, and
       // its own run report + marker (frozen `RollbackResult` shape).
       return runRollbackPipeline(deps, resolved, runId);
+    },
+    async releaseContainedIntent(target, options) {
+      // 029 T032 wiring (C14.3): the operator release grant — preconditions + ONE
+      // `release-recorded` ledger append through the single store writer. Zero port
+      // access (the release never touches the tracker; the NEXT gated apply honors it).
+      return releaseContainedIntent(deps, target, options);
     },
   };
   return engine;

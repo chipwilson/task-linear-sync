@@ -13,7 +13,7 @@ import type { SecurityScreener } from "task-linear-sync/ports";
 
 function evaluation(over: Partial<EvaluationResult> = {}): EvaluationResult {
   return {
-    counts: { unmappedHighConfidence: 0, unresolvedConflictBlocks: 0, specDrift: 0 },
+    counts: { unmappedHighConfidence: 0, unresolvedConflictBlocks: 0, specDrift: 0, containedZeroCarrier: 0 },
     triggered: [],
     protectionSkipped: false,
     ...over,
@@ -31,15 +31,15 @@ function spyScreener() {
   return { screener, calls };
 }
 
-test("pass line — EXACT format, all three counts always present", () => {
+test("pass line — EXACT format, all four counts always present", () => {
   const { screener, calls } = spyScreener();
   const r = renderSummary(
-    evaluation({ counts: { unmappedHighConfidence: 2, unresolvedConflictBlocks: 5, specDrift: 7 } }),
+    evaluation({ counts: { unmappedHighConfidence: 2, unresolvedConflictBlocks: 5, specDrift: 7, containedZeroCarrier: 1 } }),
     { screener },
   );
   assert.equal(
     r.summaryLine,
-    "task-linear-sync enforcement passed (unmapped-high-confidence: 2, unresolved-conflict-block: 5, spec-drift: 7)",
+    "task-linear-sync enforcement passed (unmapped-high-confidence: 2, unresolved-conflict-block: 5, spec-drift: 7, contained-zero-carrier: 1)",
   );
   assert.equal(r.warningLine, null);
   assert.ok(calls.includes(r.summaryLine), "summary line screened first");
@@ -49,7 +49,7 @@ test("pass line includes counts of DISABLED conditions (always computed)", () =>
   const { screener } = spyScreener();
   const r = renderSummary(
     evaluation({
-      counts: { unmappedHighConfidence: 3, unresolvedConflictBlocks: 1, specDrift: 9 },
+      counts: {  unmappedHighConfidence: 3, unresolvedConflictBlocks: 1, specDrift: 9 , containedZeroCarrier: 0 },
       triggered: [],
     }),
     { screener },
@@ -61,7 +61,7 @@ test("fail line — EXACT format (em-dash), ONLY triggered, stable order (a)(b)(
   const { screener, calls } = spyScreener();
   const r = renderSummary(
     evaluation({
-      counts: { unmappedHighConfidence: 1, unresolvedConflictBlocks: 2, specDrift: 3 },
+      counts: {  unmappedHighConfidence: 1, unresolvedConflictBlocks: 2, specDrift: 3 , containedZeroCarrier: 0 },
       triggered: [
         { condition: "spec-drift", count: 3 },
         { condition: "unmapped-high-confidence", count: 1 },
@@ -81,7 +81,7 @@ test("fail line with a single trigger names exactly that condition", () => {
   const { screener } = spyScreener();
   const r = renderSummary(
     evaluation({
-      counts: { unmappedHighConfidence: 4, unresolvedConflictBlocks: 0, specDrift: 0 },
+      counts: {  unmappedHighConfidence: 4, unresolvedConflictBlocks: 0, specDrift: 0 , containedZeroCarrier: 0 },
       triggered: [{ condition: "unmapped-high-confidence", count: 4 }],
     }),
     { screener },
@@ -114,7 +114,7 @@ test("lines are single-line, planId-free, and carry no report content", () => {
   const { screener } = spyScreener();
   const r = renderSummary(
     evaluation({
-      counts: { unmappedHighConfidence: 1, unresolvedConflictBlocks: 1, specDrift: 1 },
+      counts: {  unmappedHighConfidence: 1, unresolvedConflictBlocks: 1, specDrift: 1 , containedZeroCarrier: 0 },
       triggered: [{ condition: "unmapped-high-confidence", count: 1 }],
       protectionSkipped: true,
     }),

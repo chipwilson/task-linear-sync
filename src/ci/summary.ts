@@ -24,6 +24,7 @@ const COUNT_KEYS = [
   "unmappedHighConfidence",
   "unresolvedConflictBlocks",
   "specDrift",
+  "containedZeroCarrier",
 ] as const;
 
 function screen(screener: SecurityScreener, line: string): string {

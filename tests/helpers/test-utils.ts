@@ -49,3 +49,15 @@ export function makeScreener(): {
     },
   };
 }
+
+/**
+ * Feature 029 (type-only helper): narrow a `trail` union to the 028 re-observation
+ * vocabulary (029's five entry kinds carry a `kind` discriminator; the 028 shape is
+ * unchanged and kindless). Runtime behavior of the 025–028 suites is untouched —
+ * this only restores type navigation over the widened `trail[]` vocabulary.
+ */
+export function reObsEntries(
+  trail: readonly import("task-linear-sync/domain").CreateIntentTrailEntry[] | undefined,
+): import("task-linear-sync/domain").ReAmbiguityTrailEntry[] {
+  return (trail ?? []).filter((e): e is import("task-linear-sync/domain").ReAmbiguityTrailEntry => !("kind" in e));
+}

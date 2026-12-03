@@ -142,7 +142,25 @@ transient)". Rows written
 before feature 027 carry no class, are never re-classified or re-probed, and keep the
 0.9.0 containment posture byte-identically. New-class contained rows surface an honest
 `failed` cell (and a Degradations finding) every run they are walked — unresolved
-indeterminates are degradations, not silences. Landed `overwrite-spec` markers are the
+indeterminates are degradations, not silences. Feature 029 gives a permanently-contained
+**zero-carrier** row an honest exit without weakening the freeze: exactly two things
+un-contain it, and only on a gated apply — an **evidence-change** (a source edit, renaming
+the contained task OR a sibling, such that the plan's current derived title collides with
+nothing and the containment actually RECORDED a sibling collision — the collision's
+disappearance is the evidence, C14.1.4/Q1) or an **operator-release** (`intent-release`
+appends one `release-recorded` trail entry; the next gated apply consumes it exactly once,
+`release-consumed`, same idempotency key — a refused or aborted run leaves it pending, a
+consumed release never self-renews). One trigger authorizes exactly ONE retry cycle in the
+same apply via the 027 guarded-spawn pattern; the cycle outcome is appended append-only as
+`retry-cycle-landed` or `retry-cycle-recontained` — the latter carries a FRESH collision
+snapshot (escalation always names the newest, C12.4.2) while the first containment's
+`containment` evidence block is never re-pointed. What NEVER lifts: multi-carrier
+containments (permanently frozen, FR-010), pre-029 legacy containments (the absent
+`containment` block IS the era marker — no un-containment, no release, forever, Q3), and
+elapsed time, similarity scoring, or engine-driven probing are never triggers. A persisting
+containment stays honestly degraded (exit 9) with the "Contained — Remediation Required"
+clause naming the task, the plan location, the conflicting titles where stored, and both
+remediation paths. Landed `overwrite-spec` markers are the
 research-R4 git-style block embedding the LOCAL section body then the TRACKER
 description — the tool-managed mirror region is the section body below the task line,
 never the task line itself — and a section carrying unresolved markers is frozen:
@@ -202,10 +220,10 @@ planned `render-file` operations):
 | --- | --- | --- |
 | checkpoint store | `sync-state.json` | plain JSON; one checkpoint per task with a completed sync |
 | stored plan | `plans/<planId>.json` | the `StoredPlan` the `planReference` gate reads back |
-| run/plan reports | `reports/<runId>/report.json` + `report.md` | JSON conforms field-for-field to the frozen [`plan-report.schema.json`](../specs/002-core-domain-contracts/contracts/plan-report.schema.json); markdown is screener-passed (no raw bodies/descriptions). Feature-028 additive optional fields are schema-declared (A-028-2): `degradations.entries[].reAmbiguous`/`reAmbiguityCount`/`ambiguityClass`/`intentId`/`attemptCount`/`terminal` and `reconciliations.entries[].viaAlternateChannel` — the `kind` enum, section presence rules, and exit map are unchanged, and the cause SENTENCE remains NOT a matching surface |
+| run/plan reports | `reports/<runId>/report.json` + `report.md` | JSON conforms field-for-field to the frozen [`plan-report.schema.json`](../specs/002-core-domain-contracts/contracts/plan-report.schema.json); markdown is screener-passed (no raw bodies/descriptions). Feature-028 additive optional fields are schema-declared (A-028-2): `degradations.entries[].reAmbiguous`/`reAmbiguityCount`/`ambiguityClass`/`intentId`/`attemptCount`/`terminal` and `reconciliations.entries[].viaAlternateChannel` — the `kind` enum, section presence rules, and exit map are unchanged, and the cause SENTENCE remains NOT a matching surface. Feature-029 additive surfaces are schema-declared (A-029-1): the top-level `containments` section (`count`, `byClass`, `entries[]` with `class`, `terminal?`, `conflictingTitles?`, `planRef?`, `remediation`, `note?`, `reAmbiguityCount?` — PRESENT iff ≥1 contained intent is observable, ABSENT-not-empty otherwise) and the contained attributes `contained`/`containmentClass` on existing `create-indeterminate` entries; the `kind` enum and exit map stay unchanged, and a fully converged run's report is byte-identical to pre-029 (FR-011) |
 | audit manifest | `manifests/<runId>.json` | frozen 002 shape, AES-256-GCM sealed envelope, expiry per `config.manifestExpiryDays` |
 | step journal | `runs/<runId>/journal.json` | 008-local sealed envelope carrying the per-step before/after snapshots the frozen manifest shape cannot (research R9 — documented amendment candidate) |
-| create intents | `intents/<intentId>.json` | intent-before-attempt; terminal `indeterminate` never blindly replayed; feature-027 rows carry `ambiguityClass`/`resolution`/`guard` + an append-only `transitions` trail (absent ⇒ pre-027 legacy posture); feature-028 rows carry `reAmbiguous`/`reAmbiguityCount`/`reAmbiguity` (link to the original) + an append-only re-ambiguity `trail` of `AlternateChannelAttempt`-annotated observations, with terminal `contained-reambiguated` never re-probed or reopened (absent ⇒ pre-028 posture) |
+| create intents | `intents/<intentId>.json` | intent-before-attempt; terminal `indeterminate` never blindly replayed; feature-027 rows carry `ambiguityClass`/`resolution`/`guard` + an append-only `transitions` trail (absent ⇒ pre-027 legacy posture); feature-028 rows carry `reAmbiguous`/`reAmbiguityCount`/`reAmbiguity` (link to the original) + an append-only re-ambiguity `trail` of `AlternateChannelAttempt`-annotated observations, with terminal `contained-reambiguated` never re-probed or reopened (absent ⇒ pre-028 posture); feature-029 first-containments carry the additive `containment` evidence block — its PRESENCE is the post-029 era marker (no timestamp or version field is consulted) — plus an append-only `trail` vocabulary of `release-recorded`/`release-consumed`/`uncontained`/`retry-cycle-landed`/`retry-cycle-recontained` entries (release pairing is durable: pending ⇔ a recorded key with no consumed pair); un-containment moves only post-029 zero-carrier rows and only via a same-run trigger proof (029 C12) |
 | outcome marker | `last-run.json` | `runId` + `outcome` (`completed`/`failed`/`aborted`) + report paths |
 
 ## Who consumes the engine (009 / 010 / 012)

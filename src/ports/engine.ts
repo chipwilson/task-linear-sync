@@ -5,7 +5,7 @@
  * Mirror: contracts/engine-gates.md.
  */
 import type { Plan, PlanDecision } from "../domain/plan.js";
-import type { ReAmbiguityAttributes } from "../domain/run-records.js";
+import type { CreateIntentAmbiguityClass, ReAmbiguityAttributes } from "../domain/run-records.js";
 import type { GateFailure, GateRequest } from "../gates/gates.js";
 import type { LinearPort } from "./linear-port.js";
 
@@ -54,6 +54,13 @@ export interface DegradationFinding {
    * `create-indeterminate` findings); projected onto the report entry unchanged.
    */
   readonly reambiguity?: ReAmbiguityAttributes;
+  /**
+   * 029 contract C13.3.2 — the finding's intent is CONTAINED (presently
+   * permanently-contained); additive attributes on the EXISTING entry (no new `kind`,
+   * no aggregate-meaning change). The full escalation lives in `containments`.
+   */
+  readonly contained?: true;
+  readonly containmentClass?: CreateIntentAmbiguityClass;
 }
 
 export interface ApplyResult {
@@ -113,4 +120,13 @@ export interface SyncEngine {
    * than proceeding unjournaled. Resumable; history never rewound (008 FR-013..016).
    */
   rollbackRun(runId: string): Promise<RollbackResult>;
+  /**
+   * 029 C14.3 — grant an operator release for a post-029 contained zero-carrier
+   * intent (the `intent-release` command's only delegate). Preconditions throw
+   * `EngineError` with clean diagnostics (C14.3.2); ZERO tracker calls (C14.3.3).
+   */
+  releaseContainedIntent(
+    target: { intentId: string } | { taskUuid: string },
+    options?: { actor: string; reason?: string },
+  ): Promise<{ readonly intentId: string; readonly releaseKey: string; readonly actor: string; readonly reason?: string }>;
 }

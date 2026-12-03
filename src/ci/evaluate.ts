@@ -1,8 +1,8 @@
 /**
  * 013-ci-enforcement-layer pure condition evaluation (T024; data-model §3).
  * Pure function of the parsed report bytes + settings slice: no I/O, no
- * clock, no env. Counts are ALWAYS computed for all three conditions;
- * `triggered` contains enabled-only predicates in stable order (a)(b)(c).
+ * clock, no env. Counts are ALWAYS computed for all four conditions;
+ * `triggered` contains enabled-only predicates in stable order (a)(b)(c)(d).
  */
 
 import type { EnforcementSettings } from "./settings.js";
@@ -11,19 +11,23 @@ import type { ParsedReport } from "./report-input.js";
 export type ConditionId =
   | "unmapped-high-confidence"
   | "unresolved-conflict-block"
-  | "spec-drift";
+  | "spec-drift"
+  | "contained-zero-carrier";
 
-/** Stable display/output order (a)(b)(c) — the summary joins in this order. */
+/** Stable display/output order (a)(b)(c)(d) — the summary joins in this order. */
 export const CONDITION_IDS: readonly ConditionId[] = [
   "unmapped-high-confidence",
   "unresolved-conflict-block",
   "spec-drift",
+  "contained-zero-carrier",
 ];
 
 export interface ConditionCounts {
   readonly unmappedHighConfidence: number;
   readonly unresolvedConflictBlocks: number;
   readonly specDrift: number;
+  /** 029 C13.4.2 — `containments.byClass["zero-carrier"]` (absent projection ⇒ 0). */
+  readonly containedZeroCarrier: number;
 }
 
 export interface TriggeredCondition {
@@ -32,9 +36,9 @@ export interface TriggeredCondition {
 }
 
 export interface EvaluationResult {
-  /** ALWAYS all three counts, enabled or not. */
+  /** ALWAYS all four counts, enabled or not. */
   readonly counts: ConditionCounts;
-  /** Enabled-only triggers, stable order (a)(b)(c). */
+  /** Enabled-only triggers, stable order (a)(b)(c)(d). */
   readonly triggered: readonly TriggeredCondition[];
   /** R6: (b) enabled but branch classification impossible. */
   readonly protectionSkipped: boolean;
@@ -47,13 +51,15 @@ export type ConditionSettings = Pick<
   | "failOnConflicts"
   | "failOnDrift"
   | "driftThreshold"
+  | "failOnContained"
+  | "containedThreshold"
   | "protectedBranches"
   | "targetBranch"
 >;
 
 const SPEC_DRIFT_REASONS: readonly string[] = ["conflict:spec-changed", "conflict:both-changed"];
 
-/** Evaluate the three gating conditions over a parsed report (data-model §3). */
+/** Evaluate the four gating conditions over a parsed report (data-model §3; 029 (d)). */
 export function evaluateConditions(
   report: ParsedReport,
   settings: ConditionSettings,
@@ -82,7 +88,12 @@ export function evaluateConditions(
     }
   }
 
-  const counts: ConditionCounts = { unmappedHighConfidence, unresolvedConflictBlocks, specDrift };
+  const counts: ConditionCounts = {
+    unmappedHighConfidence,
+    unresolvedConflictBlocks,
+    specDrift,
+    containedZeroCarrier: report.containedZeroCarrier ?? 0,
+  };
 
   // R6 classification: possible only with a known target AND a non-empty protected set.
   const classified = settings.targetBranch !== null && settings.protectedBranches.length > 0;
@@ -99,6 +110,12 @@ export function evaluateConditions(
   }
   if (settings.failOnDrift && counts.specDrift > settings.driftThreshold) {
     triggered.push({ condition: "spec-drift", count: counts.specDrift });
+  }
+  // (d) 029 C13.4.2 — purely from the report's `containments` projection; the count
+  // is ALWAYS reported and the predicate is enabled-only (C13.4.4: pre-029 consumers
+  // pinned to (a)(b)(c) parse unchanged).
+  if (settings.failOnContained && counts.containedZeroCarrier > settings.containedThreshold) {
+    triggered.push({ condition: "contained-zero-carrier", count: counts.containedZeroCarrier });
   }
 
   return { counts, triggered, protectionSkipped };

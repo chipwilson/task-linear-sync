@@ -415,10 +415,12 @@ of mislabeling your tasks.
 
 A GitHub composite action (`action.yml` at the repository root — consume it
 as `owner/repo@vN` from the tag you publish) wraps the read-only
-`check`/`plan` commands and gates the step on three independently
+`check`/`plan` commands and gates the step on four independently
 togglable conditions: unmapped high-confidence tasks, unresolved conflict
-blocks, and spec drift. Zero writes, zero tracker mutation — the apply path
-is not reachable from the CI layer by construction, and a Linear/plan outage
+blocks, spec drift, and contained zero-carrier intents (feature 029; opt out
+with `fail-on-contained: "false"`). Zero writes, zero tracker mutation — the
+apply path is not reachable from the CI layer by construction, and a
+Linear/plan outage
 degrades to a warning rather than a false failure:
 
 ```yaml
@@ -455,10 +457,12 @@ map.
 | `worker [repo] [--once]` | Drain the queue: `--once` exits after one pass, no flag runs until stopped |
 | `last-run [repo] [--json]` | Outcome of the most recent recorded run |
 | `rollback [repo] <runId>` | Reverse a journaled run |
+| `intent-release <intentId\|taskUuid> [--reason <text>] [--json]` | Grant ONE retry cycle to a post-029 contained zero-carrier create (029) — ledger-only, zero tracker calls; the next gated apply honors it exactly once |
 
 Exit codes: `0` success · `1` unexpected · `2` usage · `3` configuration ·
 `4` gate-refused · `5` run-aborted · `6` lock-held · `7` surface-unavailable ·
-`8` check-findings.
+`8` check-findings · `9` run-degraded (unchanged since 025 — feature 029 adds
+no code).
 
 One token drives everything Linear-facing: `LINEAR_ACCESS_TOKEN` (the
 *variable name* is configuration, the value is never read from a file and

@@ -21,6 +21,7 @@ import { inventoryHandler } from "./commands/inventory.js";
 import { planHandler } from "./commands/plan.js";
 import { queueHandler } from "./commands/queue.js";
 import { rollbackHandler } from "./commands/rollback.js";
+import { intentReleaseHandler } from "./commands/intent-release.js";
 import { RunAbortedError } from "./errors.js";
 import { ExitCode, exitCodeForError } from "./exit-codes.js";
 import { createScreenedWriter, oneLine, type WriterPort } from "./io.js";
@@ -109,6 +110,7 @@ const HANDLERS: Readonly<Partial<Record<CommandName, CommandHandler>>> = {
   enqueue: queueHandler,
   worker: queueHandler,
   "last-run": queueHandler,
+  "intent-release": intentReleaseHandler,
 };
 
 function resolveRepositoryRoot(context: CliContext, invocation: CliInvocation): string {
@@ -116,6 +118,11 @@ function resolveRepositoryRoot(context: CliContext, invocation: CliInvocation): 
   if (invocation.command === "rollback") {
     const candidate = invocation.positional.length >= 2 ? invocation.positional[0] : undefined;
     return resolve(context.cwd, candidate ?? ".");
+  }
+  // 029 `intent-release <intentId|taskUuid>`: the single positional is the durable
+  // identity, never a repository path — the root is always the context cwd.
+  if (invocation.command === "intent-release") {
+    return resolve(context.cwd, ".");
   }
   const spec = commandSpec(invocation.command);
   const candidate = spec !== undefined && spec.positional.max > 0 ? invocation.positional[0] : undefined;

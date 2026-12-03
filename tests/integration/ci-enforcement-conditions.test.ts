@@ -42,13 +42,13 @@ async function withCorpus<T>(fn: (dir: string) => Promise<T>): Promise<T> {
   }
 }
 
-const PASS_RE = /^task-linear-sync enforcement passed \(unmapped-high-confidence: \d+, unresolved-conflict-block: \d+, spec-drift: \d+\)$/;
+const PASS_RE = /^task-linear-sync enforcement passed \(unmapped-high-confidence: \d+, unresolved-conflict-block: \d+, spec-drift: \d+, contained-zero-carrier: \d+\)$/;
 const FAIL_RE = /^task-linear-sync enforcement failed — /;
 const WARNING = "task-linear-sync enforcement warning: unresolved-conflict-block protection skipped — branch context unresolved";
 
 test("defaults fail EXACTLY the violating fixtures and pass all clean ones (0 FN / 0 FP)", async () => {
   await withCorpus(async (dir) => {
-    const expectations: Record<string, { status: "pass" | "fail"; a: number; b: number; c: number }> = {
+    const expectations: Record<string, { status: "pass" | "fail"; a: number; b: number; c: number; d?: number }> = {
       "clean.json": { status: "pass", a: 0, b: 0, c: 0 },
       "violates-all-three.json": { status: "fail", a: 1, b: 2, c: 3 },
       "conflict-blocks.json": { status: "pass", a: 0, b: 2, c: 0 },
@@ -56,6 +56,8 @@ test("defaults fail EXACTLY the violating fixtures and pass all clean ones (0 FN
       "drift-boundaries.json": { status: "fail", a: 1, b: 0, c: 1 },
       "high-band-null-issue.json": { status: "fail", a: 1, b: 0, c: 0 },
       "unmatched-not-high.json": { status: "pass", a: 0, b: 0, c: 0 },
+      // 029 T012: condition (d) — contained zero-carrier rows gate by default.
+      "contained-zero-carrier.json": { status: "fail", a: 0, b: 0, c: 0, d: 1 },
     };
     for (const [name, exp] of Object.entries(expectations)) {
       const path = copyFixtureReport(name, dir);
@@ -64,7 +66,12 @@ test("defaults fail EXACTLY the violating fixtures and pass all clean ones (0 FN
       assert.equal(outcome.status, exp.status, name);
       assert.deepEqual(
         outcome.evaluation.counts,
-        { unmappedHighConfidence: exp.a, unresolvedConflictBlocks: exp.b, specDrift: exp.c },
+        {
+          unmappedHighConfidence: exp.a,
+          unresolvedConflictBlocks: exp.b,
+          specDrift: exp.c,
+          containedZeroCarrier: (exp as { d?: number }).d ?? 0,
+        },
         name,
       );
       const emitted = log.map(([, line]) => line);
@@ -146,7 +153,7 @@ test("all toggles off: pass despite full-signal fixture, counts still reported",
       deps(),
     );
     assert.equal(outcome.status, "pass");
-    assert.deepEqual(outcome.evaluation.counts, { unmappedHighConfidence: 1, unresolvedConflictBlocks: 2, specDrift: 3 });
+    assert.deepEqual(outcome.evaluation.counts, { unmappedHighConfidence: 1, unresolvedConflictBlocks: 2, specDrift: 3, containedZeroCarrier: 0 });
     assert.deepEqual(outcome.evaluation.triggered, []);
   });
 });
@@ -229,5 +236,30 @@ test("deterministic: identical settings + bytes ⇒ identical outcomes", async (
     const first = await runEnforcement(settingsFor(path), deps());
     const second = await runEnforcement(settingsFor(path), deps());
     assert.deepEqual(second, first);
+  });
+});
+
+// ── 029 T012/T013 — condition (d) end-to-end through runEnforcement (C13.4.2/C13.4.3) ──
+
+test("029 (d): contained fixture fails at defaults; explicit opt-out passes; threshold is strict-exceed", async () => {
+  await withCorpus(async (dir) => {
+    const path = copyFixtureReport("contained-zero-carrier.json", dir);
+
+    const defLog: string[][] = [];
+    const def = await runEnforcement(settingsFor(path), deps(defLog));
+    assert.equal(def.status, "fail", "failOnContained defaults TRUE — contained rows gate by default (D7)");
+    assert.deepEqual(def.evaluation.triggered, [{ condition: "contained-zero-carrier", count: 1 }]);
+    assert.equal(def.summaryLine, "task-linear-sync enforcement failed — contained-zero-carrier: 1");
+
+    // Explicit opt-out: the pass line still REPORTS the count (C13.4.2 — counts ALWAYS).
+    const off = await runEnforcement(settingsFor(path, { "fail-on-contained": "false" }), deps());
+    assert.equal(off.status, "pass", "documented explicit opt-out (C13.4.3)");
+    assert.equal(off.evaluation.counts.containedZeroCarrier, 1, "disabled ⇒ still counted");
+
+    // Threshold is strict-exceed: at-threshold passes.
+    const at = await runEnforcement(settingsFor(path, { "contained-threshold": "1" }), deps());
+    assert.equal(at.status, "pass", "count must EXCEED containedThreshold");
+    const over = await runEnforcement(settingsFor(path, { "contained-threshold": "0" }), deps());
+    assert.equal(over.status, "fail");
   });
 });

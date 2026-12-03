@@ -135,6 +135,11 @@ export {
 export { buildSyncPlan } from "./build.js";
 export { applySyncPlan } from "./apply.js";
 export { rollbackRun } from "./rollback.js";
+// 029 T032 (C14.3) — the operator release surface: the single programmatic API
+// behind `intent-release` (precondition diagnostics, ONE ledger append, zero tracker
+// calls — the next applying run honors the grant exactly once).
+export { releaseContainedIntent } from "./release.js";
+export type { ContainmentReleaseResult } from "./release.js";
 
 // ── Reports + last-run marker (T025/T045; frozen plan-report schema; tests T047) ───
 export type {

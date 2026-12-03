@@ -1159,6 +1159,10 @@ export function attachEngine<O>(
     rollbackRun(runId) {
       return runPhase("rollbackRun", () => engine.rollbackRun(runId));
     },
+    releaseContainedIntent(target, options) {
+      // 029: the release grant touches neither tracker nor phase machinery.
+      return engine.releaseContainedIntent(target, options);
+    },
   };
   return wrapped;
 }

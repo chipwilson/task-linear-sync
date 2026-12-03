@@ -1,5 +1,5 @@
 /**
- * T017 [US1] — twelve-command exit-status matrix through `runCli` over the hermetic
+ * T017 [US1] — per-command exit-status matrix through `runCli` over the hermetic
  * CLI world (FR-001, SC-002, quickstart 1+7). Fake `LinearPort` + `RecordingQueueSurface`
  * everywhere; the default `QueueSurface` (real `src/queue/`-absent world) exercised for
  * the exit-7 posture. Every assertion of "zero effects" uses tree hashes / port request

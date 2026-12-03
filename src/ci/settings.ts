@@ -25,6 +25,10 @@ export interface EnforcementSettings {
   readonly failOnConflicts: boolean;
   readonly failOnDrift: boolean;
   readonly driftThreshold: number;
+  /** 029 C13.4.3 — condition (d) toggle; default TRUE (omission must gate). */
+  readonly failOnContained: boolean;
+  /** 029 C13.4.3 — condition (d) strict-exceed threshold; default 0. */
+  readonly containedThreshold: number;
   readonly protectedBranches: readonly string[];
   readonly targetBranch: string | null;
 }
@@ -47,6 +51,8 @@ const ENV_BY_FLAG: Readonly<Record<string, string>> = {
   "fail-on-conflicts": "TLS_CI_FAIL_ON_CONFLICTS",
   "fail-on-drift": "TLS_CI_FAIL_ON_DRIFT",
   "drift-threshold": "TLS_CI_DRIFT_THRESHOLD",
+  "fail-on-contained": "TLS_CI_FAIL_ON_CONTAINED",
+  "contained-threshold": "TLS_CI_CONTAINED_THRESHOLD",
   "protected-branches": "TLS_CI_PROTECTED_BRANCHES",
   branch: "TLS_CI_BRANCH",
 };
@@ -195,6 +201,10 @@ export function resolveSettings(input: RawSettingsInput = {}): EnforcementSettin
   const failOnConflicts = parseBool(problems, flags, env, "fail-on-conflicts", true);
   const failOnDrift = parseBool(problems, flags, env, "fail-on-drift", true);
   const driftThreshold = parseIntGE0(problems, flags, env, "drift-threshold", 0);
+  // 029 T013 (C13.4.3): failOnContained DEFAULTS TRUE — omission gates contained
+  // zero-carrier rows by default (research D7); opting out is explicit.
+  const failOnContained = parseBool(problems, flags, env, "fail-on-contained", true);
+  const containedThreshold = parseIntGE0(problems, flags, env, "contained-threshold", 0);
   const protectedBranches = resolveProtectedBranches(flags, env);
   const targetBranch = resolveTargetBranch(flags, env);
 
@@ -216,6 +226,8 @@ export function resolveSettings(input: RawSettingsInput = {}): EnforcementSettin
     failOnConflicts,
     failOnDrift,
     driftThreshold,
+    failOnContained,
+    containedThreshold,
     protectedBranches,
     targetBranch,
   };

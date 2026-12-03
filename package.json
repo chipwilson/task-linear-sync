@@ -108,7 +108,8 @@
     "test:unit": "node scripts/run-tests.mjs --tier unit",
     "test:contract": "node scripts/run-tests.mjs --tier contract",
     "test:integration": "node scripts/run-tests.mjs --tier integration",
-    "test:e2e": "node scripts/run-tests.mjs --tier e2e"
+    "test:e2e": "node scripts/run-tests.mjs --tier e2e",
+    "test:property": "node scripts/run-tests.mjs --tier property"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
