@@ -214,7 +214,14 @@ export function buildContainmentsProjection(
   containedRows: readonly CreateIntent[],
   plan: Plan,
 ): RunContainments | undefined {
-  const rows = containedRows.filter((row) => row.resolution === "permanently-contained");
+  const seen = new Set<string>();
+  const rows = containedRows.filter((row) => {
+    // A row sighted on BOTH lanes (apply + persisting) is accounted ONCE — the
+    // decomposition identity C13.3.1 must not be inflated by joined duplicates.
+    if (seen.has(row.intentId)) return false;
+    seen.add(row.intentId);
+    return row.resolution === "permanently-contained";
+  });
   if (rows.length === 0) return undefined;
   const byClass: Record<string, number> = {};
   const entries = rows.map((row) => {
