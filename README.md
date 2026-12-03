@@ -38,10 +38,10 @@ a file and never echoing it into any output.
 - **Version posture**: the package is in its 0.x line — under the
   [0.x posture](docs/versioning.md) breaking changes may ride minor bumps until
   the documented 1.0.0 condition is met. Surface-level stability guarantees
-  (below) hold throughout. Current release: **v0.12.0** — indeterminate
-  creates heal across runs (027), and a create that re-ambiguates the
-  *identical* way every run is now recognized, bounded, and frozen with an
-  actionable degradation report instead of repeating forever (028); every release ships
+  (below) hold throughout. Current release: **v0.13.0** — a contained
+  zero-carrier create now has an honest way out: a source edit that removes the
+  collision, or one operator-granted retry via `intent-release` (029), on top of
+  healing (027) and bounded re-ambiguity containment (028); every release ships
   its own section in
   [CHANGELOG.md](CHANGELOG.md).
 - **Requires** Node 20 or newer wherever the tool runs; nothing else to install.
