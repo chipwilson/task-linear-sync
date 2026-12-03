@@ -50,12 +50,13 @@ export async function releaseContainedIntent(
     if (row === null) throw new EngineError(`create intent '${target.intentId}' not found`);
   } else {
     const rows = await listIntentsByTask(deps.state, target.taskUuid);
-    // NEWEST by the durable order the read surfaces use (createdAt, intentId tie-break);
-    // multi-row targets resolve deterministically to the first CONTAINMENT's row (C14.3.1).
-    const sorted = [...rows].sort(
-      (a, b) => a.createdAt.localeCompare(b.createdAt) || a.intentId.localeCompare(b.intentId),
-    );
-    row = sorted.length > 0 ? sorted[sorted.length - 1]! : null;
+    // C14.3.1 newest-row resolution over the DETERMINISTIC durable order. A task's
+    // chain can carry an intermediate guarded-grant row beside the contained row;
+    // the release targets the newest PERMANENTLY-CONTAINED row (the only releasable
+    // shape). With none, the newest row's own diagnostic honestly explains why.
+    const contained = rows.filter((r) => r.resolution === "permanently-contained");
+    const pool = contained.length > 0 ? contained : rows;
+    row = pool.length > 0 ? pool[pool.length - 1]! : null;
     if (row === null) throw new EngineError(`no create intent is recorded for task '${target.taskUuid}'`);
   }
   if (row.containment === undefined) {

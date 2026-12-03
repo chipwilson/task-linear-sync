@@ -267,6 +267,10 @@ export async function listIntentsByTask(store: StateStore, taskUuid: string): Pr
     const rec = await store.readJson<CreateIntent>(`intents/${name}`);
     if (rec !== null && rec.taskUuid === taskUuid) out.push(rec);
   }
+  // Deterministic DURABLE order (029 C14.3.1): directory order is filesystem luck —
+  // the chain walkers and the release resolver need a stable (createdAt, intentId)
+  // order so "newest" means the same thing on every machine and every run.
+  out.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.intentId.localeCompare(b.intentId));
   out.sort((a, b) => (a.createdAt === b.createdAt ? a.intentId.localeCompare(b.intentId) : a.createdAt.localeCompare(b.createdAt)));
   return out;
 }
