@@ -107,6 +107,7 @@ import { resolveRouting } from "../routing/index.js";
 import { deriveTitle } from "../titles/index.js";
 import { applyTitlePreset } from "../titles/decorate.js";
 import { adapterDerivedTitle } from "./derived-title.js";
+import { collectPersistingContainments } from "./containment.js";
 import {
   DurableIdentityCollisionError,
   matchAllTasks,
@@ -868,7 +869,14 @@ export async function buildSyncPlan(
     },
     ...validationAssertions,
   ];
-  const report = buildPlanReportJson(plan, { assertions: pipelineAssertions });
+  // 029 T028 (C13.1.1) — the read-only containment projection: durable ledger rows +
+  // plan join ONLY (zero tracker reads; the lane's zero-mutation posture is untouched).
+  // ABSENT when nothing is contained — plan/check bytes stay identical (FR-011).
+  const containments = await collectPersistingContainments(deps, plan);
+  const report = buildPlanReportJson(plan, {
+    assertions: pipelineAssertions,
+    ...(containments !== undefined ? { containments } : {}),
+  });
   const markdown = renderPlanReportMarkdown(report);
   await writePlanReportArtifacts(deps.state, runId, report, markdown, screener);
 

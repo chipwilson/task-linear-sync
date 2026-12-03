@@ -52,7 +52,7 @@ async function seedParent(w: EngineWorld, intentId: string, cls: "zero-carrier" 
 
 /** Seed a born-of-guarded-attempt SPAWNED row (the row recognition terminates). */
 async function seedSpawned(w: EngineWorld, intentId: string, parentId: string): Promise<CreateIntent> {
-  const row = await writeCreateIntentBeforeAttempt(w.state, {
+  await writeCreateIntentBeforeAttempt(w.state, {
     intentId,
     runId: "run-t004-run",
     taskUuid: UUID,

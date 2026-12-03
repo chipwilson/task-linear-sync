@@ -1,4 +1,26 @@
 {
+  "containments": {
+    "byClass": {
+      "zero-carrier": 1
+    },
+    "count": 1,
+    "entries": [
+      {
+        "class": "zero-carrier",
+        "planRef": {
+          "file": "specs/sync-demo/tasks.md",
+          "line": 3
+        },
+        "reAmbiguityCount": 2,
+        "remediation": [
+          "source-title-fix",
+          "intent-release"
+        ],
+        "taskUuid": "191a3e7a-54fb-5af1-8b16-04195dee8ec5",
+        "terminal": "contained-reambiguated"
+      }
+    ]
+  },
   "degradations": {
     "byKind": {
       "create-indeterminate": 1
@@ -9,6 +31,8 @@
         "ambiguityClass": "zero-carrier",
         "attemptCount": 2,
         "cause": "create outcome indeterminate (no carrier reconciled) — subtree skipped, exactly-one-attempt honored, replay permanently prohibited (FR-012) — reproducible — observed 2 times (028 re-ambiguity; never transient)",
+        "contained": true,
+        "containmentClass": "zero-carrier",
         "kind": "create-indeterminate",
         "reAmbiguityCount": 2,
         "reAmbiguous": true,

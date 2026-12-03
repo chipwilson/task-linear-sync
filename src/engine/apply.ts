@@ -61,7 +61,7 @@ import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Checkpoint } from "../domain/checkpoint.js";
-import type { CreateIntent, LastRunMarker } from "../domain/run-records.js";
+import type { CreateIntent, LastRunMarker, UncontainmentTrigger } from "../domain/run-records.js";
 import type { Plan, StoredPlan } from "../domain/plan.js";
 import type { Task } from "../domain/task.js";
 import type { SyncHistoryEvent, SyncHistoryEventKind, SyncStatePayload } from "../domain/state-payload.js";
@@ -71,8 +71,11 @@ import type { GateFailure, GateRequest } from "../gates/gates.js";
 import { validatePlanReference } from "../gates/gates.js";
 import { acquireRunLock, releaseRunLock } from "../state/lock.js";
 import {
+  appendRetryCycleOutcome,
   listIntentsByTask,
+  readCreateIntent,
   transitionCreateIntent,
+  uncontainCreateIntent,
   updateCreateIntentStatus,
   writeCreateIntentBeforeAttempt,
 } from "../state/intent.js";
@@ -109,6 +112,13 @@ import {
   rowReAmbiguityAttributes,
   type ReAmbiguityRunState,
 } from "./reambiguity.js";
+import {
+  collectRunContainments,
+  currentCollisionTitles,
+  evaluateUncontainment,
+  planDerivedTitles,
+  type CurrentPlanDerivedTitle,
+} from "./containment.js";
 import { deriveTitle } from "../titles/index.js";
 import { applyTitlePreset } from "../titles/decorate.js";
 import { adapterDerivedTitle } from "./derived-title.js";
@@ -249,6 +259,20 @@ interface RunContext {
    * C10.1 projection. Never read across runs (durable state lives in the intent rows).
    */
   reambig: ReAmbiguityRunState;
+  /**
+   * 029 C13.1.1 — contained intents SIGHTED this run (newly contained, frozen rows
+   * short-circuited, re-contained by a retry cycle): taskUuid → the durable row's
+   * intentId + recorded class. Feeds the report's `containments` projection and the
+   * additive `contained`/`containmentClass` attributes on `create-indeterminate`
+   * findings; the projection itself re-reads the durable rows (recorded facts only).
+   */
+  containedSightings: Map<string, { intentId: string; class: NonNullable<CreateIntent["ambiguityClass"]> }>;
+  /**
+   * 029 C14.2 — trigger authorizations consumed THIS run (un-contained intentId →
+   * trigger). Each entry authorizes exactly ONE retry cycle; the cycle outcome is
+   * appended to the row's trail once the cycle resolves (C12.4). Never persisted.
+   */
+  retryCycles: Map<string, UncontainmentTrigger>;
 }
 
 /**
@@ -434,6 +458,8 @@ async function runUnderLock(
     degradations: [],
     reconciliations: [],
     reambig: newReAmbiguityRunState(),
+    containedSightings: new Map(),
+    retryCycles: new Map(),
   };
   const ledger = buildLedger(planned.ops);
 
@@ -926,8 +952,135 @@ function blockCategories(screener: SecurityScreener, values: readonly string[]):
  * material. Transmission of blocking content never happens anyway: the pre-transmission
  * screen in `applyFlow` fails that op first (categories-only detail).
  */
-function screenText(screener: SecurityScreener, text: string): string {
-  return screener.screen(text).output;
+/**
+ * 029 C13.1.1 — record a CONTAINED sighting for the run report (the cell stays honest:
+ * the failed outcome + degradation are what 025–028 already produced; this only adds
+ * the `containments` projection membership and the C13.3.2 join attributes).
+ */
+function noteContained(
+  context: RunContext,
+  uuid: string,
+  intentId: string,
+  cls: NonNullable<CreateIntent["ambiguityClass"]>,
+): void {
+  context.containedSightings.set(uuid, { intentId, class: cls });
+}
+
+/**
+ * 029 C14.1.1 — the CURRENT plan's derived normalized titles for the evaluator: frozen
+ * plan entries with THIS cell's live derived title substituted (byte-equal to the plan's
+ * `desiredTitle` by SC-005; the substitution keeps the collision set honest). Pure
+ * plan-side facts: zero tracker reads (C13.1.3).
+ */
+function runDerivedTitles(context: RunContext, flow: TaskFlow): CurrentPlanDerivedTitle[] {
+  const titles = planDerivedTitles(context.plan);
+  const current: CurrentPlanDerivedTitle = {
+    taskUuid: flow.entry.taskUuid,
+    title: flow.presentedTitle,
+    ...(flow.task.featureName !== undefined ? { featureName: flow.task.featureName } : {}),
+  };
+  return titles.some((t) => t.taskUuid === flow.entry.taskUuid)
+    ? titles.map((t) => (t.taskUuid === flow.entry.taskUuid ? current : t))
+    : [...titles, current];
+}
+
+/**
+ * 029 C12.1 — the containment-evidence arguments for a guarded-recognition call from
+ * the apply lane: the CURRENT collision titles for this row's task + the live source
+ * location (no similarity, no guessing — FR-012).
+ */
+function containmentEvidenceArgs(
+  context: RunContext,
+  flow: TaskFlow,
+  row: CreateIntent,
+): { collisionTitles: readonly string[]; file: string; line: number } {
+  return {
+    collisionTitles: currentCollisionTitles(row, runDerivedTitles(context, flow)),
+    file: flow.filePath,
+    line: flow.task.lineNumber,
+  };
+}
+
+/**
+ * 029 C12.4/FR-014 — append the retry-cycle OUTCOME to the un-contained row once the
+ * authorized cycle resolves: `retry-cycle-landed` (adoption or a landed guarded
+ * re-dispatch) or `retry-cycle-recontained` — carrying the FRESH evidence snapshot so
+ * escalation names the CURRENT conflicting titles (C12.4.2, FR-005). A still-open cycle
+ * (spawned row non-terminal, e.g. crash) records nothing: the outcome is durable in the
+ * spawned row and its own reporting; nothing is invented (honesty posture).
+ */
+async function recordRetryCycleOutcome(
+  context: RunContext,
+  intentId: string,
+  trigger: UncontainmentTrigger,
+  uuid: string,
+): Promise<void> {
+  const after = await readCreateIntent(context.deps.state, intentId);
+  if (after === null) return;
+  if (after.resolution === "reconciled-by-adoption" || after.status === "reconciled") {
+    await appendRetryCycleOutcome(context.deps.state, intentId, {
+      kind: "retry-cycle-landed",
+      trigger,
+      runId: context.runId,
+      mode: "carrier-adopted",
+    });
+    return;
+  }
+  if (after.resolution === "permanently-contained") {
+    await appendRetryCycleOutcome(context.deps.state, intentId, {
+      kind: "retry-cycle-recontained",
+      trigger,
+      runId: context.runId,
+      ...(after.containment !== undefined ? { evidence: after.containment } : {}),
+    });
+    context.containedSightings.set(uuid, { intentId, class: after.ambiguityClass ?? "zero-carrier" });
+    return;
+  }
+  if (after.resolution === "guarded-re-dispatch-granted" && after.guard?.spawnedIntentId !== undefined) {
+    const spawned = await readCreateIntent(context.deps.state, after.guard.spawnedIntentId);
+    if (spawned !== null && spawned.resolution === "permanently-contained") {
+      await appendRetryCycleOutcome(context.deps.state, intentId, {
+        kind: "retry-cycle-recontained",
+        trigger,
+        runId: context.runId,
+        // The NEW terminal row's fresh first-containment block (newest snapshot wins).
+        ...(spawned.containment !== undefined ? { evidence: spawned.containment } : {}),
+      });
+      return;
+    }
+    if (spawned !== null && spawned.status === "confirmed-created") {
+      await appendRetryCycleOutcome(context.deps.state, intentId, {
+        kind: "retry-cycle-landed",
+        trigger,
+        runId: context.runId,
+        mode: "guarded-re-dispatch-landed",
+      });
+    }
+  }
+}
+
+/**
+ * 029 C14 — the frozen `contained-reambiguated` posture of a row the run short-circuits
+ * (028 behavior byte-identical) + the containment sighting (C13.1.1).
+ */
+async function frozenContainmentCell(
+  context: RunContext,
+  uuid: string,
+  row: CreateIntent,
+  causeFallback: string,
+): Promise<void> {
+  const attrs = rowReAmbiguityAttributes(row);
+  if (attrs !== undefined) context.reambig.findings.set(uuid, attrs);
+  noteContained(context, uuid, row.intentId, row.ambiguityClass ?? "zero-carrier");
+  context.outcomes.set(uuid, {
+    taskUuid: uuid,
+    decision: "create",
+    status: "failed",
+    detail: screenText(context.screener, row.ambiguityCause ?? causeFallback),
+  });
+}
+
+function screenText(screener: SecurityScreener, text: string): string {  return screener.screen(text).output;
 }
 
 /**
@@ -1137,6 +1290,7 @@ async function dispatchCreateAttempt(
         }`,
       },
     );
+    if (bornOfGuardedAttempt) noteContained(context, uuid, intent.intentId, "search-failure");
     context.outcomes.set(uuid, { taskUuid: uuid, decision: "create", status: "failed", detail });
     return;
   }
@@ -1174,6 +1328,8 @@ async function dispatchCreateAttempt(
         presentedTitle: flow.presentedTitle,
         teamKey: intent.targetTeamKey,
         project: intent.targetProject,
+        // 09 D2 — evidence inputs for the zero-carrier terminal write (plan-side facts).
+        containment: containmentEvidenceArgs(context, flow, intent),
       });
       if (res.kind === "adopted") {
         await landIssue(context, flow, res.carrier, intent.intentId, ledger, true);
@@ -1196,6 +1352,7 @@ async function dispatchCreateAttempt(
       }
       if (res.kind === "multi-carrier-contained") {
         // C11.3.2 — channel evidence reclassifies: honest multi-carrier containment.
+        noteContained(context, uuid, intent.intentId, "multi-carrier");
         context.outcomes.set(uuid, {
           taskUuid: uuid,
           decision: "create",
@@ -1206,6 +1363,7 @@ async function dispatchCreateAttempt(
       }
       if (res.kind === "terminated") {
         context.reambig.findings.set(uuid, res.attrs);
+        noteContained(context, uuid, intent.intentId, "zero-carrier");
         context.outcomes.set(uuid, {
           taskUuid: uuid,
           decision: "create",
@@ -1238,6 +1396,9 @@ async function dispatchCreateAttempt(
       }`,
     },
   );
+  if (probe.carriers.length >= 2 || bornOfGuardedAttempt) {
+    noteContained(context, uuid, intent.intentId, probe.carriers.length >= 2 ? "multi-carrier" : "zero-carrier");
+  }
   context.outcomes.set(uuid, { taskUuid: uuid, decision: "create", status: "failed", detail });
 }
 
@@ -1391,6 +1552,8 @@ async function reconcilePendingCreate(
         presentedTitle: flow.presentedTitle,
         teamKey: open.targetTeamKey,
         project: open.targetProject,
+        // 029 D2 — evidence inputs for the zero-carrier terminal write (crash leg).
+        ...(cls === "zero-carrier" ? { containment: containmentEvidenceArgs(context, flow, open) } : {}),
       });
       if (res.kind === "adopted") {
         await landIssue(context, flow, res.carrier, open.intentId, ledger, true);
@@ -1412,11 +1575,13 @@ async function reconcilePendingCreate(
         return;
       }
       if (res.kind === "multi-carrier-contained") {
+        noteContained(context, uuid, open.intentId, "multi-carrier");
         context.outcomes.set(uuid, { taskUuid: uuid, decision: "create", status: "failed", detail: indeterminateDetail(2, "prior create") });
         return;
       }
       if (res.kind === "terminated" || res.kind === "annotated") {
         context.reambig.findings.set(uuid, res.attrs);
+        if (res.kind === "terminated") noteContained(context, uuid, open.intentId, "zero-carrier");
         context.outcomes.set(uuid, {
           taskUuid: uuid,
           decision: "create",
@@ -1471,15 +1636,29 @@ async function reResolveIndeterminate(
   // row is short-circuited BEFORE any port call. It never re-probes, never re-dispatches,
   // never reopens; it surfaces the same honest failed cell (degradation ⇒ exit 9) with
   // ZERO tracker requests on every later run (FR-014).
+  // 029 C14.1.2/C14.2 — the ONE exception, inside a gated applying run ONLY: the pure
+  // trigger evaluation happens immediately before the short-circuit. A trigger (evidence
+  // change, or a consumed operator release — release wins, C14.1.3) un-contains the row
+  // through the single ledger writer and authorizes EXACTLY ONE retry cycle through the
+  // ordinary 027 re-resolution pipeline (C14.2.1). Absent a trigger the 028 posture
+  // stands byte-identically: zero tracker reads, clause persists (C14.2.4).
   if (row.terminal === "contained-reambiguated") {
-    const attrs = rowReAmbiguityAttributes(row);
-    if (attrs !== undefined) context.reambig.findings.set(uuid, attrs);
-    context.outcomes.set(uuid, {
-      taskUuid: uuid,
-      decision: "create",
-      status: "failed",
-      detail: screenText(context.screener, row.ambiguityCause ?? indeterminateDetail(0, "prior create")),
-    });
+    const titles = runDerivedTitles(context, flow);
+    const decision = evaluateUncontainment(row, titles, context.runId);
+    if (decision.uncontain && decision.trigger !== undefined) {
+      const uncontained = await uncontainCreateIntent(context.deps.state, row.intentId, {
+        trigger: decision.trigger,
+        runId: context.runId,
+        currentTitle: decision.proof.currentTitle,
+        collisionTitlesAtDecision: currentCollisionTitles(row, titles),
+        ...(decision.proof.pendingReleaseKey !== undefined ? { pendingReleaseKey: decision.proof.pendingReleaseKey } : {}),
+      });
+      context.containedSightings.delete(uuid); // released — escalates again only if RE-contained
+      const handled = await reResolvableCreatePipeline(context, flow, uncontained, ledger);
+      await recordRetryCycleOutcome(context, row.intentId, decision.trigger, uuid);
+      return handled;
+    }
+    await frozenContainmentCell(context, uuid, row, indeterminateDetail(0, "prior create"));
     return true;
   }
 
@@ -1498,14 +1677,7 @@ async function reResolveIndeterminate(
     // the spawned terminal: surface ITS honest cell (clause + attributes), regardless
     // of same-millisecond `createdAt` tie-breaks in the intent listing.
     if (spawned !== undefined && spawned.terminal === "contained-reambiguated") {
-      const spawnedAttrs = rowReAmbiguityAttributes(spawned);
-      if (spawnedAttrs !== undefined) context.reambig.findings.set(uuid, spawnedAttrs);
-      context.outcomes.set(uuid, {
-        taskUuid: uuid,
-        decision: "create",
-        status: "failed",
-        detail: screenText(context.screener, spawned.ambiguityCause ?? indeterminateDetail(0, "prior create")),
-      });
+      await frozenContainmentCell(context, uuid, spawned, indeterminateDetail(0, "prior create"));
       return true;
     }
     // 028 — an annotated re-ambiguity row (search-failure trail) carries its attributes.
@@ -1526,6 +1698,7 @@ async function reResolveIndeterminate(
     // (search-failure equality, count only) carry their additive attributes here.
     const rowAttrs = rowReAmbiguityAttributes(row);
     if (rowAttrs !== undefined) context.reambig.findings.set(uuid, rowAttrs);
+    noteContained(context, uuid, row.intentId, row.ambiguityClass ?? "zero-carrier");
     context.outcomes.set(uuid, {
       taskUuid: uuid,
       decision: "create",
@@ -1535,6 +1708,23 @@ async function reResolveIndeterminate(
     return true;
   }
 
+  return reResolvableCreatePipeline(context, flow, row, ledger);
+}
+
+/**
+ * The ordinary 027 re-resolution pipeline over a `re-resolvable` row: ONE probe →
+ * 1→adopt, ≥2→contain, 0→the evidence-guarded re-dispatch protocol (C2.3, two fresh
+ * same-run zero observations). 029: an un-contained post-029 zero-carrier row re-enters
+ * THIS pipeline as its single authorized retry cycle (C14.2.1) — no second dispatch,
+ * no second trigger, nothing persists into a later run (C14.2.2).
+ */
+async function reResolvableCreatePipeline(
+  context: RunContext,
+  flow: TaskFlow,
+  row: CreateIntent,
+  ledger: StepLedger,
+): Promise<boolean> {
+  const uuid = flow.task.stableUuid;
   const probe = await probeCarriers(context.deps.port, context.config, uuid);
   if ("searchFailure" in probe) {
     await transitionCreateIntent(context.deps.state, row.intentId, {}, {
@@ -1681,7 +1871,7 @@ async function guardedReDispatch(
     return;
   }
 
-  const spawnedIntentId = redispatchIntentIdFor(row.intentId);
+  const spawnedIntentId = redispatchIntentIdFor(row.intentId, retryCycleIndex(row));
   await transitionCreateIntent(
     context.deps.state,
     row.intentId,
@@ -1723,9 +1913,26 @@ async function guardedReDispatch(
   }
 }
 
-/** Deterministic spawned-intent id (research R4): stable per parent, never collides with a plan id. */
-function redispatchIntentIdFor(parentIntentId: string): string {
-  return createHash("sha256").update(`${parentIntentId}\u0000guarded-redispatch`, "utf8").digest("hex");
+/**
+ * Deterministic spawned-intent id (research R4): stable per parent, never collides with
+ * a plan id. 029 C14.2 — REMEDIATION CYCLES get a cycle-scoped id (the count of the
+ * row's `uncontained` trail entries): cycle 0 keeps the historical id BYTE-IDENTICALLY
+ * (frozen 027/028 surfaces), while a fresh retry cycle can never overwrite a prior
+ * cycle's frozen terminal row.
+ */
+function redispatchIntentIdFor(parentIntentId: string, cycle = 0): string {
+  return createHash("sha256")
+    .update(`${parentIntentId}\u0000guarded-redispatch${cycle > 0 ? `\u0000retry-cycle-${cycle}` : ""}`, "utf8")
+    .digest("hex");
+}
+
+/** The retry-cycle index of a row: its appended `uncontained` trail entries (C14.2). */
+function retryCycleIndex(row: CreateIntent): number {
+  let n = 0;
+  for (const entry of row.trail ?? []) {
+    if ("kind" in entry && entry.kind === "uncontained") n += 1;
+  }
+  return n;
 }
 
 /** Deterministic content-derived intent id (stable per plan+task pair). */
@@ -2618,9 +2825,15 @@ async function writeRunReport(context: RunContext): Promise<LastRunMarker["repor
     !context.aborted && context.reconciliations.length > 0
       ? { count: context.reconciliations.length, entries: [...context.reconciliations] }
       : undefined;
+  // 029 T026 (C13.1.1) — containment escalation/accounting from the durable rows the
+  // run sighted; ABSENT (not empty) when nothing is contained (byte-identity, FR-011).
+  const containments = context.aborted
+    ? undefined
+    : await collectRunContainments(context.deps, context.plan, [...context.containedSightings.values()].map((s) => s.intentId));
   const base = buildPlanReportJson(context.plan, {
     ...(findings.length > 0 ? { degradations: degradationsProjection(findings) } : {}),
     ...(reconciliations !== undefined ? { reconciliations } : {}),
+    ...(containments !== undefined ? { containments } : {}),
   });
   const report = {
     ...base,
@@ -2735,6 +2948,10 @@ function degradationsProjection(findings: readonly DegradationFinding[]): RunDeg
             ...(finding.reambiguity.terminal !== undefined ? { terminal: finding.reambiguity.terminal } : {}),
           }
         : {}),
+      // 029 C13.3.2 — additive containment join attributes on the existing entry.
+      ...(finding.contained !== undefined
+        ? { contained: true as const, ...(finding.containmentClass !== undefined ? { containmentClass: finding.containmentClass } : {}) }
+        : {}),
     })),
   };
 }
@@ -2848,11 +3065,20 @@ function runDegradationFindings(context: RunContext): DegradationFinding[] {
     // 028 C10.1 — attach the run's re-ambiguity attributes to the (single)
     // `create-indeterminate` finding of the cell — kind/count/byKind semantics unchanged.
     const attrs = context.reambig.findings.get(outcome.taskUuid);
+    // 029 C13.3.2 — additive join attributes on the SAME entry when the cell's intent
+    // is contained (no new kind, no aggregate change; escalation lives in `containments`).
+    const sighting = context.containedSightings.get(outcome.taskUuid);
     const seeded = deriveDegradationFindings([outcome]);
     findings.push(
-      ...seeded.map((finding) =>
-        attrs !== undefined && finding.kind === "create-indeterminate" ? { ...finding, reambiguity: attrs } : finding,
-      ),
+      ...seeded.map((finding) => {
+        if (finding.kind !== "create-indeterminate") return finding;
+        const joined: DegradationFinding = {
+          ...finding,
+          ...(attrs !== undefined ? { reambiguity: attrs } : {}),
+          ...(sighting !== undefined ? { contained: true as const, containmentClass: sighting.class } : {}),
+        };
+        return joined;
+      }),
     );
     findings.push(...context.degradations.filter((finding) => finding.taskUuid === outcome.taskUuid));
   }

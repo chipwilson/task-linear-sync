@@ -5,7 +5,7 @@
  * Mirror: contracts/engine-gates.md.
  */
 import type { Plan, PlanDecision } from "../domain/plan.js";
-import type { ReAmbiguityAttributes } from "../domain/run-records.js";
+import type { CreateIntentAmbiguityClass, ReAmbiguityAttributes } from "../domain/run-records.js";
 import type { GateFailure, GateRequest } from "../gates/gates.js";
 import type { LinearPort } from "./linear-port.js";
 
@@ -54,6 +54,13 @@ export interface DegradationFinding {
    * `create-indeterminate` findings); projected onto the report entry unchanged.
    */
   readonly reambiguity?: ReAmbiguityAttributes;
+  /**
+   * 029 contract C13.3.2 — the finding's intent is CONTAINED (presently
+   * permanently-contained); additive attributes on the EXISTING entry (no new `kind`,
+   * no aggregate-meaning change). The full escalation lives in `containments`.
+   */
+  readonly contained?: true;
+  readonly containmentClass?: CreateIntentAmbiguityClass;
 }
 
 export interface ApplyResult {

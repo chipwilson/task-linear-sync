@@ -13,7 +13,6 @@ import type {
   CreateIntentAmbiguityClass,
   CreateIntentResolution,
   CreateIntentStatus,
-  CreateIntentTrailEntry,
   ReAmbiguityTrailEntry,
   RetryCycleLandedTrailEntry,
   RetryCycleRecontainedTrailEntry,

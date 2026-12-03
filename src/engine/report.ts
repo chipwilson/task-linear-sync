@@ -138,6 +138,12 @@ export interface PlanReportJson {
   readonly degradations?: RunDegradations;
   /** 027 T006 — apply-run only: healings projection; ABSENT on runs that healed nothing and on plans. */
   readonly reconciliations?: RunReconciliations;
+  /**
+   * 029 T026 (A-029-1) — containment escalation + accounting; present on applying runs
+   * AND the read-only plan/check shapes iff ≥1 contained intent is observable, ABSENT
+   * (not empty) otherwise (byte-identity for converged states, FR-011).
+   */
+  readonly containments?: RunContainments;
 }
 
 /** Written artifact pair (absolute state-directory paths; ApplyResult.reportPaths shape). */
@@ -265,6 +271,14 @@ export interface RunDegradations {
     /** Create dispatches for the intent (original + guarded attempt) — always ≤ 2 (C10.1.3). */
     readonly attemptCount?: number;
     readonly terminal?: "contained-reambiguated";
+    /**
+     * 029 contract C13.3.2 — additive attributes on EXISTING `create-indeterminate`
+     * entries whose intent is CONTAINED: no `kind` value added, count/byKind meanings
+     * unchanged, no new exit code. The `containments` projection carries the full
+     * escalation; these attributes let consumers join the two surfaces.
+     */
+    readonly contained?: true;
+    readonly containmentClass?: "zero-carrier" | "multi-carrier" | "search-failure";
   }>;
 }
 
@@ -295,6 +309,36 @@ export interface RunReconciliations {
   readonly entries: readonly ReconciliationEntry[];
 }
 
+/**
+ * 029 amendment A-029-1 (contracts/run-report-containment-projection.md C13.1) — one
+ * CONTAINED intent: escalation (which titles still collide, where the omitted task
+ * lives) plus the remediation paths ACTUALLY available for the row. Built from durable
+ * ledger rows joined to the current plan — zero tracker reads (C13.1.3).
+ */
+export interface ContainmentEntry {
+  readonly intentId: string;
+  readonly taskUuid: string;
+  readonly class: "zero-carrier" | "multi-carrier" | "search-failure";
+  readonly terminal?: "contained-reambiguated";
+  /** Newest stored collision snapshot (C12.4.2); ABSENT for legacy rows without evidence. */
+  readonly conflictingTitles?: readonly string[];
+  /** Join of the row's plan reference with the current plan (source location). */
+  readonly planRef?: { readonly file?: string; readonly line?: number };
+  /** Paths actually available: both for post-029 zero-carrier rows; [] when frozen (C13.1.4). */
+  readonly remediation: readonly ("source-title-fix" | "intent-release")[];
+  /** Pre-029 containment honesty marker: escalation/accounting only, never un-contained (Q3). */
+  readonly note?: "legacy-contained";
+  readonly reAmbiguityCount?: number;
+}
+
+/** 029 — the additive `containments` projection (ABSENT, not empty, when nothing is
+ *  contained/observable — converged runs stay byte-identical, FR-011). */
+export interface RunContainments {
+  readonly count: number;
+  readonly byClass: Readonly<Record<string, number>>;
+  readonly entries: readonly ContainmentEntry[];
+}
+
 /** Options for {@link buildPlanReportJson}. */
 export interface PlanReportBuildOptions {
   /** Pipeline-level pass/fail guarantees (e.g. zero-mutation evidence from the build
@@ -305,6 +349,8 @@ export interface PlanReportBuildOptions {
   readonly degradations?: RunDegradations;
   /** 027 T006 — apply-lane only: the reconciliations projection; omitted ⇒ ABSENT. */
   readonly reconciliations?: RunReconciliations;
+  /** 029 T026 — apply AND plan/check lanes: the containments projection; omitted ⇒ ABSENT. */
+  readonly containments?: RunContainments;
 }
 
 /**
@@ -355,6 +401,9 @@ export function buildPlanReportJson(plan: Plan, options?: PlanReportBuildOptions
     ...(options?.degradations !== undefined ? { degradations: options.degradations } : {}),
     // 027 T006 — apply-only healing projection; ABSENT (not empty) when nothing healed.
     ...(options?.reconciliations !== undefined ? { reconciliations: options.reconciliations } : {}),
+    // 029 T026 — containment escalation/accounting; ABSENT (not empty) when nothing is
+    // observable (converged runs stay byte-identical, FR-011).
+    ...(options?.containments !== undefined ? { containments: options.containments } : {}),
   };
 }
 
@@ -451,6 +500,61 @@ export function renderPlanReportMarkdown(report: PlanReportJson): string {
       lines.push(
         `  - Reasons: ${entry.reasons.length > 0 ? entry.reasons.map((r) => `\`${r}\``).join("; ") : "(none recorded)"}`,
       );
+    }
+    lines.push("");
+  }
+
+  // 029 T026 (FR-004/FR-005, C13.2) — the escalation section renders ONLY when the
+  // projection is present (ABSENT posture keeps every other report byte-identical).
+  if (report.containments !== undefined) {
+    const c = report.containments;
+    lines.push("## Contained — Remediation Required", "");
+    lines.push(
+      "_Contained create intents whose tasks stay omitted from the tracker (029 FR-004)._", "");
+    lines.push(
+      "_These cells will NOT converge on their own: each names the CURRENT conflicting titles,_", "");
+    lines.push(
+      "_the source location of the omitted task, and ONLY the remediation paths actually available_", "");
+    lines.push("_for the row. Frozen rows are never re-probed, re-dispatched, or reopened on later_", "");
+    lines.push("_runs — they stay exactly here until remediated (FR-005)._", "");
+    lines.push("");
+    lines.push(
+      `Contained: ${c.count} (${Object.keys(c.byClass)
+        .sort()
+        .map((k) => `${k}=${c.byClass[k]}`)
+        .join(", ")})`,
+      "",
+    );
+    for (const entry of c.entries) {
+      lines.push(
+        `- \`${entry.taskUuid}\` (intent \`${entry.intentId}\`) — class \`${entry.class}\` · **contained — remediation required**`,
+      );
+      if (entry.conflictingTitles !== undefined && entry.conflictingTitles.length > 0) {
+        lines.push(`  - Conflicting titles: ${entry.conflictingTitles.map((t) => `\`${t}\``).join(", ")}`);
+      }
+      if (entry.planRef !== undefined) {
+        const where =
+          entry.planRef.file !== undefined
+            ? `\`${entry.planRef.file}\`${entry.planRef.line !== undefined ? ` · line ${entry.planRef.line}` : ""}`
+            : `line ${entry.planRef.line}`;
+        lines.push(`  - Omitted task source: ${where}`);
+      }
+      if (entry.reAmbiguityCount !== undefined) {
+        lines.push(`  - Reproducible — observed ${entry.reAmbiguityCount} times${entry.terminal !== undefined ? ` · terminal \`${entry.terminal}\`` : ""}`);
+      } else if (entry.terminal !== undefined) {
+        lines.push(`  - Terminal \`${entry.terminal}\``);
+      }
+      if (entry.note === "legacy-contained") {
+        lines.push("  - Legacy containment (pre-029): escalation and accounting only — never un-contained (clarification Q3)");
+      }
+      if (entry.remediation.length === 0) {
+        lines.push("  - Remediation: none available for this class — the containment stands permanently (FR-010)");
+      } else {
+        lines.push(
+          "  - Remediation: rename the task in its source file so its title no longer collides, then run apply",
+        );
+        lines.push(`    (\`source-title-fix\`); or record one retry cycle: \`task-linear-sync intent-release ${entry.intentId}\``);
+      }
     }
     lines.push("");
   }
