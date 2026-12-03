@@ -1,6 +1,6 @@
 /**
  * T019 [US1] — real-process smoke over the published bin (`dist/cli/main.js`,
- * research R8b): `--help` lists the twelve commands with exit 0; an unknown command
+ * research R8b): `--help` lists all registered commands with exit 0; an unknown command
  * exits 2; FR-002 refusal exits 2 naming `--apply` with the fixture repo tree left
  * byte-identical — the read-only plan lane guarantee across a true process boundary.
  */
@@ -20,7 +20,7 @@ function runBin(args: readonly string[]): { status: number | null; stdout: strin
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
-test("--help exits 0 and lists all twelve commands", () => {
+test("--help exits 0 and lists all thirteen commands", () => {
   const r = runBin(["--help"]);
   assert.equal(r.status, 0);
   for (const command of [
@@ -36,6 +36,7 @@ test("--help exits 0 and lists all twelve commands", () => {
     "worker",
     "last-run",
     "rollback",
+    "intent-release",
   ]) {
     assert.match(r.stdout, new RegExp(`^\\s{2}${command}\\s`, "m"), `--help must list '${command}'`);
   }

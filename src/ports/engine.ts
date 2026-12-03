@@ -120,4 +120,13 @@ export interface SyncEngine {
    * than proceeding unjournaled. Resumable; history never rewound (008 FR-013..016).
    */
   rollbackRun(runId: string): Promise<RollbackResult>;
+  /**
+   * 029 C14.3 — grant an operator release for a post-029 contained zero-carrier
+   * intent (the `intent-release` command's only delegate). Preconditions throw
+   * `EngineError` with clean diagnostics (C14.3.2); ZERO tracker calls (C14.3.3).
+   */
+  releaseContainedIntent(
+    target: { intentId: string } | { taskUuid: string },
+    options?: { actor: string; reason?: string },
+  ): Promise<{ readonly intentId: string; readonly releaseKey: string; readonly actor: string; readonly reason?: string }>;
 }

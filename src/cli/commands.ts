@@ -1,5 +1,5 @@
 /**
- * T010 — twelve-command registry + per-command flag schema (data-model §1;
+ * T010 — command registry + per-command flag schema (data-model §1;
  * contracts/command-surface.md §1–§2). The single source of truth for the parser
  * (argv.ts) and the `--help` surface; help text uses placeholder identifiers only.
  */
@@ -25,7 +25,11 @@ export interface CommandSpec {
   readonly rejectsApplyFlags?: boolean;
 }
 
-/** The twelve command names (data-model §1; contracts/command-surface.md §1). */
+/**
+ * The command names (data-model §1; contracts/command-surface.md §1). Thirteen since
+ * feature 029 (additive §2 registration of `intent-release`, the 015 `--version`
+ * precedent — the frozen twelve are unchanged in name and order).
+ */
 export const COMMAND_NAMES = [
   "inventory",
   "discover-metadata",
@@ -39,6 +43,7 @@ export const COMMAND_NAMES = [
   "worker",
   "last-run",
   "rollback",
+  "intent-release",
 ] as const;
 
 export type CommandName = (typeof COMMAND_NAMES)[number];
@@ -144,6 +149,14 @@ export const COMMAND_REGISTRY: Readonly<Record<CommandName, CommandSpec>> = {
     "rollback",
     "reverse a journaled run: rollback [repo] <runId>",
     { min: 1, max: 2, noun: "runId" },
+  ),
+  // 029 T033 (additive, command-surface §2 precedent): the mutating operator release
+  // lane — a durable ledger append, never a tracker mutation. Exit codes unchanged.
+  "intent-release": spec(
+    "intent-release",
+    "release a contained zero-carrier intent for exactly one guarded retry: intent-release <intentId|taskUuid> [--reason <text>] [--json]",
+    { min: 1, max: 1, noun: "intentId|taskUuid" },
+    { reason: { kind: "value" }, json: { kind: "boolean" } },
   ),
 };
 

@@ -1,6 +1,6 @@
 /**
  * T004 [P] — argv parser unit tests (FR-001/FR-002, data-model §1, research R2).
- * Pure parser: twelve command names, per-command flag schema, complete-offender
+ * Pure parser: thirteen command names (029 adds intent-release), per-command flag schema, complete-offender
  * FR-002 rejection, byte-identical outcomes for identical argv (zero I/O).
  */
 import { test } from "node:test";
@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 
 import { parseInvocation, COMMAND_NAMES } from "../../src/cli/argv.js";
 
-const TWELVE = [
+const THIRTEEN = [
   "inventory",
   "discover-metadata",
   "plan",
@@ -21,6 +21,8 @@ const TWELVE = [
   "worker",
   "last-run",
   "rollback",
+  // 029 T033 (additive): the operator release lane.
+  "intent-release",
 ];
 
 function ok(argv: string[]) {
@@ -35,10 +37,16 @@ function fail(argv: string[]) {
   return result.failure;
 }
 
-test("the twelve command names parse", () => {
-  assert.deepEqual([...COMMAND_NAMES], TWELVE);
-  for (const command of TWELVE) {
-    const invocation = ok(command === "rollback" ? [command, "run-1"] : [command]);
+test("the thirteen command names parse", () => {
+  assert.deepEqual([...COMMAND_NAMES], THIRTEEN);
+  for (const command of THIRTEEN) {
+    const invocation = ok(
+      command === "rollback"
+        ? [command, "run-1"]
+        : command === "intent-release"
+          ? [command, "0a0b0c0d-2222-4000-8000-000000000029"]
+          : [command],
+    );
     assert.equal(invocation.command, command);
   }
 });

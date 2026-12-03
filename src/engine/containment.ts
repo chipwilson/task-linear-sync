@@ -12,25 +12,15 @@
  *  2. The `containments` report projection (C13.1) — escalation and accounting built
  *     from DURABLE ledger rows joined to the current plan: zero tracker reads, present
  *     iff ≥1 contained intent is observable, ABSENT (not empty) otherwise (FR-011).
- *  3. `releaseContainedIntent` (C14.3) — the single engine writer behind the
- *     `intent-release` command and the programmatic API: validates preconditions and
- *     performs ONE ledger append (C12.3). Zero tracker mutations, zero repository
- *     writes; honesty is untouched — the row stays contained until a gated apply
- *     honors the release exactly once (C12.3.2).
+ *  3. the C14.3 operator release surface lives in `release.ts` (single writer,
+ *     clean precondition diagnostics, ONE ledger append per explicit invocation).
  */
 import type { Plan, PlanTaskEntry } from "../domain/plan.js";
-import type { ContainmentEvidence, CreateIntent, UncontainmentTrigger } from "../domain/run-records.js";
+import type { CreateIntent, UncontainmentTrigger } from "../domain/run-records.js";
 import type { EngineDependencies } from "../ports/engine.js";
 import type { RunContainments } from "./report.js";
 import { normalizeTitle } from "../matching/normalize.js";
-import {
-  appendReleaseRecord,
-  listAllIntents,
-  listIntentsByTask,
-  pendingReleaseOf,
-  readCreateIntent,
-} from "../state/intent.js";
-import { EngineError } from "./errors.js";
+import { listAllIntents, pendingReleaseOf } from "../state/intent.js";
 
 // ─────────────────────────────── C14.1 — the pure trigger evaluator
 
@@ -264,85 +254,3 @@ export async function collectRunContainments(
   return buildContainmentsProjection(rows, plan);
 }
 
-// ─────────────────────────────── C14.3 — the operator release surface
-
-/** Result of a granted release: the durable pointers the CLI prints. */
-export interface ContainmentReleaseResult {
-  readonly intentId: string;
-  readonly releaseKey: string;
-  readonly actor: string;
-  readonly reason?: string;
-}
-
-/**
- * C14.3.4 — the ONE writer behind `intent-release` and the programmatic API (Principle
- * V: the CLI is a thin adapter, no divergent validation). Preconditions (C14.3.2, clean
- * diagnostics): the row exists; it carries the post-029 `containment` block; the class
- * is `zero-carrier`; the resolution is `permanently-contained`. Every explicit
- * invocation grants ONE cycle (a fresh idempotency key, C12.3.3 — a prior pending
- * release does not block a fresh invocation). ZERO tracker calls; ONE ledger append
- * (C12.3); the row stays contained until a gated apply honors the trigger (C14.3.3).
- */
-export async function releaseContainedIntent(
-  deps: EngineDependencies,
-  target: { intentId: string } | { taskUuid: string },
-  options: { actor: string; reason?: string } = { actor: "operator" },
-): Promise<ContainmentReleaseResult> {
-  let row: CreateIntent | null;
-  if ("intentId" in target) {
-    row = await readCreateIntent(deps.state, target.intentId);
-    if (row === null) throw new EngineError(`create intent '${target.intentId}' not found`);
-  } else {
-    const rows = await listIntentsByTask(deps.state, target.taskUuid);
-    row = rows.length > 0 ? rows[rows.length - 1]! : null; // newest first-containment row by durable order (C14.3.1)
-    if (row === null) throw new EngineError(`no create intent is recorded for task '${target.taskUuid}'`);
-  }
-  if (row.containment === undefined) {
-    throw new EngineError(
-      `create intent '${row.intentId}' is not a post-029 zero-carrier containment (no containment evidence recorded) — release refused`,
-    );
-  }
-  if (row.ambiguityClass !== "zero-carrier") {
-    throw new EngineError(
-      `create intent '${row.intentId}' is ${row.ambiguityClass ?? "unclassified"} — only zero-carrier containments are releasable (FR-010)`,
-    );
-  }
-  if (row.resolution !== "permanently-contained") {
-    throw new EngineError(
-      `create intent '${row.intentId}' is not permanently contained (resolution '${row.resolution ?? "(none)"}') — release refused`,
-    );
-  }
-  // Fresh explicit invocation ⇒ fresh grant key (C12.3.3); a prior un-honored release
-  // stays pending and the newest-wins pairing (pendingReleaseOf) honors exactly once.
-  const releaseKey = `${row.intentId}|release|${deps.clock.now().getTime()}|${(await releaseNonce(deps))}`;
-  const updated = await appendReleaseRecord(deps.state, row.intentId, {
-    idempotencyKey: releaseKey,
-    actor: options.actor,
-    ...(options.reason !== undefined ? { reason: options.reason } : {}),
-  });
-  return {
-    intentId: updated.intentId,
-    releaseKey,
-    actor: options.actor,
-    ...(options.reason !== undefined ? { reason: options.reason } : {}),
-  };
-}
-
-/**
- * Replay-distinctness nonce WITHOUT environment/randomness in the engine's pure
- * posture: the durable count of existing `release-recorded` entries — an explicit
- * second invocation always produces a distinct key, while tests stay deterministic.
- */
-async function releaseNonce(deps: EngineDependencies): Promise<number> {
-  // The caller's row is re-read inside appendReleaseRecord; counting from the listing is
-  // one extra local read, zero tracker calls.
-  let n = 0;
-  for (const row of await listAllIntents(deps.state)) {
-    for (const entry of row.trail ?? []) {
-      if ("kind" in entry && entry.kind === "release-recorded") n += 1;
-    }
-  }
-  return n;
-}
-
-export type { ContainmentEvidence };
