@@ -7,6 +7,8 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-03
+
 Feature 029 — **remediation path for permanently-contained zero-carrier
 ambiguity**. Positioned as a remediation follow-up to 0.12.0: it gives the
 frozen `contained-reambiguated` lane an honest exit without changing any
