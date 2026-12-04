@@ -1,0 +1,58 @@
+{
+  "$comment": "Schema authority: tests/helpers/engine-harness.ts header docblock. Placeholders only (Principle III). Feature 030 US1/T007 (quickstart Scenario 2, SC-002): singular/plural near-pair of feature identities. Plan: task/1.1 'Triage incoming pages' + tasks/1.1 'Review the queue'. ACME-1 is an orphan near-pair carrier titled 'task: Review the queue' with NO attachment — its feature component exists only through the exact decoration grammar (C15.1.1 fallback): 'task' !== 'tasks', an EXACT comparison with no similarity mercy. Pre-030 the title-contained leak (39 + same-project 10 = 49 ≥ plausible floor) makes the tasks task adopt ACME-1 and rewrite its title; the 030 gate skips the credit, the residual (10) sits below the floor, BOTH tasks create their own distinct canonical carriers, and ACME-1 stays untouched and unmapped.",
+  "name": "match-honesty-near-title-pair",
+  "clock": "2026-01-01T00:00:00.000Z",
+  "teams": [
+    {
+      "key": "TEAM-A",
+      "id": "ac000000-0000-4000-8000-000000000101",
+      "projects": [{ "id": "proj-alpha", "name": "Project Alpha" }],
+      "workflowStates": [
+        { "id": "ac000000-0000-4000-8000-000000000201", "name": "Backlog", "type": "backlog" },
+        { "id": "ac000000-0000-4000-8000-000000000202", "name": "Todo", "type": "todo" },
+        { "id": "ac000000-0000-4000-8000-000000000203", "name": "Done", "type": "completed" },
+        { "id": "ac000000-0000-4000-8000-000000000204", "name": "In Progress", "type": "started" },
+        { "id": "ac000000-0000-4000-8000-000000000205", "name": "Canceled", "type": "canceled" }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "ac000000-0000-4000-8000-000000000301",
+      "key": "ACME-1",
+      "teamKey": "TEAM-A",
+      "projectId": "proj-alpha",
+      "title": "task: Review the queue",
+      "description": "Near-pair carrier body — seeded text.\n",
+      "stateType": "todo",
+      "updatedAt": "2026-01-01T00:00:01.000Z"
+    }
+  ],
+  "attachments": [],
+  "config": {
+    "teams": {
+      "TEAM-A": {
+        "projects": ["proj-alpha"],
+        "workflowStates": {
+          "backlog": "Backlog",
+          "todo": "Todo",
+          "done": "Done",
+          "completedTypes": ["completed"],
+          "ignoredTypes": ["canceled", "duplicate"]
+        }
+      }
+    },
+    "projectByPath": [
+      { "prefix": "specs/task", "teamKey": "TEAM-A", "project": "proj-alpha" },
+      { "prefix": "specs/tasks", "teamKey": "TEAM-A", "project": "proj-alpha" }
+    ],
+    "defaultTeamKey": "TEAM-A",
+    "defaultProject": "proj-alpha",
+    "confirmationKey": "ACME",
+    "descriptionNormalizationProfile": "default",
+    "maxTaskIssueDepth": 64
+  },
+  "metadata": {
+    "scenario": "030 US1/T007 near-pair world: 'task' vs 'tasks' feature identities (exact comparison — no similarity). Pre-030 the containment leak pairs tasks/1.1 with the orphan near-twin carrier (49 ≥ floor) and rewrites its title; post-030 both plan tasks create their own distinct canonical carriers in one apply sequence and the orphan is never touched."
+  }
+}
