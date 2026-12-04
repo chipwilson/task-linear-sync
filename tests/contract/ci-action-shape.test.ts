@@ -2,7 +2,7 @@
  * T040 — `action.yml` shape contract (contracts/action.md §1–§5).
  *
  * A purpose-built minimal YAML reader (no YAML dependency) parses the
- * committed file: exact top-level strings, the EXACT fifteen inputs with
+ * committed file: exact top-level strings, the EXACT seventeen inputs with
  * their EXACT defaults, the EXACT six outputs, `runs.using: composite`,
  * bash steps, the `test -f` build guard, and the `dist/ci/main.js` entry.
  * No input may be named like a credential (§2: credentials are `env:`-only).
@@ -161,7 +161,7 @@ test("action-shape: exact top-level identity strings", () => {
   assert.match(description, /Zero tracker mutations, zero repository\s+writes, no apply or mutate mode\./);
 });
 
-test("action-shape: EXACTLY the fifteen inputs with EXACT defaults", () => {
+test("action-shape: EXACTLY the seventeen inputs with EXACT defaults", () => {
   const inputs = doc.map["inputs"];
   assert.ok(inputs && typeof inputs === "object");
   const expected: Readonly<Record<string, string>> = {
@@ -178,6 +178,9 @@ test("action-shape: EXACTLY the fifteen inputs with EXACT defaults", () => {
     // 029 C13.4 — condition (d) inputs (additive registration, defaults ON).
     "fail-on-contained": "true",
     "contained-threshold": "0",
+    // 030 C18.3.2 — condition (e) inputs (additive registration, defaults ON).
+    "fail-on-contained-multi": "true",
+    "contained-multi-threshold": "0",
     "protected-branches": "",
     branch: "",
     "auto-build": "true",

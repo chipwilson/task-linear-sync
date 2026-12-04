@@ -29,6 +29,12 @@ export interface EnforcementSettings {
   readonly failOnContained: boolean;
   /** 029 C13.4.3 — condition (d) strict-exceed threshold; default 0. */
   readonly containedThreshold: number;
+  /** 030 T038 (C18.3.2) — condition (e) toggle; default TRUE (omission gates exactly
+   *  like (d)). OPTIONAL on the type so pre-030 settings consumers keep compiling and
+   *  evaluating byte-stably (FR-013); {@link resolveSettings} always fills it. */
+  readonly failOnContainedMulti?: boolean;
+  /** 030 T038 (C18.3.2) — condition (e) strict-exceed threshold; default 0. */
+  readonly containedMultiThreshold?: number;
   readonly protectedBranches: readonly string[];
   readonly targetBranch: string | null;
 }
@@ -53,6 +59,8 @@ const ENV_BY_FLAG: Readonly<Record<string, string>> = {
   "drift-threshold": "TLS_CI_DRIFT_THRESHOLD",
   "fail-on-contained": "TLS_CI_FAIL_ON_CONTAINED",
   "contained-threshold": "TLS_CI_CONTAINED_THRESHOLD",
+  "fail-on-contained-multi": "TLS_CI_FAIL_ON_CONTAINED_MULTI",
+  "contained-multi-threshold": "TLS_CI_CONTAINED_MULTI_THRESHOLD",
   "protected-branches": "TLS_CI_PROTECTED_BRANCHES",
   branch: "TLS_CI_BRANCH",
 };
@@ -205,6 +213,10 @@ export function resolveSettings(input: RawSettingsInput = {}): EnforcementSettin
   // zero-carrier rows by default (research D7); opting out is explicit.
   const failOnContained = parseBool(problems, flags, env, "fail-on-contained", true);
   const containedThreshold = parseIntGE0(problems, flags, env, "contained-threshold", 0);
+  // 030 T038 (C18.3.2): condition (e) mirrors (d)'s posture — DEFAULT TRUE (omission
+  // gates), strict-exceed threshold default 0, standard flags > env > defaults merge.
+  const failOnContainedMulti = parseBool(problems, flags, env, "fail-on-contained-multi", true);
+  const containedMultiThreshold = parseIntGE0(problems, flags, env, "contained-multi-threshold", 0);
   const protectedBranches = resolveProtectedBranches(flags, env);
   const targetBranch = resolveTargetBranch(flags, env);
 
@@ -228,6 +240,8 @@ export function resolveSettings(input: RawSettingsInput = {}): EnforcementSettin
     driftThreshold,
     failOnContained,
     containedThreshold,
+    failOnContainedMulti,
+    containedMultiThreshold,
     protectedBranches,
     targetBranch,
   };

@@ -42,6 +42,12 @@ inputs:
   contained-threshold:
     description: "Condition (d) threshold (count exceeds to trigger)."
     default: "0"
+  fail-on-contained-multi:
+    description: "Condition (e): fail when contained multi-carrier intents EXCEED contained-multi-threshold. Explicit 'false' opts out."
+    default: "true"
+  contained-multi-threshold:
+    description: "Condition (e) threshold (count exceeds to trigger)."
+    default: "0"
   protected-branches:
     description: "CSV protected branch set for condition (b). Empty ⇒ GITHUB_BASE_REF fallback."
     default: ""
@@ -100,6 +106,8 @@ runs:
         IN_DRIFT_THRESHOLD: ${{ inputs.drift-threshold }}
         IN_FAIL_ON_CONTAINED: ${{ inputs.fail-on-contained }}
         IN_CONTAINED_THRESHOLD: ${{ inputs.contained-threshold }}
+        IN_FAIL_ON_CONTAINED_MULTI: ${{ inputs.fail-on-contained-multi }}
+        IN_CONTAINED_MULTI_THRESHOLD: ${{ inputs.contained-multi-threshold }}
         IN_PROTECTED_BRANCHES: ${{ inputs.protected-branches }}
         IN_BRANCH: ${{ inputs.branch }}
       run: |
@@ -116,6 +124,8 @@ runs:
         [ "$IN_DRIFT_THRESHOLD" = "0" ] || args+=(--drift-threshold "$IN_DRIFT_THRESHOLD")
         [ "$IN_FAIL_ON_CONTAINED" = "true" ] || args+=(--fail-on-contained "$IN_FAIL_ON_CONTAINED")
         [ "$IN_CONTAINED_THRESHOLD" = "0" ] || args+=(--contained-threshold "$IN_CONTAINED_THRESHOLD")
+        [ "$IN_FAIL_ON_CONTAINED_MULTI" = "true" ] || args+=(--fail-on-contained-multi "$IN_FAIL_ON_CONTAINED_MULTI")
+        [ "$IN_CONTAINED_MULTI_THRESHOLD" = "0" ] || args+=(--contained-multi-threshold "$IN_CONTAINED_MULTI_THRESHOLD")
         [ "$IN_PROTECTED_BRANCHES" = "" ] || args+=(--protected-branches "$IN_PROTECTED_BRANCHES")
         [ "$IN_BRANCH" = "" ] || args+=(--branch "$IN_BRANCH")
         node "$ACTION_ROOT/dist/ci/main.js" "${args[@]}"

@@ -12,14 +12,17 @@ export type ConditionId =
   | "unmapped-high-confidence"
   | "unresolved-conflict-block"
   | "spec-drift"
-  | "contained-zero-carrier";
+  | "contained-zero-carrier"
+  /** 030 T038 (C18.3) — joins the stable order AFTER (d). */
+  | "contained-multi-carrier";
 
-/** Stable display/output order (a)(b)(c)(d) — the summary joins in this order. */
+/** Stable display/output order (a)(b)(c)(d)(e) — the summary joins in this order. */
 export const CONDITION_IDS: readonly ConditionId[] = [
   "unmapped-high-confidence",
   "unresolved-conflict-block",
   "spec-drift",
   "contained-zero-carrier",
+  "contained-multi-carrier",
 ];
 
 export interface ConditionCounts {
@@ -28,6 +31,8 @@ export interface ConditionCounts {
   readonly specDrift: number;
   /** 029 C13.4.2 — `containments.byClass["zero-carrier"]` (absent projection ⇒ 0). */
   readonly containedZeroCarrier: number;
+  /** 030 C18.3.1 — `containments.byClass["multi-carrier"]` (absent projection ⇒ 0). */
+  readonly containedMultiCarrier: number;
 }
 
 export interface TriggeredCondition {
@@ -53,6 +58,8 @@ export type ConditionSettings = Pick<
   | "driftThreshold"
   | "failOnContained"
   | "containedThreshold"
+  | "failOnContainedMulti"
+  | "containedMultiThreshold"
   | "protectedBranches"
   | "targetBranch"
 >;
@@ -93,6 +100,7 @@ export function evaluateConditions(
     unresolvedConflictBlocks,
     specDrift,
     containedZeroCarrier: report.containedZeroCarrier ?? 0,
+    containedMultiCarrier: report.containedMultiCarrier ?? 0,
   };
 
   // R6 classification: possible only with a known target AND a non-empty protected set.
@@ -116,6 +124,13 @@ export function evaluateConditions(
   // pinned to (a)(b)(c) parse unchanged).
   if (settings.failOnContained && counts.containedZeroCarrier > settings.containedThreshold) {
     triggered.push({ condition: "contained-zero-carrier", count: counts.containedZeroCarrier });
+  }
+  // (e) 030 C18.3.1 — the ONLY addition to the table: purely multi-carrier-scoped
+  // (`byClass["multi-carrier"]` vs its own threshold), counted ALWAYS, triggered
+  // enabled-only. (d)'s predicate and payload above are byte-stable (FR-013); a
+  // settings object without the (e) keys keeps 029's default posture (gated).
+  if ((settings.failOnContainedMulti ?? true) && counts.containedMultiCarrier > (settings.containedMultiThreshold ?? 0)) {
+    triggered.push({ condition: "contained-multi-carrier", count: counts.containedMultiCarrier });
   }
 
   return { counts, triggered, protectionSkipped };
