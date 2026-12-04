@@ -25,7 +25,7 @@ Single package at repository root: `src/`, `tests/`, `docs/` — per plan.md "Pr
 
 **Purpose**: Baseline verification on the 0.13.0 / feature-029 base (research D1) — zero new runtime dependencies, all test tiers already exist
 
-- [ ] T001 Baseline check: `npm ci && npm run build && node scripts/run-tests.mjs --all` — record the green baseline; confirm retained 0.13.0 contract fixtures live under `tests/fixtures/reports/` (the 029 additivity suites are the byte-diff reference for C18.4.1)
+- [X] T001 Baseline check: `npm ci && npm run build && node scripts/run-tests.mjs --all` — record the green baseline; confirm retained 0.13.0 contract fixtures live under `tests/fixtures/reports/` (the 029 additivity suites are the byte-diff reference for C18.4.1)
 
 ---
 
