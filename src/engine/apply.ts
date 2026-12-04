@@ -104,6 +104,16 @@ import { parseTaskFile, renderTaskLines, type LineAssignment } from "../parsing/
 import { resolveRouting } from "../routing/index.js";
 import type { RoutingResolution } from "../domain/routing.js";
 import { canonicalAttachmentUrl } from "../urls/attachment-url.js";
+// 030 T018/T019 (contract C16): the shared carrier-uniqueness gate + per-run claim registry.
+import type { CarrierGateObservation, CarrierGateRunState } from "./dispatch-gate.js";
+import {
+  carrierGateKey,
+  checkCarrierGate,
+  claimDispatch,
+  newCarrierGateRunState,
+  releaseDispatchClaim,
+} from "./dispatch-gate.js";
+import { normalizeTitle } from "../matching/normalize.js";
 import {
   newReAmbiguityRunState,
   recognizeGuardedAmbiguity,
@@ -273,6 +283,13 @@ interface RunContext {
    * appended to the row's trail once the cycle resolves (C12.4). Never persisted.
    */
   retryCycles: Map<string, UncontainmentTrigger>;
+  /**
+   * 030 C16 — per-run carrier-uniqueness state: the observation ledger (seeded once
+   * from the run's fresh tracker scan — observations ALREADY made, zero added requests)
+   * + the dispatch-claim registry (keyed by canonical title, C16.2.1). Lives for the
+   * run; never persisted; zero cross-run coupling (Principle IV).
+   */
+  gate: CarrierGateRunState<IssueView>;
 }
 
 /**
@@ -432,6 +449,9 @@ async function runUnderLock(
     });
   }
 
+  const gate = newCarrierGateRunState<IssueView>();
+  gate.observations.push(...derived.gateObservations);
+
   const context: RunContext = {
     deps,
     options,
@@ -460,6 +480,7 @@ async function runUnderLock(
     reambig: newReAmbiguityRunState(),
     containedSightings: new Map(),
     retryCycles: new Map(),
+    gate,
   };
   const ledger = buildLedger(planned.ops);
 
@@ -560,6 +581,7 @@ interface DerivedSide {
   readonly snapshot: ReadonlyArray<TeamMetadataCollections>;
   readonly fileHashes: Record<string, string>;
   readonly canonicalPrior: Map<string, AttachmentMetadata | null>;
+  readonly gateObservations: readonly CarrierGateObservation<IssueView>[];
 }
 
 async function deriveFlows(
@@ -669,6 +691,21 @@ async function deriveFlows(
   const storeFile = await readCheckpointStore(deps.state);
   const snapshot = await deps.port.discoverMetadata(Object.keys(config.teams));
 
+  // 030 T019 (C16.1.1) — carrier observations the run has ALREADY made: every scanned
+  // issue, carrying the fresh match's ownership attribution (a carrier PAIRED to another
+  // plan task is that task's legitimate sibling carrier; unmapped or self-paired issues
+  // with a colliding canonical title block a create for that title). Zero added tracker
+  // requests — this reads nothing beyond the scan and matching above.
+  const taskByIssueId = new Map(matching.matches.map((m) => [m.issueId, m.taskUuid]));
+  const gateObservations: CarrierGateObservation<IssueView>[] = issues.map((issue) => ({
+    issueId: issue.id,
+    teamKey: issue.teamKey,
+    projectId: issue.projectId,
+    title: issue.title,
+    ...(taskByIssueId.has(issue.id) ? { pairedTaskUuid: taskByIssueId.get(issue.id) } : {}),
+    detail: issue,
+  }));
+
   const flows: TaskFlow[] = units.map((unit) => {
     const entry = plan.entries.find((e) => e.taskUuid === unit.task.stableUuid)!;
     const match = matchByTaskUuid.get(unit.task.stableUuid);
@@ -692,7 +729,7 @@ async function deriveFlows(
       completionValidationFailed: entry.reasons.includes("validation:completion-state"),
     };
   });
-  return { flows, snapshot, fileHashes, canonicalPrior };
+  return { flows, snapshot, fileHashes, canonicalPrior, gateObservations };
 }
 
 function issueScope(deps: EngineDependencies): IssueScope {
@@ -1184,6 +1221,117 @@ async function runCreateFlow(context: RunContext, flow: TaskFlow, ledger: StepLe
   await dispatchCreateAttempt(context, flow, intent, ledger, stateResolution.stateType, false);
 }
 
+// ────────────────────────── 030 carrier-uniqueness gate wiring (T019, contract C16)
+
+/** Resolve a routing project identity (id OR name) to the issue-side project id. */
+function gateProjectId(context: RunContext, teamKey: string, projectIdentity: string): string {
+  for (const team of context.snapshot) {
+    if (team.teamKey !== teamKey) continue;
+    if (team.projects.some((p) => p.id === projectIdentity)) return projectIdentity;
+    const byName = team.projects.find((p) => p.name === projectIdentity);
+    if (byName !== undefined) return byName.id;
+  }
+  return projectIdentity;
+}
+
+/**
+ * The shared gate call (C16.1.2): EVERY dispatch leg evaluates the SAME pure function
+ * over this run's observation ledger + claim registry. The registry key and the gate
+ * input share the `(targetTeamKey, targetProject, normalizeTitle(presentedTitle))` form
+ * (C16.2.1).
+ */
+function evaluateCarrierGate(
+  context: RunContext,
+  flow: TaskFlow,
+  intent: CreateIntent,
+):
+  | { readonly blocked: false; readonly key: string }
+  | { readonly blocked: true; readonly key: string; readonly carriers: readonly CarrierGateObservation<IssueView>[]; readonly claimed: boolean } {
+  const project = gateProjectId(context, intent.targetTeamKey, intent.targetProject);
+  const normalized = normalizeTitle(flow.presentedTitle);
+  const key = carrierGateKey(intent.targetTeamKey, project, normalized);
+  const decision = checkCarrierGate<IssueView>(context.gate.observations, context.gate.claims, {
+    teamKey: intent.targetTeamKey,
+    project,
+    normalizedPresentedTitle: normalized,
+    taskUuid: flow.task.stableUuid,
+  });
+  return decision.decision === "allow"
+    ? { blocked: false, key }
+    : { blocked: true, key, carriers: decision.carriers, claimed: decision.claimed };
+}
+
+/**
+ * C16.1.3 + C16.4.2 (T020 audit) — a blocked dispatch follows ORDINARY classification
+ * through the EXISTING vocabularies only: exactly one observed carrier → adopt (the same
+ * landing posture and terminal writes as the 027 reconcile adoption); ≥2 → multi-carrier
+ * permanent containment (the 027/029 posture, never winner-picking); claim-only block →
+ * the 029 zero-carrier re-resolvable posture. No new report field, finding kind, or exit
+ * code — the row surfaces through the same cells, degradations, and containment entries.
+ */
+async function gateBlockDisposition(
+  context: RunContext,
+  flow: TaskFlow,
+  intent: CreateIntent,
+  ledger: StepLedger,
+  carriers: readonly CarrierGateObservation<IssueView>[],
+): Promise<void> {
+  const uuid = flow.task.stableUuid;
+  if (carriers.length === 1) {
+    const observed = carriers[0]!;
+    const carrier = (await context.deps.port.getIssue(observed.issueId)) ?? observed.detail!;
+    await updateCreateIntentStatus(context.deps.state, intent.intentId, "confirmed-created");
+    await landIssue(context, flow, carrier, intent.intentId, ledger, true);
+    context.outcomes.set(uuid, {
+      taskUuid: uuid,
+      decision: "create",
+      status: "applied",
+      issueId: carrier.id,
+      detail: "create refused at the dispatch gate — exactly one carrier observed for the canonical title, adopted with no create (030 C16.1.3)",
+    });
+    return;
+  }
+  if (carriers.length >= 2) {
+    const detail = indeterminateDetail(carriers.length, "create");
+    await transitionCreateIntent(
+      context.deps.state,
+      intent.intentId,
+      {
+        status: "indeterminate",
+        ambiguityClass: "multi-carrier",
+        resolution: "permanently-contained",
+        ambiguityCause: detail,
+      },
+      {
+        kind: "classified",
+        cause: `record-time class multi-carrier — the dispatch gate observed ${String(carriers.length)} carriers for the canonical title: duplicate hazard, permanently contained (US3)`,
+      },
+    );
+    noteContained(context, uuid, intent.intentId, "multi-carrier");
+    context.outcomes.set(uuid, { taskUuid: uuid, decision: "create", status: "failed", detail });
+    return;
+  }
+  // Claim-only block (C16.2.2): this run already dispatched a create for the canonical
+  // title — the second claimer routes to the 029 zero-carrier path; a later run
+  // re-observes (the registry is per-run, zero cross-run coupling, C16.2.1).
+  const detail = indeterminateDetail(0, "create");
+  await transitionCreateIntent(
+    context.deps.state,
+    intent.intentId,
+    {
+      status: "indeterminate",
+      ambiguityClass: "zero-carrier",
+      resolution: "re-resolvable",
+      ambiguityCause: detail,
+    },
+    {
+      kind: "classified",
+      cause: "the canonical title is already claimed by a create dispatched this run (030 C16.2.2) — re-resolvable on a later gated run (US1/US2)",
+    },
+  );
+  context.outcomes.set(uuid, { taskUuid: uuid, decision: "create", status: "failed", detail });
+}
+
 /**
  * 027 — the single-attempt create posture, shared by the fresh path and the guarded
  * re-dispatch (C2.3 step 5): (b) EXACTLY ONE `createIssue` (never retried), then (c)
@@ -1202,6 +1350,17 @@ async function dispatchCreateAttempt(
   bornOfGuardedAttempt: boolean,
 ): Promise<void> {
   const uuid = flow.task.stableUuid;
+
+  // 030 T019 (C16.1.2a/d) — the SAME gate before EVERY `issueCreate`: it covers the
+  // first create of a flow and the spawned-intent landing (both dispatch through this
+  // function). Claim BEFORE dispatch so a same-run double-dispatch is structurally
+  // impossible (C16.2.2); a definite nothing-landed outcome releases the claim again.
+  const gate = evaluateCarrierGate(context, flow, intent);
+  if (gate.blocked) {
+    await gateBlockDisposition(context, flow, intent, ledger, gate.carriers);
+    return;
+  }
+  claimDispatch(context.gate.claims, gate.key, intent.intentId);
 
   let view: IssueView | null = null;
   try {
@@ -1235,6 +1394,10 @@ async function dispatchCreateAttempt(
         await updateCreateIntentStatus(context.deps.state, intent.intentId, "failed");
       }
       context.outcomes.set(uuid, { taskUuid: uuid, decision: "create", status: "failed", detail });
+      // 030 C16.2 — nothing was dispatched: release this run's canonical-title claim so
+      // a later legitimate dispatch of the same title (e.g. a sibling task) is not
+      // falsely blocked by a create that never existed.
+      releaseDispatchClaim(context.gate.claims, gate.key, intent.intentId);
       return;
     }
     view = null; // The outcome is UNKNOWN (crash window) — reconcile, never re-attempt.
@@ -1375,6 +1538,10 @@ async function dispatchCreateAttempt(
       // "annotated" cannot occur for a zero-carrier observation; defensive fall-through.
     }
   }
+  // 030 C16.2 — a record-time ZERO-carrier observation proves nothing landed: release
+  // this run's canonical-title claim (the frozen 029 sibling law needs a later create of
+  // the same canonical title to proceed). Unproven outcomes keep the claim (C16.1.4).
+  if (probe.carriers.length === 0) releaseDispatchClaim(context.gate.claims, gate.key, intent.intentId);
   const detail = indeterminateDetail(probe.carriers.length, "create");
   await transitionCreateIntent(
     context.deps.state,
@@ -1797,6 +1964,37 @@ async function reResolvableCreatePipeline(
       decision: "create",
       status: "failed",
       detail: indeterminateDetail(recheck.carriers.length, "prior create"),
+    });
+    return true;
+  }
+  // 030 T019(b) (C16.1.2b/c) — the SHARED gate now adjudicates the guarded re-dispatch
+  // in place of the ad-hoc per-leg carrier-existence re-check: the dispatch is judged
+  // against ALL of this run's carrier observations (the fresh scan + match attribution)
+  // and the run's claim registry, not only the identity-only re-check. On block the row
+  // follows ORDINARY classification (C16.1.3): exactly one carrier → adopt, ≥2 →
+  // multi-carrier containment, claim-only → containment with the grant spent —
+  // existing vocabularies only (C16.4.2), zero added tracker requests.
+  const gate = evaluateCarrierGate(context, flow, row);
+  if (gate.blocked) {
+    if (gate.carriers.length === 1) {
+      const observed = gate.carriers[0]!;
+      const carrier = (await context.deps.port.getIssue(observed.issueId)) ?? observed.detail!;
+      await adoptReResolvedCarrier(context, flow, row, carrier, ledger, "carrier-uniqueness gate");
+      return true;
+    }
+    const count = Math.max(gate.carriers.length, 1);
+    await containReResolvedObservation(
+      context,
+      row,
+      gate.carriers.length >= 2
+        ? `carrier-uniqueness gate observed ${String(count)} carriers sharing the canonical identity — no dispatch (030 C16.1.3, FR-006)`
+        : "the canonical title is already claimed by a create dispatched this run — no dispatch (030 C16.2.2)",
+    );
+    context.outcomes.set(uuid, {
+      taskUuid: uuid,
+      decision: "create",
+      status: "failed",
+      detail: indeterminateDetail(count, "prior create"),
     });
     return true;
   }

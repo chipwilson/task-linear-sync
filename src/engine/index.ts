@@ -135,6 +135,23 @@ export {
 export { buildSyncPlan } from "./build.js";
 export { applySyncPlan } from "./apply.js";
 export { rollbackRun } from "./rollback.js";
+// 030 (T018, contract C16): the shared pre-create carrier-uniqueness gate + per-run
+// dispatch-claim registry (pure decision function + per-run state helpers).
+export type {
+  CarrierGateObservation,
+  CarrierGateInput,
+  CarrierGateDecision,
+  CarrierGateRunState,
+  DispatchClaim,
+} from "./dispatch-gate.js";
+export {
+  checkCarrierGate,
+  carrierGateKey,
+  canonicalTitleOf,
+  claimDispatch,
+  releaseDispatchClaim,
+  newCarrierGateRunState,
+} from "./dispatch-gate.js";
 // 029 T032 (C14.3) — the operator release surface: the single programmatic API
 // behind `intent-release` (precondition diagnostics, ONE ledger append, zero tracker
 // calls — the next applying run honors the grant exactly once).
