@@ -16,7 +16,7 @@
  *     clean precondition diagnostics, ONE ledger append per explicit invocation).
  */
 import type { Plan, PlanTaskEntry } from "../domain/plan.js";
-import type { CreateIntent, UncontainmentTrigger } from "../domain/run-records.js";
+import type { ContainmentCarrier, ContainmentEvidence, CreateIntent, UncontainmentTrigger } from "../domain/run-records.js";
 import type { EngineDependencies } from "../ports/engine.js";
 import type { RunContainments } from "./report.js";
 import { normalizeTitle } from "../matching/normalize.js";
@@ -49,16 +49,47 @@ function matchingNorm(entry: CurrentPlanDerivedTitle): string {
   return normalizeTitle(entry.title, entry.featureName !== undefined ? { featureName: entry.featureName } : {});
 }
 
-/** Newest stored collision snapshot (C12.4.2): the latest `retry-cycle-recontained`
- *  evidence wins; else the first containment's frozen titles. */
-function newestSnapshot(row: CreateIntent): readonly string[] | undefined {
-  let latest: readonly string[] | undefined;
+/**
+ * 030 (V3, C17.1.2) — the row's NEWEST evidence snapshot: `class` plus collision
+ * titles plus the carrier set. Eligibility and escalation read THIS, never the
+ * frozen top-level block (029 FR-005 discipline, widened for the multi-carrier
+ * evidence). `carriers` is present only on multi-carrier snapshots (V1).
+ */
+export interface NewestContainmentSnapshot {
+  readonly class: "zero-carrier" | "multi-carrier";
+  readonly collisionTitles: readonly string[];
+  readonly carriers?: readonly ContainmentCarrier[];
+}
+
+/** Snapshot view of one stored `ContainmentEvidence` (absent ⇒ omitted, never `undefined` keys). */
+function snapshotOf(evidence: ContainmentEvidence): NewestContainmentSnapshot {
+  return {
+    class: evidence.class,
+    collisionTitles: evidence.collisionTitles,
+    ...(evidence.carriers !== undefined ? { carriers: evidence.carriers } : {}),
+  };
+}
+
+/** Shared newest-first resolution (one rule for both accessors): the LATEST
+ *  `retry-cycle-recontained` evidence wins, then a `reclassified-zero-carrier`
+ *  entry (C17.5/§3 — from it on the newest snapshot is zero-carrier, no carriers),
+ *  else the first containment's frozen block; undefined for legacy rows. */
+function newestEvidenceSnapshot(row: CreateIntent): NewestContainmentSnapshot | undefined {
+  let latest: NewestContainmentSnapshot | undefined;
   for (const entry of row.trail ?? []) {
     if ("kind" in entry && entry.kind === "retry-cycle-recontained" && entry.evidence !== undefined) {
-      latest = entry.evidence.collisionTitles;
+      latest = snapshotOf(entry.evidence);
+    } else if ("kind" in entry && entry.kind === "reclassified-zero-carrier") {
+      latest = { class: "zero-carrier", collisionTitles: entry.evidence.collisionTitles };
     }
   }
-  return latest ?? row.containment?.collisionTitles;
+  return latest ?? (row.containment !== undefined ? snapshotOf(row.containment) : undefined);
+}
+
+/** Newest stored evidence snapshot for the evaluator lane (C12.4.2/C14.1, 030-widened):
+ *  resolves `class` AND `carriers` from the newest trail snapshot when present. */
+export function newestSnapshot(row: CreateIntent): NewestContainmentSnapshot | undefined {
+  return newestEvidenceSnapshot(row);
 }
 
 /** True when the row's RECORDED evidence shows a standing collision: the newest
@@ -68,7 +99,7 @@ function newestSnapshot(row: CreateIntent): readonly string[] | undefined {
  *  edit cannot have REMOVED one — evidence-change never applies (clarification Q1: the
  *  trigger is the collision's disappearance, not its absence). */
 function recordedCollision(row: CreateIntent): boolean {
-  return (newestSnapshot(row)?.length ?? 0) > 0;
+  return (newestSnapshot(row)?.collisionTitles.length ?? 0) > 0;
 }
 
 /**
@@ -154,17 +185,11 @@ export function planDerivedTitles(plan: Plan): CurrentPlanDerivedTitle[] {
 
 // ─────────────────────────────── C13.1 — the `containments` projection
 
-/** Newest collision snapshot for escalation (C12.4.2/C13.1.3): the LATEST
- *  `retry-cycle-recontained` entry carrying evidence wins; otherwise the first
- *  containment's frozen titles. Undefined for legacy rows without stored evidence. */
-function newestCollisionSnapshot(row: CreateIntent): readonly string[] | undefined {
-  let latest: readonly string[] | undefined;
-  for (const entry of row.trail ?? []) {
-    if ("kind" in entry && entry.kind === "retry-cycle-recontained" && entry.evidence !== undefined) {
-      latest = entry.evidence.collisionTitles;
-    }
-  }
-  return latest ?? row.containment?.collisionTitles;
+/** Newest collision snapshot for escalation (C12.4.2/C13.1.3, 030-widened): same
+ *  newest-first rule as `newestSnapshot` — `class` and `carriers` resolve from the
+ *  newest trail snapshot when present. Undefined for legacy rows without stored evidence. */
+export function newestCollisionSnapshot(row: CreateIntent): NewestContainmentSnapshot | undefined {
+  return newestEvidenceSnapshot(row);
 }
 
 /** Remediation paths ACTUALLY available (C13.1.4): both for post-029 zero-carrier rows;
@@ -183,7 +208,7 @@ function containmentEntryOf(
   plan: Plan,
 ): RunContainments["entries"][number] {
   const entry = plan.entries.find((e) => e.taskUuid === row.taskUuid);
-  const titles = newestCollisionSnapshot(row);
+  const titles = newestCollisionSnapshot(row)?.collisionTitles;
   const storedRef = row.containment?.planRef;
   const file = entry?.filePath ?? storedRef?.file;
   const line = storedRef?.line;

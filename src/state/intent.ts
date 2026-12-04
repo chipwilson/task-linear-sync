@@ -23,11 +23,13 @@ import type { StateStore } from "./paths.js";
 
 export type {
   AlternateChannelAttempt,
+  ContainmentCarrier,
   ContainmentEvidence,
   CreateIntent,
   CreateIntentStatus,
   CreateIntentTrailEntry,
   ReAmbiguityTrailEntry,
+  ReclassifiedZeroCarrierTrailEntry,
 } from "../domain/run-records.js";
 
 const intentRel = (intentId: string): string => `intents/${intentId}.json`;

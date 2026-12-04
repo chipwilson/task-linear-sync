@@ -9,12 +9,20 @@
  *      (data-model §2), while `ambiguityCause` prose stays exactly as 028 wrote it (D2);
  *  (b) V1 — non-zero-carrier terminations never gain the block (multi-carrier via the
  *      alternate channel, C11.3.2; search-failure annotation path, D2).
+ *
+ * Feature 030 (T004) extends the file with the NEWEST-SNAPSHOT evidence accessors
+ * (V3/C17.1.2): `newestSnapshot`/`newestCollisionSnapshot` resolve `class` AND
+ * `carriers` from the newest trail snapshot when present; the top-level `containment`
+ * stays first-containment history, never re-pointed; a `reclassified-zero-carrier`
+ * entry makes the newest snapshot zero-carrier (§3, without `carriers`); zero-carrier
+ * snapshots never carry `carriers` (V1).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import type { Plan } from "task-linear-sync/domain";
 import type { IssueCandidate, IssueView } from "task-linear-sync/ports";
-import type { CreateIntent } from "task-linear-sync/state";
+import type { ContainmentEvidence, CreateIntent, CreateIntentTrailEntry } from "task-linear-sync/state";
 import {
   writeCreateIntentBeforeAttempt,
   transitionCreateIntent,
@@ -222,4 +230,137 @@ test("V1 — a search-failure annotation (never terminates) never gains the bloc
   } finally {
     await w.dispose();
   }
+});
+
+// ───────────────── 030 (T004) — newest-snapshot evidence accessors (V3 / C17.1.2 / §3)
+
+import { buildContainmentsProjection, newestCollisionSnapshot, newestSnapshot } from "../../src/engine/containment.js";
+
+const T004_UUID = "0a0b0c0d-3030-4000-8000-000000000030";
+
+const FIRST_MC: ContainmentEvidence = {
+  class: "multi-carrier",
+  dispatchedTitle: "Collide: reconcile the ledger",
+  collisionTitles: ["collide: reconcile the ledger"],
+  carriers: [
+    { issueId: "iss-proj-10", issueKey: "PROJ-10", title: "Collide: reconcile the ledger" },
+    { issueKey: "PROJ-9", title: "Collide: reconcile the ledger" },
+  ],
+  planRef: { taskUuid: T004_UUID, file: "specs/sync-demo/tasks.md", line: 4 },
+  containedAt: "2026-12-04T09:00:00.000Z",
+  containedRunId: "run-030-a",
+};
+
+const FRESH_MC: ContainmentEvidence = {
+  ...FIRST_MC,
+  collisionTitles: ["collide: audit the ledger"],
+  carriers: [
+    { issueId: "iss-proj-12", issueKey: "PROJ-12", title: "Collide: audit the ledger" },
+    { issueKey: "PROJ-7", title: "Collide: audit the ledger" },
+  ],
+  containedRunId: "run-030-b",
+};
+
+const ZERO_BLOCK: ContainmentEvidence = {
+  class: "zero-carrier",
+  dispatchedTitle: "Collide: reconcile the ledger",
+  collisionTitles: ["collide: audit the ledger", "collide: reconcile the ledger"],
+  planRef: { taskUuid: T004_UUID, file: "specs/sync-demo/tasks.md", line: 4 },
+  containedAt: "2026-12-04T09:00:00.000Z",
+  containedRunId: "run-030-a",
+};
+
+/** Hand-built contained row (hermetic, zero I/O — the containment-projection idiom). */
+function contained030Row(trail: readonly CreateIntentTrailEntry[], block: ContainmentEvidence | undefined): CreateIntent {
+  return {
+    intentId: "int-030-t004",
+    runId: "run-030-a",
+    taskUuid: T004_UUID,
+    targetTeamKey: "TEAM-A",
+    targetProject: "proj-alpha",
+    status: "indeterminate",
+    createdAt: "2026-12-04T09:00:00.000Z",
+    updatedAt: "2026-12-04T09:00:00.000Z",
+    ambiguityClass: block?.class ?? "multi-carrier",
+    resolution: "permanently-contained",
+    ambiguityCause: "hand-built fixture",
+    ...(block !== undefined ? { terminal: "contained-reambiguated" as const, containment: block } : {}),
+    ...(trail.length > 0 ? { trail } : {}),
+  };
+}
+
+const planWith = (): Plan =>
+  ({
+    entries: [{ taskUuid: T004_UUID, localTaskId: "1.1", filePath: "specs/sync-demo/tasks.md", desiredTitle: "Collide: reconcile the ledger" }],
+  }) as unknown as Plan;
+
+test("030 T004 — the NEWEST trail snapshot governs: class and carriers resolve newest-first; the first containment is never re-pointed (V3/C17.1.2)", () => {
+  const recontained: CreateIntentTrailEntry = {
+    kind: "retry-cycle-recontained",
+    seq: 1,
+    at: "2026-12-04T10:00:00.000Z",
+    trigger: "evidence-change",
+    runId: "run-030-b",
+    evidence: FRESH_MC,
+  };
+  const row = contained030Row([recontained], FIRST_MC);
+
+  // Newest snapshot WINS: class + carriers come from the FRESH trail snapshot.
+  const snap = newestSnapshot(row);
+  assert.ok(snap !== undefined);
+  assert.equal(snap.class, "multi-carrier");
+  assert.deepEqual([...snap.collisionTitles], [...FRESH_MC.collisionTitles], "newest collision titles win");
+  assert.deepEqual([...snap.carriers!], [...FRESH_MC.carriers!], "carriers resolve from the newest trail snapshot");
+
+  // Escalation reads the newest snapshot too (C12.4.2/C13.1.3 discipline preserved).
+  const collision = newestCollisionSnapshot(row);
+  assert.deepEqual([...(collision?.collisionTitles ?? [])], [...FRESH_MC.collisionTitles]);
+  const projection = buildContainmentsProjection([row], planWith());
+  assert.deepEqual([...(projection?.entries[0]?.conflictingTitles ?? [])], [...FRESH_MC.collisionTitles], "escalation names the NEWEST snapshot");
+
+  // V3 — the top-level block stays first-containment history, never re-pointed.
+  assert.deepEqual(row.containment, FIRST_MC);
+  assert.deepEqual([...(newestSnapshot(contained030Row([], FIRST_MC))?.carriers ?? [])], [...FIRST_MC.carriers!], "absent trail snapshots ⇒ the first-containment block resolves");
+});
+
+test("030 §3 / C17.5 — a reclassified-zero-carrier trail entry makes the newest snapshot zero-carrier, WITHOUT carriers", () => {
+  const trail: CreateIntentTrailEntry[] = [
+    { kind: "retry-cycle-recontained", seq: 1, at: "2026-12-04T10:00:00.000Z", trigger: "evidence-change", runId: "run-030-b", evidence: FRESH_MC },
+    {
+      kind: "reclassified-zero-carrier",
+      seq: 2,
+      at: "2026-12-04T11:00:00.000Z",
+      runId: "run-030-c",
+      idempotencyKey: "int-030-t004|run-030-c",
+      evidence: {
+        absentCarrierKeys: ["PROJ-12", "PROJ-7"],
+        collisionTitles: ["collide: audit the ledger"],
+        currentTitle: "Collide: reconcile the ledger",
+      },
+    },
+  ];
+  const row = contained030Row(trail, FIRST_MC);
+
+  const snap = newestSnapshot(row);
+  assert.ok(snap !== undefined);
+  assert.equal(snap.class, "zero-carrier", "after the reclassification the NEWEST snapshot is zero-carrier (§3)");
+  assert.equal(snap.carriers, undefined, "zero-carrier snapshots never carry carriers (V1)");
+  assert.deepEqual([...snap.collisionTitles], ["collide: audit the ledger"], "the fresh zero-carrier evidence snapshot wins");
+
+  // V3/V4 — the transition read nothing away: the block and row body stay frozen history.
+  assert.deepEqual(row.containment, FIRST_MC, "the first containment is never re-pointed");
+  assert.equal(row.ambiguityClass, "multi-carrier", "V4 — row body class stays recorded history; the class of record lives in the newest snapshot");
+});
+
+test("030 V1 — zero-carrier snapshots never carry carriers; a legacy row without evidence resolves NO snapshot", () => {
+  const zero = contained030Row([], ZERO_BLOCK);
+  const snap = newestSnapshot(zero);
+  assert.equal(snap?.class, "zero-carrier");
+  assert.equal(snap?.carriers, undefined, "V1 — zero-carrier snapshots never carry carriers");
+  assert.deepEqual([...(snap?.collisionTitles ?? [])], [...ZERO_BLOCK.collisionTitles]);
+
+  // Legacy (pre-029) row: no block, no evidence trail — nothing to escalate on (V2 posture).
+  const legacy = contained030Row([], undefined);
+  assert.equal(newestSnapshot(legacy), undefined);
+  assert.equal(newestCollisionSnapshot(legacy), undefined);
 });

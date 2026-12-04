@@ -7,6 +7,15 @@
  *
  * Writer mechanics are pinned by the un-containment-writer unit test (T019) and the
  * e2e release test (T030); this contract pins the durable SHAPE and the era discipline.
+ *
+ * Feature 030 (T002) extends this file with the C17.1 additive shapes: the widened
+ * `ContainmentEvidence.class` union (`"zero-carrier" | "multi-carrier"`), the optional
+ * `carriers` member (V1: present ⇔ multi-carrier, non-empty, stable-sorted by `issueKey`;
+ * zero-carrier snapshots never gain it; search-failure terminations never gain the block),
+ * the append-only `reclassified-zero-carrier` trail kind (data-model §3, C17.5.1), V4
+ * (legal ONLY as a trail append — row body fields never rewritten by it), and C17.1.3
+ * (every pre-030 fixture row — zero-carrier block AND count-in-prose multi-carrier —
+ * re-serializes byte-identically through the 030 readers).
  */
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -14,7 +23,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-import type { ContainmentEvidence, CreateIntent } from "task-linear-sync/state";
+import type { ContainmentCarrier, ContainmentEvidence, CreateIntent, ReclassifiedZeroCarrierTrailEntry } from "task-linear-sync/state";
+import { isKindedTrailEntry } from "task-linear-sync/domain";
 import {
   createStateStore,
   writeCreateIntentBeforeAttempt,
@@ -270,4 +280,249 @@ test("C12.5.3 — a pre-029 fixture row round-trips through the 029 readers and 
 
   const after = readFileSync(file, "utf8");
   assert.equal(after, before, "pre-029 rows re-serialize byte-identically through 029 readers (C12.5.3)");
+});
+
+// ───────────────────────────── 030 (T002) — C17.1 multi-carrier evidence + §3 reclassification
+
+const CARRIERS: readonly ContainmentCarrier[] = [
+  { issueId: "iss-proj-12", issueKey: "PROJ-12", title: "Collide: reconcile the ledger" },
+  { issueKey: "PROJ-7", title: "Collide: reconcile the ledger" },
+];
+
+/** A post-030 multi-carrier snapshot (C17.1.1): widened class + structured carrier set. */
+const MULTI_EVIDENCE: ContainmentEvidence = {
+  class: "multi-carrier",
+  dispatchedTitle: "Collide: reconcile the ledger",
+  collisionTitles: ["collide: reconcile the ledger"],
+  carriers: CARRIERS,
+  planRef: { taskUuid: TASK, file: "specs/demo/tasks.md", line: 7 },
+  containedAt: "2026-12-04T09:00:00.000Z",
+  containedRunId: "run-030-1",
+};
+
+/** V1 (amended, verbatim): `carriers` present ⇔ `class === "multi-carrier"` on that
+ *  snapshot — non-empty, stable-sorted by `issueKey`; zero-carrier snapshots never carry it. */
+function assertEvidenceV1(ev: ContainmentEvidence, label: string): void {
+  if (ev.class === "multi-carrier") {
+    assert.ok(ev.carriers !== undefined && ev.carriers.length > 0, `${label}: multi-carrier carries NON-EMPTY carriers (V1)`);
+    const keys = ev.carriers.map((c) => c.issueKey);
+    for (let i = 1; i < keys.length; i += 1) {
+      assert.ok((keys[i - 1] ?? "") <= (keys[i] ?? ""), `${label}: carriers stable-sorted by issueKey`);
+    }
+    for (const c of ev.carriers) {
+      assert.equal(typeof c.issueKey, "string", `${label}: carrier issueKey`);
+      assert.equal(typeof c.title, "string", `${label}: carrier title`);
+      assert.ok(c.issueId === undefined || typeof c.issueId === "string", `${label}: carrier issueId optional`);
+    }
+  } else {
+    assert.equal(ev.carriers, undefined, `${label}: '${ev.class}' snapshots never carry carriers (V1)`);
+  }
+}
+
+/** A contained post-030 multi-carrier row built through the shipped durable writers
+ *  (the evidence-less C11.3.2 posture, plus the 030 structured block at the terminal write). */
+async function containedMultiRow(store: StateStore, intentId: string): Promise<CreateIntent> {
+  await writeCreateIntentBeforeAttempt(store, {
+    intentId,
+    runId: "run-030-seed",
+    taskUuid: TASK,
+    targetTeamKey: "acme",
+    targetProject: "proj-alpha",
+  });
+  await updateCreateIntentStatus(store, intentId, "indeterminate");
+  await recordReAmbiguityObservation(store, intentId, {
+    runId: "run-030-1",
+    observationKind: "guarded-redispatch-carrier-search",
+    class: "multi-carrier",
+    trigger: "guarded-redispatch-carrier-search",
+    originalClass: "zero-carrier",
+    countObservation: false,
+    patch: {
+      status: "indeterminate",
+      ambiguityClass: "multi-carrier",
+      resolution: "permanently-contained",
+      ambiguityCause: "alternate channel confirmed 2 identity carriers",
+      terminal: "contained-reambiguated",
+      containment: MULTI_EVIDENCE,
+    },
+    transition: { kind: "contained-reambiguated", cause: "multi-carrier containment with structured carrier evidence (030 C17.1.1)" },
+  });
+  return (await readCreateIntent(store, intentId)) as CreateIntent;
+}
+
+const RECLASS: Omit<ReclassifiedZeroCarrierTrailEntry, "seq"> = {
+  kind: "reclassified-zero-carrier",
+  at: "2026-12-04T10:00:00.000Z",
+  runId: "run-030-2",
+  idempotencyKey: "int-030-reclass|run-030-2",
+  evidence: {
+    absentCarrierKeys: ["PROJ-12", "PROJ-7"],
+    collisionTitles: ["collide: reconcile the ledger"],
+    currentTitle: "Collide: reconcile the ledger",
+  },
+};
+
+test("030 C17.1.1 — the multi-carrier terminal write stores the widened class plus the structured carrier set (V1)", async () => {
+  const clock = new FakeClock("2026-12-04T09:00:00.000Z");
+  const store = makeStore("030-multi", clock);
+  await store.ensure();
+  const row = await containedMultiRow(store, "int-030-multi");
+
+  assert.equal(row.ambiguityClass, "multi-carrier");
+  assert.equal(row.resolution, "permanently-contained");
+  assert.ok(row.containment !== undefined, "the 030 multi-carrier terminal write records the block (C17.1.1)");
+  assert.equal(row.containment.class, "multi-carrier", "the class union gained 'multi-carrier' (V1 amended)");
+  assertEvidenceV1(row.containment, "multi-carrier snapshot");
+  assert.deepEqual([...(row.containment.carriers ?? [])].map((c) => c.issueKey), ["PROJ-12", "PROJ-7"], "stable-sorted by issueKey");
+
+  // Durable round-trip: the carrier set survives the store bytes unchanged, key order included.
+  const reread = await readCreateIntent(store, "int-030-multi");
+  assert.deepEqual(reread?.containment, MULTI_EVIDENCE);
+  const raw = JSON.parse(readFileSync(join(store.paths.intents, "int-030-multi.json"), "utf8")) as {
+    containment: { carriers?: Array<Record<string, unknown>> };
+  };
+  assert.ok(raw.containment.carriers !== undefined && raw.containment.carriers.length === 2);
+  assert.ok(!("issueId" in (raw.containment.carriers[1] ?? {})), "an absent issueId serializes absent");
+});
+
+test("030 V1 — zero-carrier rows never gain carriers", async () => {
+  const clock = new FakeClock("2026-12-04T09:10:00.000Z");
+  const store = makeStore("030-v1-zero", clock);
+  await store.ensure();
+  const row = await containedRow(store, "int-030-zero", "run-030-z1");
+
+  assert.ok(row.containment !== undefined);
+  assert.equal(row.containment.class, "zero-carrier");
+  assert.equal(row.containment.carriers, undefined, "the 029 zero-carrier block gains no carrier set");
+  assertEvidenceV1(row.containment, "zero-carrier snapshot");
+});
+
+test("030 V1 — search-failure terminations never gain the block", async () => {
+  const clock = new FakeClock("2026-12-04T09:20:00.000Z");
+  const store = makeStore("030-v1-sf", clock);
+  await store.ensure();
+  await writeCreateIntentBeforeAttempt(store, {
+    intentId: "int-030-sf",
+    runId: "run-030-sf",
+    taskUuid: TASK,
+    targetTeamKey: "acme",
+    targetProject: "proj-alpha",
+  });
+  await updateCreateIntentStatus(store, "int-030-sf", "indeterminate");
+  await recordReAmbiguityObservation(store, "int-030-sf", {
+    runId: "run-030-sf",
+    observationKind: "guarded-redispatch-carrier-search",
+    class: "search-failure",
+    trigger: "guarded-redispatch-carrier-search",
+    originalClass: "search-failure",
+    countObservation: false,
+    patch: {
+      status: "indeterminate",
+      ambiguityClass: "search-failure",
+      resolution: "permanently-contained",
+      ambiguityCause: "carrier search failed — containment held without a verdict",
+      terminal: "contained-reambiguated",
+    },
+    transition: { kind: "contained-reambiguated", cause: "search-failure containment" },
+  });
+  const row = await readCreateIntent(store, "int-030-sf");
+  assert.equal(row?.ambiguityClass, "search-failure");
+  assert.equal(row?.containment, undefined, "V1: search-failure terminations never gain the block");
+});
+
+test("030 data-model §3 / C17.5.1 — the reclassified-zero-carrier trail entry carries the §3 evidence and the intentId|runId idempotency key", async () => {
+  const clock = new FakeClock("2026-12-04T10:00:00.000Z");
+  const store = makeStore("030-reclass", clock);
+  await store.ensure();
+  const row = await containedMultiRow(store, "int-030-reclass");
+  const trailLenBefore = (row.trail ?? []).length;
+
+  // The 030 writer (`appendReclassificationRecord`, T034) lands with US3; this contract
+  // pins the SHAPE: the entry appended into the existing trail vocabulary round-trips
+  // through the store and is recognized by `isKindedTrailEntry`.
+  const entry: ReclassifiedZeroCarrierTrailEntry = { ...RECLASS, seq: trailLenBefore + 1 };
+  await store.writeJson("intents/int-030-reclass.json", { ...row, trail: [...(row.trail ?? []), entry] });
+
+  const after = await readCreateIntent(store, "int-030-reclass");
+  const appended = after?.trail?.[trailLenBefore];
+  assert.ok(appended !== undefined && isKindedTrailEntry(appended), "the new kind joins the discriminated trail vocabulary");
+  assert.equal(appended.kind, "reclassified-zero-carrier");
+  assert.equal(appended.seq, trailLenBefore + 1, "seq continues the append order");
+  assert.equal(appended.at, RECLASS.at, "at is the injected-clock ISO-8601 stamp");
+  assert.equal(appended.idempotencyKey, `${after!.intentId}|${appended.runId}`, "idempotencyKey is ${intentId}|${runId} (C17.5.1)");
+  assert.deepEqual([...appended.evidence.absentCarrierKeys], ["PROJ-12", "PROJ-7"]);
+  assert.deepEqual([...appended.evidence.collisionTitles], ["collide: reconcile the ledger"]);
+  assert.equal(appended.evidence.currentTitle, "Collide: reconcile the ledger");
+});
+
+test("030 V4 / C17.5.3 — reclassified-zero-carrier is legal ONLY as a trail append: row ambiguityClass/resolution/terminal are NOT rewritten", async () => {
+  const clock = new FakeClock("2026-12-04T10:10:00.000Z");
+  const store = makeStore("030-v4", clock);
+  await store.ensure();
+  const row = await containedMultiRow(store, "int-030-v4");
+  const trailLenBefore = (row.trail ?? []).length;
+  const transitionsBefore = (row.transitions ?? []).length;
+
+  const entry: ReclassifiedZeroCarrierTrailEntry = { ...RECLASS, seq: trailLenBefore + 1 };
+  await store.writeJson("intents/int-030-v4.json", { ...row, trail: [...(row.trail ?? []), entry] });
+
+  const after = await readCreateIntent(store, "int-030-v4");
+  assert.ok(after !== null);
+  // The row body keeps the recorded (frozen) history verbatim — the class of record
+  // lives in the newest snapshot, never in the row body (V4).
+  assert.equal(after.ambiguityClass, "multi-carrier", "V4: ambiguityClass NOT rewritten by the transition");
+  assert.equal(after.resolution, "permanently-contained", "V4: resolution NOT rewritten by the transition");
+  assert.equal(after.terminal, "contained-reambiguated", "V4: terminal NOT rewritten by the transition");
+  assert.deepEqual(after.containment, MULTI_EVIDENCE, "V3: the first containment block is frozen history, never re-pointed");
+  assert.equal((after.trail ?? []).length, trailLenBefore + 1, "trail only grows");
+  assert.equal((after.transitions ?? []).length, transitionsBefore, "the append is trail-only — no other rewrite");
+});
+
+test("030 C17.1.3 — every pre-030 fixture row (zero-carrier block AND count-in-prose multi-carrier) re-serializes byte-identically", async () => {
+  const clock = new FakeClock("2026-12-04T11:00:00.000Z");
+  const store = makeStore("030-roundtrip", clock);
+  await store.ensure();
+
+  // (a) pre-030 zero-carrier row WITH the 029 block.
+  await containedRow(store, "int-030-rt-zero", "run-030-rt");
+  // (b) pre-030 multi-carrier row: count lives in sanitized PROSE, no structured block.
+  await writeCreateIntentBeforeAttempt(store, {
+    intentId: "int-030-rt-multi",
+    runId: "run-030-rt",
+    taskUuid: TASK,
+    targetTeamKey: "acme",
+    targetProject: "proj-alpha",
+  });
+  await updateCreateIntentStatus(store, "int-030-rt-multi", "indeterminate");
+  await recordReAmbiguityObservation(store, "int-030-rt-multi", {
+    runId: "run-030-rt",
+    observationKind: "guarded-redispatch-carrier-search",
+    class: "zero-carrier",
+    trigger: "guarded-redispatch-carrier-search",
+    originalClass: "zero-carrier",
+    countObservation: false,
+    patch: {
+      status: "indeterminate",
+      ambiguityClass: "multi-carrier",
+      resolution: "permanently-contained",
+      ambiguityCause: "alternate channel confirmed 2 identity carriers",
+    },
+    transition: { kind: "contained", cause: "multi-carrier permanent containment unchanged (C11.3.2)" },
+  });
+
+  for (const intentId of ["int-030-rt-zero", "int-030-rt-multi"]) {
+    const file = join(store.paths.intents, `${intentId}.json`);
+    const beforeBytes = readFileSync(file, "utf8");
+    assert.ok(!beforeBytes.includes('"carriers"'), `${intentId}: pre-030 bytes carry no carrier block`);
+    assert.ok(!beforeBytes.includes("reclassified-zero-carrier"), `${intentId}: pre-030 bytes carry no 030 trail kind`);
+
+    // Pass the row through the 030 readers and re-serialize verbatim through the store.
+    const read = await readCreateIntent(store, intentId);
+    assert.ok(read !== null);
+    await listAllIntents(store);
+    await listIntentsByTask(store, TASK);
+    await store.writeJson(`intents/${intentId}.json`, read);
+
+    assert.equal(readFileSync(file, "utf8"), beforeBytes, `${intentId}: pre-030 rows re-serialize byte-identically through 030 readers (C17.1.3)`);
+  }
 });
