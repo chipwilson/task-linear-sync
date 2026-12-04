@@ -61,6 +61,14 @@ export interface DegradationFinding {
    */
   readonly contained?: true;
   readonly containmentClass?: CreateIntentAmbiguityClass;
+  /**
+   * 030 contract C15.3.3 — the cell's pair carries DISAGREEING feature components (plan
+   * task `featureName` versus the carrier-derived component), so the title write was
+   * suppressed (C15.3.2); additive attributes on the EXISTING `channel-not-applied`
+   * entry (no new `kind`, no aggregate-meaning change), present every run until resolved
+   * at the source.
+   */
+  readonly featureIdentity?: { readonly expectedFeature: string; readonly actualFeature: string };
 }
 
 export interface ApplyResult {

@@ -23,6 +23,33 @@ export function decorateFeaturePrefix(baseTitle: string, featureName: string | u
 }
 
 /**
+ * The EXACT leading-decoration grammar `^([A-Za-z0-9_-]+): ` — the inverse of
+ * `decorateFeaturePrefix`'s composition (feature 030 C15.1.1).
+ */
+const FEATURE_DECORATION_RE = /^([A-Za-z0-9_-]+): /;
+
+/**
+ * `parseFeatureDecoration` — recover the Feature_Component a presentation title carries
+ * (030 C15.1.1/T009): the captured leading token, BYTE-EXACT (no case folding, no
+ * trimming, no similarity), for `feature-prefixed` presets only.
+ *
+ *  - an ABSENT preset reads the built-in default `"feature-prefixed"` — the same
+ *    resolution-layer posture as `applyTitlePreset` (SC-005 byte-equality);
+ *  - preset `"plain"` ⇒ always `undefined` (undecorated titles carry no feature
+ *    component, so the 030 identity gate is inert there — C15.4.2);
+ *  - a title without the leading grammar ⇒ `undefined`.
+ */
+export function parseFeatureDecoration(
+  title: string,
+  preset: IssueTitlePreset | undefined,
+): string | undefined {
+  if (preset !== undefined && preset !== "feature-prefixed") {
+    return undefined; // "plain" — nothing is decorated, nothing parses
+  }
+  return FEATURE_DECORATION_RE.exec(title)?.[1];
+}
+
+/**
  * `applyTitlePreset` — the single shared presentation composition (026 contract
  * issue-title-preset.md §4 + tracker-title-presentation.md C1; data-model §2), used by
  * `deriveTitle` and by the engine's presentation lane so plan and apply compose the
@@ -48,4 +75,3 @@ export function applyTitlePreset(
   }
   return decorateFeaturePrefix(baseTitle, featureName);
 }
-

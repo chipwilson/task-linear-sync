@@ -279,6 +279,16 @@ export interface RunDegradations {
      */
     readonly contained?: true;
     readonly containmentClass?: "zero-carrier" | "multi-carrier" | "search-failure";
+    /**
+     * 030 contract C15.3.3 — additive attributes on the EXISTING `channel-not-applied`
+     * entry whose pair carries disagreeing feature components (title write suppressed,
+     * loud every run): no `kind` value added, count/byKind meanings unchanged, no new
+     * exit code. Presence of `featureIdentityMismatch === true` is the machine
+     * discriminator; the components ride byte-exact.
+     */
+    readonly featureIdentityMismatch?: true;
+    readonly expectedFeature?: string;
+    readonly actualFeature?: string;
   }>;
 }
 

@@ -120,7 +120,7 @@ import {
   type CurrentPlanDerivedTitle,
 } from "./containment.js";
 import { deriveTitle } from "../titles/index.js";
-import { applyTitlePreset } from "../titles/decorate.js";
+import { applyTitlePreset, parseFeatureDecoration } from "../titles/decorate.js";
 import { adapterDerivedTitle } from "./derived-title.js";
 import { discoverTaskFiles } from "../discovery/index.js";
 import type { MatchCandidate, TaskMatchInput } from "../matching/index.js";
@@ -2066,6 +2066,25 @@ async function runUpdateFlow(context: RunContext, flow: TaskFlow, ledger: StepLe
     return;
   }
 
+  // ── 030 C15.3 — feature-component disagreement ────────────────────────────────────
+  // The plan suppressed the title WRITE (neither title rewritten, C15.3.2); surface it
+  // LOUD on EVERY run — an additive entry in the EXISTING channel-not-applied vocabulary
+  // (the kind enum gains no value) until resolved at the source (C15.3.3). Non-title
+  // channels continue below exactly as planned (Constitution II).
+  const mismatchLabel = flow.entry.reasons.find((r) => r.startsWith("feature-identity-mismatch:"));
+  if (mismatchLabel !== undefined) {
+    const parsed = /^feature-identity-mismatch:expected=([^,]+),actual=(.*)$/.exec(mismatchLabel);
+    context.degradations.push({
+      taskUuid: uuid,
+      kind: "channel-not-applied",
+      field: "title",
+      cause: "feature identity mismatch — the title write was suppressed; resolve the feature folder or the carrier identity at the source",
+      ...(parsed !== null
+        ? { featureIdentity: { expectedFeature: parsed[1]!, actualFeature: parsed[2]! } }
+        : {}),
+    });
+  }
+
   // ── overwrite-spec: R4 marker block into the mirror region; the issue is untouched. ─
   if (decision === "conflict" && flow.action === "overwrite-spec") {
     await renderConflictFile(context, flow, issue, ledger);
@@ -2388,9 +2407,30 @@ async function landPageZeroAndEvent(
   // re-read would seal the JUST-REWITTEN metadata and blind rollback (§2 inverse).
   const preRun = context.canonicalPrior.get(url);
   const priorMetadata: AttachmentMetadata | null = preRun === undefined || preRun === null ? null : { ...preRun };
+  // 030 C15.3.2 — a feature-identity-mismatch cell never wrote its title, so the run must
+  // NOT stamp the task's feature identity into the carrier's durable payload either: the
+  // pre-existing `frameworkMetadata.featureName` is preserved, keeping the disagreement
+  // re-derivable for the persisting loud finding (C15.3.3) until resolved at the source.
+  const titleSuppressed = flow.entry.reasons.some((r) => r.startsWith("feature-identity-mismatch:"));
+  let preservedFeature: string | undefined;
+  if (titleSuppressed && priorMetadata !== null) {
+    try {
+      const raw = (priorMetadata as Record<string, unknown>)[config.metadataNamespaceKey];
+      if (typeof raw === "string") {
+        const priorFeature = (JSON.parse(raw) as { frameworkMetadata?: { featureName?: unknown } }).frameworkMetadata?.featureName;
+        if (typeof priorFeature === "string") preservedFeature = priorFeature;
+      }
+    } catch {
+      // unparseable prior payload ⇒ nothing to preserve; the task-side identity lands.
+    }
+  }
   const frameworkMetadata: FrameworkMetadata = {
     frameworkId: flow.task.frameworkId,
-    ...(flow.task.featureName !== undefined ? { featureName: flow.task.featureName } : {}),
+    ...(preservedFeature !== undefined
+      ? { featureName: preservedFeature }
+      : flow.task.featureName !== undefined
+        ? { featureName: flow.task.featureName }
+        : {}),
     filePath: flow.filePath,
     ...(flow.task.localTaskId !== undefined ? { localTaskId: flow.task.localTaskId } : {}),
   };
@@ -2777,6 +2817,14 @@ function takeStep(ledger: StepLedger, draft: PlannedOpDraft): PlannedOp | null {
 function advanceCheckpoint(context: RunContext, flow: TaskFlow, view: IssueView): void {
   const uuid = flow.task.stableUuid;
   const featureName = flow.task.featureName;
+  // 030 C15.3.2 — a feature-identity-mismatch cell NEVER wrote its title, so the record
+  // describes the CARRIER's identity (what the tracker actually holds), never the
+  // unwritten desired title. The checkpoint stays honest; the disagreement (and the
+  // loud finding) therefore persists until resolved at the source (C15.3.3).
+  const titleSuppressed = flow.entry.reasons.some((r) => r.startsWith("feature-identity-mismatch:"));
+  const carrierFeature = titleSuppressed
+    ? parseFeatureDecoration(view.title, context.config.issueTitlePreset)
+    : undefined;
   // 026 FR-010 / C2.1: `featureName` is recorded ONLY when the feature identity actually
   // participated in the presentation title — the record describes what was WRITTEN
   // (a `plain`-preset write composes no identity, so none is recorded).
@@ -2792,10 +2840,23 @@ function advanceCheckpoint(context: RunContext, flow: TaskFlow, view: IssueView)
     // 026 C2.1: a title-advancing write sets all three title fields ATOMICALLY —
     // title/baseTitle/featureName together (a partial update is a defect).
     // The SCREENED PRESENTED title — what the tracker actually holds (R12; C2.3).
-    title: screenText(context.screener, flow.presentedTitle),
+    title: screenText(context.screener, titleSuppressed ? view.title : flow.presentedTitle),
     // The SCREENED UNDECORATED write — the classification input for the 026 taxonomy (C2).
-    baseTitle: screenText(context.screener, flow.baseTitle),
-    ...(identityComposed && featureName !== undefined ? { featureName } : {}),
+    baseTitle: screenText(
+      context.screener,
+      titleSuppressed
+        ? carrierFeature !== undefined
+          ? view.title.slice(carrierFeature.length + ": ".length)
+          : view.title
+        : flow.baseTitle,
+    ),
+    ...(titleSuppressed
+      ? carrierFeature !== undefined
+        ? { featureName: carrierFeature }
+        : {}
+      : identityComposed && featureName !== undefined
+        ? { featureName }
+        : {}),
     issueUpdatedAt: view.updatedAt,
     issueStateType: view.stateType,
     descriptionContentHash: mirrorHashFor(context, flow),
@@ -2952,6 +3013,16 @@ function degradationsProjection(findings: readonly DegradationFinding[]): RunDeg
       ...(finding.contained !== undefined
         ? { contained: true as const, ...(finding.containmentClass !== undefined ? { containmentClass: finding.containmentClass } : {}) }
         : {}),
+      // 030 C15.3.3 — additive feature-identity-mismatch attributes on the existing entry
+      // (the presence of `featureIdentityMismatch` is the machine discriminator; the kind
+      // vocabulary and aggregate meaning are unchanged).
+      ...(finding.featureIdentity !== undefined
+        ? {
+            featureIdentityMismatch: true as const,
+            expectedFeature: finding.featureIdentity.expectedFeature,
+            actualFeature: finding.featureIdentity.actualFeature,
+          }
+        : {}),
     })),
   };
 }
@@ -2985,6 +3056,17 @@ function renderRunMarkdown(
       lines.push(
         `- \`${f.taskUuid}\` — **${f.kind}**${f.field !== null ? ` (\`${f.field}\`)` : ""} — ${f.cause}`,
       );
+      // 030 C15.3 — actionable loud posture: the human report names BOTH feature
+      // components and the source-side resolution; the finding repeats every run until
+      // resolved (the pair and non-title channels continue meanwhile).
+      if (f.featureIdentity !== undefined) {
+        lines.push(
+          `  - Root cause: feature components disagree — plan feature \`${f.featureIdentity.expectedFeature}\` versus carrier feature \`${f.featureIdentity.actualFeature}\` — the title write was suppressed; neither title was rewritten`,
+        );
+        lines.push(
+          "  - Next step: resolve at the source — move the task file under the carrier's feature folder or correct the carrier's recorded identity; the pair and all non-title channels continue, and this finding repeats every run until resolved",
+        );
+      }
       // 028 FR-004 — actionable degradation: an operator reading only the human report
       // learns the root cause and the next step for a reproducible re-ambiguity.
       if (f.reambiguity !== undefined) {

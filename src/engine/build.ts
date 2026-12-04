@@ -105,7 +105,7 @@ import { parseTaskFile } from "../parsing/index.js";
 import type { TaskFileAdapter } from "../parsing/index.js";
 import { resolveRouting } from "../routing/index.js";
 import { deriveTitle } from "../titles/index.js";
-import { applyTitlePreset } from "../titles/decorate.js";
+import { applyTitlePreset, parseFeatureDecoration } from "../titles/decorate.js";
 import { adapterDerivedTitle } from "./derived-title.js";
 import { collectPersistingContainments } from "./containment.js";
 import {
@@ -295,6 +295,12 @@ interface EntryContext {
   readonly checkpoints: Readonly<Record<string, Checkpoint>>;
   readonly normalizer: DescriptionNormalizer;
   readonly issueById: ReadonlyMap<string, IssueView>;
+  /**
+   * 030 C15.1.1: issueId → the carrier's Feature_Component (canonical metadata
+   * `featureName` first, exact decoration grammar fallback; empty for the `plain`
+   * preset — undecorated presentation carries no feature component, C15.4.2).
+   */
+  readonly carrierFeatureByIssueId: ReadonlyMap<string, string>;
   readonly matchByTaskUuid: ReadonlyMap<string, Match>;
   readonly unmatchedTaskUuids: ReadonlySet<string>;
   readonly snapshot: ReadonlyArray<TeamMetadataCollections>;
@@ -377,6 +383,9 @@ function buildEntry(unit: TaskUnit, context: EntryContext): EntryBuild {
     ...(checkpoint !== undefined ? { checkpoint } : {}),
     normalizer: context.normalizer,
     ...(issue !== undefined ? { liveIssueStateType: issue.stateType } : {}),
+    ...(issue !== undefined && context.carrierFeatureByIssueId.has(issue.id)
+      ? { carrierFeatureName: context.carrierFeatureByIssueId.get(issue.id) }
+      : {}),
   });
 
   const labels: string[] = [`mode:${outcome.mode}`, ...outcome.reasons];
@@ -436,7 +445,10 @@ function buildEntry(unit: TaskUnit, context: EntryContext): EntryBuild {
     }
   } else {
     // ── Drift path (no description conflict): completion + title channels. ──
-    decision = matched && (outcome.titleChanged || outcome.checkedChanged) ? "update" : "no-change";
+    decision =
+      matched && (outcome.titleChanged || outcome.checkedChanged || outcome.featureIdentityMismatch !== undefined)
+        ? "update"
+        : "no-change";
     if (outcome.titleChanged) {
       changedFields.push("title");
     }
@@ -682,6 +694,17 @@ export async function buildSyncPlan(
   const matchByTaskUuid = new Map(matching.matches.map((m) => [m.taskUuid, m]));
   const unmatchedTaskUuids = new Set(matching.unresolved.map((u) => u.taskUuid));
 
+  // 030 C15.1.1 — resolve each candidate's carrier Feature_Component once per run:
+  // metadata `featureName` FIRST, the exact decoration grammar as fallback; `plain` ⇒
+  // no component anywhere (the gate and the loud posture are inert there, C15.4.2).
+  const carrierFeatureByIssueId = new Map<string, string>();
+  if (config.issueTitlePreset !== "plain") {
+    for (const candidate of candidates) {
+      const feature = candidate.featureName ?? parseFeatureDecoration(candidate.title, config.issueTitlePreset);
+      if (feature !== undefined) carrierFeatureByIssueId.set(candidate.issueId, feature);
+    }
+  }
+
   // Workflow snapshot for completion name→id resolution (data-model §6: captured at
   // plan time; apply re-fetches before mutation).
   const snapshot = await deps.port.discoverMetadata(Object.keys(config.teams));
@@ -742,6 +765,7 @@ export async function buildSyncPlan(
     checkpoints: storeFile.checkpoints,
     normalizer,
     issueById,
+    carrierFeatureByIssueId,
     matchByTaskUuid,
     unmatchedTaskUuids,
     snapshot,

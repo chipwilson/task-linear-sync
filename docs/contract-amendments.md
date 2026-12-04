@@ -707,3 +707,48 @@ and
   durable order (`createdAt`, `intentId` tie-break) instead of directory luck — "newest"
   now means the same thing on every machine (C14.3.1 requires it); no writer changed and
   no stored byte changed
+
+## Feature 030 amendments — feature-identity gate on the title channel (honest pairing)
+
+Cross-feature title look-alikes can no longer carry a pairing: the title channel gains an
+identity PART — when the task's and the candidate's FeatureIdentities are both known and
+differ, the whole title-credit block is skipped. The normative feature contract is
+[specs/030-match-honesty-remediation/contracts/match-honesty-pairing.md](../specs/030-match-honesty-remediation/contracts/match-honesty-pairing.md).
+
+- 2026-12-04 · matching (BEHAVIOR amendment) · `scorePair` gains an OPTIONAL fourth
+  parameter `preset` (absent ⇒ the built-in `"feature-prefixed"` default — existing
+  callers byte-identical) · C15.2 (both FeatureIdentity values defined AND different ⇒
+  NO `title-exact`, NO `title-contained`, NO `title-fuzzy` for that pair; either side
+  undefined ⇒ the channel behaves EXACTLY as pre-030; the gate awards no points of its
+  own; `durable-uuid`/`issue-ref-exact`/`local-task-id`/alignment signals UNTOUCHED —
+  Constitution II move/rename survival; `normalizeTitle` and all frozen weights/bands
+  byte-unchanged) · feature derivation C15.1: task side `task.featureName`; candidate
+  side metadata `featureName` first, else the exact grammar `^([A-Za-z0-9_-]+): ` for
+  `feature-prefixed` presets only — no case folding, no similarity; `plain` yields
+  `undefined` both sides (escape hatch retained, C15.4.2) · artifacts:
+  `src/matching/{scoring,matching}.ts`, `src/titles/decorate.ts` (new non-frozen helper
+  `parseFeatureDecoration`, exported from `src/titles/index.ts`) · gate:
+  `tests/unit/matching-feature-identity-gate.test.ts`,
+  `tests/integration/match-honesty-twin-tasks.test.ts`,
+  `tests/integration/match-honesty-near-title-pair.test.ts` · migration: none — pure
+  scoring behavior, no stored byte or schema moves
+
+- 2026-12-04 · engine+report (additive) · durable-anchor disagreement posture C15.3: a
+  feature-component disagreement on a matched pair SUPPRESSES the title write (neither
+  title rewritten), keeps the pair and every non-title channel, and reports a LOUD
+  finding every run — the `degradations` entry vocabulary gains additive attributes
+  `featureIdentityMismatch: true` + `expectedFeature` + `actualFeature` on EXISTING
+  `channel-not-applied` entries (the `kind` enum gains NO value, `count`/`byKind`
+  meanings unchanged, no new exit code) · plan entry `reasons` gains the machine label
+  `feature-identity-mismatch:expected=<feature>,actual=<feature>` (free-string channel,
+  no schema change) · suppressed cells record the CARRIER's identity (checkpoint
+  title/baseTitle/featureName describe what the tracker holds; the canonical payload's
+  `frameworkMetadata.featureName` is preserved, never re-stamped) so the disagreement
+  stays re-derivable until resolved at the source · artifacts:
+  `src/engine/{classify,build,apply,report}.ts`, `src/ports/engine.ts`
+  (`DegradationFinding.featureIdentity?`),
+  `specs/002-core-domain-contracts/contracts/plan-report.schema.json` (additive
+  degradation-entry properties per the 028/029 amendment precedent) · gate:
+  `tests/integration/durable-anchor-feature-mismatch.test.ts`,
+  `tests/contract/engine-plan-report-schema.test.ts` · migration: none (additive
+  optional; converged runs stay byte-identical)

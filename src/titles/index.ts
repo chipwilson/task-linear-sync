@@ -8,7 +8,7 @@
 export { parseTitleRules, TitleRuleParseError } from "./rules.js";
 export { evaluateGuard } from "./match.js";
 export { renderTemplate } from "./template.js";
-export { decorateFeaturePrefix } from "./decorate.js";
+export { decorateFeaturePrefix, parseFeatureDecoration } from "./decorate.js";
 export { stripTitleForRender } from "./strip.js";
 export { deriveTitle } from "./derive.js";
 export type {

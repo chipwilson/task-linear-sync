@@ -115,15 +115,46 @@ function award(
 }
 
 /**
+ * 030 feature-identity gate (C15.2.2) — the EXACT leading-decoration grammar
+ * `^([A-Za-z0-9_-]+): `, the inverse of `decorateFeaturePrefix` (`src/titles/decorate.ts`,
+ * mirrored here because `src/matching/**` imports only `task-linear-sync/{domain,config,
+ * urls,ports}` — parallel-safety). Byte-exact: no case folding, no similarity (C15.1.1).
+ */
+const FEATURE_DECORATION_RE = /^([A-Za-z0-9_-]+): /;
+
+type IssueTitlePreset = ResolvedConfig["issueTitlePreset"];
+
+/**
+ * Resolve the candidate's Feature_Component (C15.1.1): metadata `featureName` FIRST,
+ * falling back to the exact decoration grammar for `feature-prefixed` presets only.
+ * `undefined` on either side ⇒ the gate is inert (C15.4.2).
+ */
+function candidateFeatureIdentity(
+  candidate: MatchCandidate,
+  preset: IssueTitlePreset | undefined,
+): string | undefined {
+  if (candidate.featureName !== undefined) return candidate.featureName;
+  if (preset !== undefined && preset !== "feature-prefixed") return undefined; // "plain"
+  return FEATURE_DECORATION_RE.exec(candidate.title)?.[1];
+}
+
+/**
  * Score one task↔candidate pair — the eight-signal unbounded weighted integer sum.
  * Pure: the returned pair is pre-gate (`usable: false`, no exclusion); `applyGate`
  * finalizes selectability. Durable identity = `task.stableUuid ===
  * candidate.durableTaskUuid` (constitution II anchor).
+ *
+ * `preset` (030 additive, optional; absent ⇒ the built-in `"feature-prefixed"` default,
+ * mirroring `applyTitlePreset`'s resolution posture) drives the FEATURE-IDENTITY GATE
+ * (C15.2.2): both FeatureIdentity values defined AND different ⇒ the ENTIRE title-credit
+ * block is skipped — `title-exact`, `title-contained`, and `title-fuzzy` all suppressed —
+ * and the gate awards NO points of its own. Non-title signals are untouched (C15.2.3).
  */
 export function scorePair(
   input: TaskMatchInput,
   candidate: MatchCandidate,
   weights: ResolvedWeights,
+  preset?: IssueTitlePreset,
 ): PairScore {
   const task = input.task;
   const contributions: SignalContribution[] = [];
@@ -162,29 +193,39 @@ export function scorePair(
     award(contributions, "local-task-id", weights.localTaskId, weights.localTaskId);
   }
 
+  // 030 feature-identity gate (C15.2.2): both components defined AND different ⇒ skip the
+  // ENTIRE title-credit block; the gate awards nothing. `plain` ⇒ the task carries no
+  // feature component in its presentation ⇒ the gate is inert (C15.4.2).
+  const taskFeature = preset === "plain" ? undefined : task.featureName;
+  const candFeature = candidateFeatureIdentity(candidate, preset);
+  const featureIdentityMismatch =
+    taskFeature !== undefined && candFeature !== undefined && candFeature !== taskFeature;
+
   // Title credit — strictest satisfied form only (R1): exact ⊕ contained ⊕ fuzzy.
-  const featureOpts = task.featureName !== undefined ? { featureName: task.featureName } : {};
-  const taskNorm = normalizeTitle(task.title, featureOpts);
-  const candNorm = normalizeTitle(candidate.title, featureOpts);
-  if (taskNorm.length > 0 && taskNorm === candNorm) {
-    award(contributions, "title-exact", weights.titleExact, weights.titleExact);
-  } else {
-    const taskTokens = tokenize(taskNorm);
-    const candTokens = tokenize(candNorm);
-    if (taskTokens.length > 0 && candTokens.length > 0) {
-      const contained =
-        isContiguousSubsequence(taskTokens, candTokens) ||
-        isContiguousSubsequence(candTokens, taskTokens);
-      if (contained) {
-        award(contributions, "title-contained", weights.titleContained, weights.titleContained);
-      } else {
-        const ratio = overlapRatio(taskNorm, candNorm);
-        award(
-          contributions,
-          "title-fuzzy",
-          roundHalfUp(weights.titleTokenOverlap * ratio),
-          weights.titleTokenOverlap,
-        );
+  if (!featureIdentityMismatch) {
+    const featureOpts = task.featureName !== undefined ? { featureName: task.featureName } : {};
+    const taskNorm = normalizeTitle(task.title, featureOpts);
+    const candNorm = normalizeTitle(candidate.title, featureOpts);
+    if (taskNorm.length > 0 && taskNorm === candNorm) {
+      award(contributions, "title-exact", weights.titleExact, weights.titleExact);
+    } else {
+      const taskTokens = tokenize(taskNorm);
+      const candTokens = tokenize(candNorm);
+      if (taskTokens.length > 0 && candTokens.length > 0) {
+        const contained =
+          isContiguousSubsequence(taskTokens, candTokens) ||
+          isContiguousSubsequence(candTokens, taskTokens);
+        if (contained) {
+          award(contributions, "title-contained", weights.titleContained, weights.titleContained);
+        } else {
+          const ratio = overlapRatio(taskNorm, candNorm);
+          award(
+            contributions,
+            "title-fuzzy",
+            roundHalfUp(weights.titleTokenOverlap * ratio),
+            weights.titleTokenOverlap,
+          );
+        }
       }
     }
   }
