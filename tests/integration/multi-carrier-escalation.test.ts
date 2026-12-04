@@ -23,7 +23,7 @@ import { join } from "node:path";
 
 import type { Plan } from "task-linear-sync/domain";
 import type { GateRequest } from "task-linear-sync/gates";
-import type { ApplyResult, CreateIssueInput, IssueView, LinearPort } from "task-linear-sync/ports";
+import type { ApplyResult, CreateIssueInput, IssueView } from "task-linear-sync/ports";
 import { evaluateConditions, loadReportArtifact } from "task-linear-sync/ci";
 import { listIntentsByTask } from "task-linear-sync/state";
 import { attachmentUrlFor, attachEngine, buildWorld, callsMark, callsOf, type EngineWorld } from "../helpers/engine-harness.js";
@@ -88,7 +88,14 @@ function markdown(w: EngineWorld, runId: string): string {
   return readFileSync(join(w.state.paths.reports, runId, "report.md"), "utf8");
 }
 
-/** Drive to the 030-era multi-carrier containment (C16.3.2 scenario, D5 capture). */
+/** Drive to the 030-era multi-carrier containment (C16.3.2 scenario, D5 capture).
+ *  After containment the carriers are renamed OUT OF BAND (tracker-side, zero token
+ *  overlap with the canonical title): the recorded collision vacates the match lane,
+ *  so later runs keep the task on the CREATE lane where the frozen contained row —
+ *  not a conflict pairing — governs (the pairing shape is honest 027 US1 behavior,
+ *  exercised by the evidence-change suite; here AC1/FR-014 demand the frozen posture).
+ *  The LEDGER snapshot still names the original carriers — the projection reads it
+ *  with zero tracker reads (C18.1.1). */
 async function drivenToWorld(): Promise<{ w: EngineWorld; uuid: string; intentId: string; runId: string }> {
   const w = await buildWorld("seeded-multi-carrier-containment");
   await applyOnce(w); // run 1: scripted single create failure ⇒ re-resolvable ambiguity
@@ -97,6 +104,10 @@ async function drivenToWorld(): Promise<{ w: EngineWorld; uuid: string; intentId
   seedImport(w, 5);
   seedImport(w, 6);
   const run2 = await engine.applySyncPlan(plan, passingGates(w, plan));
+  for (const n of [5, 6]) {
+    const issue = w.fake.world.issues.get(SEED_ID(n))!;
+    w.fake.world.issues.set(SEED_ID(n), { ...issue, title: `Zorbath imported relic ${String(n)}` });
+  }
   const uuid = plan.entries[0]!.taskUuid;
   const rows = await listIntentsByTask(w.state, uuid);
   const contained = rows.find((r) => r.resolution === "permanently-contained" && r.ambiguityClass === "multi-carrier");

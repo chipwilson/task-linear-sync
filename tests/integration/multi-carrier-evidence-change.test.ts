@@ -2,20 +2,25 @@
  * Feature 030 (T026 [US3]) — the evidence-change exit end to end (US3 AC2, quickstart
  * Scenario 4 `multi-carrier-evidence-change`, contract C17.3/C17.4):
  *
- * Drive: run 1 takes the scripted create failure (re-resolvable row); then TWO
- * identity-confirmed carriers (canonical attachment URL — the same proof machinery that
- * re-resolves the set) share the task's canonical title; run 2 contains the row
- * multi-carrier WITH structured evidence (C17.1.1). Renaming the colliding side in the
- * SPEC then un-contains on the next gated apply (trail `uncontained`, trigger
- * `evidence-change`) and the resolution-only retry yields, per C17.4.2 EXHAUSTIVELY:
- *  - variant A (one carrier deleted out-of-band): exactly one carrier ⇒ ADOPT and land
- *    (trail `retry-cycle-landed`, row lands on the carrier identity, clause gone);
+ * Drive (T016 idiom): run 1 takes the scripted create failure (re-resolvable row);
+ * then TWO same-canonical-title carriers join the project OUTSIDE the engine (seeded
+ * after the plan froze — the plan lane cannot pair a title twin anyway, so the task
+ * stays on the create lane where the CONTAINED row's trigger check governs); run 2
+ * contains the row multi-carrier WITH structured evidence (C17.1.1). Renaming the
+ * colliding side in the SPEC is an evidence change (C17.3.1) and the next gated apply
+ * un-contains the row (trail `uncontained`, trigger `evidence-change`) into EXACTLY
+ * ONE resolution-only cycle, per C17.4.2 EXHAUSTIVELY:
+ *  - variant A (one carrier deleted out-of-band): exactly one recorded carrier proven
+ *    to stand ⇒ ADOPT and land (trail `retry-cycle-landed`, `carrier-adopted`
+ *    reconciliation, clause gone);
  *  - variant B (both carriers stand): still ≥2 ⇒ re-contain LOUDLY (trail
  *    `retry-cycle-recontained` with a FRESH snapshot naming the CURRENT carriers).
  *
- * Both variants: ZERO `issueCreate` dispatches for the title (the pipeline owns no
- * dispatch, C17.4.1) and no engine title auto-fix anywhere — the spec bytes are
- * untouched (FR-011).
+ * Both variants: ZERO `issueCreate` dispatches (the pipeline owns no dispatch,
+ * C17.4.1) and no engine title auto-fix anywhere — the spec bytes are untouched
+ * (FR-011). The rename leaves NO token overlap with the carrier titles so the match
+ * lane can never pair the renamed task with a stale carrier (a pairing would be the
+ * guess US3 forbids).
  *
  * Hermetic (constitution VI): fake-port world via the shared harness.
  */
@@ -27,15 +32,15 @@ import { join } from "node:path";
 import type { Plan } from "task-linear-sync/domain";
 import type { GateRequest } from "task-linear-sync/gates";
 import type { ApplyResult, IssueView } from "task-linear-sync/ports";
-import type { CreateIntent } from "task-linear-sync/state";
+import type { CreateIntent, CreateIntentTrailEntry } from "task-linear-sync/state";
 import { listIntentsByTask } from "task-linear-sync/state";
 import { isKindedTrailEntry } from "../../src/domain/run-records.js";
-import { attachmentUrlFor, attachEngine, buildWorld, callsMark, callsOf, type EngineWorld } from "../helpers/engine-harness.js";
+import { attachEngine, buildWorld, callsMark, callsOf, type EngineWorld } from "../helpers/engine-harness.js";
 
 import { createSyncEngine } from "../../src/engine/create.js";
 
 const K = "sync-demo: Contain the colliding ledger";
-const RENAMED = "sync-demo: Quietly index the ledger";
+const RENAMED = "Zorbath quiet quorum"; // zero token overlap — a pairing here would be a guess
 const SEED_ID = (n: number): string => `ac000000-0000-4000-8000-0000000003${n}`;
 
 function passingGates(world: EngineWorld, plan: Plan): GateRequest {
@@ -53,9 +58,10 @@ async function applyOnce(w: EngineWorld): Promise<ApplyResult> {
   return engine.applySyncPlan(plan, passingGates(w, plan));
 }
 
-/** Seed one identity-confirmed carrier (canonical attachment URL, cell-3 idiom) titled
- *  exactly the task's canonical title — the imported-duplicate shape. */
-function seedIdentityCarrier(w: EngineWorld, url: string, taskUuid: string, n: number): IssueView {
+/** Seed one same-title carrier OUTSIDE the engine (pre-engine import — T016 shape;
+ *  NO identity attachment: the plan lane never pairs a title twin, so the create lane
+ *  — where the contained row's trigger check lives — stays the routing. */
+function seedTitleCarrier(w: EngineWorld, n: number): IssueView {
   const issueId = SEED_ID(n);
   const view: IssueView = {
     id: issueId,
@@ -63,37 +69,17 @@ function seedIdentityCarrier(w: EngineWorld, url: string, taskUuid: string, n: n
     teamKey: "TEAM-A",
     projectId: "proj-alpha",
     title: K,
-    description: "Imported copy carrying the durable identity attachment.\n",
+    description: "Imported copy — predates engine management of the project.\n",
     stateType: "todo",
     updatedAt: "2026-01-01T00:00:01.000Z",
     archived: false,
   };
   w.fake.world.issues.set(issueId, view);
-  const attachmentId = `att-t030-carrier-${n}`;
-  w.fake.world.attachments.set(attachmentId, {
-    id: attachmentId,
-    issueId,
-    url,
-    title: "task-linear-sync sync state",
-    metadata: { taskUuid },
-  });
-  const carriers = w.fake.world.byUrl.get(url) ?? new Set<string>();
-  carriers.add(issueId);
-  w.fake.world.byUrl.set(url, carriers);
-  const perIssue = w.fake.world.perIssue.get(issueId) ?? [];
-  perIssue.push(attachmentId);
-  w.fake.world.perIssue.set(issueId, perIssue);
   return view;
 }
 
-function deleteCarrier(w: EngineWorld, url: string, n: number): void {
-  const issueId = SEED_ID(n);
-  w.fake.world.issues.delete(issueId);
-  const carriers = w.fake.world.byUrl.get(url);
-  carriers?.delete(issueId);
-  const attId = `att-t030-carrier-${n}`;
-  w.fake.world.attachments.delete(attId);
-  w.fake.world.perIssue.delete(issueId);
+function deleteCarrier(w: EngineWorld, n: number): void {
+  w.fake.world.issues.delete(SEED_ID(n));
 }
 
 function trailKinds(row: CreateIntent): string[] {
@@ -104,11 +90,10 @@ interface Drive {
   w: EngineWorld;
   uuid: string;
   intentId: string;
-  canonicalUrl: string;
   editTasks(fn: (source: string) => string): void;
 }
 
-/** Run 1 (scripted failure) ⇒ re-resolvable row; seed TWO identity carriers under the
+/** Run 1 (scripted failure) ⇒ re-resolvable row; seed TWO title carriers under the
  *  frozen plan; run 2 ⇒ multi-carrier containment with structured evidence. */
 async function driveToContainment(): Promise<Drive> {
   const w = await buildWorld("seeded-multi-carrier-containment");
@@ -116,9 +101,8 @@ async function driveToContainment(): Promise<Drive> {
   const engine = attachEngine(w, createSyncEngine, { keyProvider: w.keyProvider });
   const plan = await engine.buildSyncPlan({ repositoryRoot: w.repositoryRoot });
   const uuid = plan.entries[0]!.taskUuid;
-  const canonicalUrl = attachmentUrlFor(w, uuid);
-  seedIdentityCarrier(w, canonicalUrl, uuid, 5);
-  seedIdentityCarrier(w, canonicalUrl, uuid, 6);
+  seedTitleCarrier(w, 5);
+  seedTitleCarrier(w, 6);
   await engine.applySyncPlan(plan, passingGates(w, plan));
   const rows = await listIntentsByTask(w.state, uuid);
   const contained = rows.find((r) => r.resolution === "permanently-contained" && r.ambiguityClass === "multi-carrier");
@@ -128,7 +112,6 @@ async function driveToContainment(): Promise<Drive> {
     w,
     uuid,
     intentId: contained!.intentId,
-    canonicalUrl,
     editTasks(fn) {
       const path = join(w.repositoryRoot, "specs/sync-demo/tasks.md");
       const before = readFileSync(path, "utf8");
@@ -147,8 +130,8 @@ test("multi-carrier-evidence-change — rename + one carrier gone ⇒ un-contain
   const d = await driveToContainment();
   const w = d.w;
   try {
-    d.editTasks((s) => s.replace("Contain the colliding ledger", "Quietly index the ledger"));
-    deleteCarrier(w, d.canonicalUrl, 6); // exactly one carrier remains
+    d.editTasks((s) => s.replace("Contain the colliding ledger", RENAMED));
+    deleteCarrier(w, 6); // exactly one carrier remains
 
     const mark = callsMark(w);
     const run = await applyOnce(w);
@@ -166,11 +149,7 @@ test("multi-carrier-evidence-change — rename + one carrier gone ⇒ un-contain
     assert.equal(createsIn(w, mark), 0, "ZERO create dispatches — the retry owns no dispatch (C17.4.1)");
     const surviving = w.fake.world.issues.get(SEED_ID(5));
     assert.ok(surviving !== undefined, "the surviving carrier is adopted, never deleted or replaced");
-    assert.equal(
-      [...w.fake.world.issues.values()].filter((i) => i.title === K).length,
-      1,
-      "no third carrier appears — never a create, never a guess",
-    );
+    assert.equal(w.fake.world.issues.size, 1, "no third carrier appears — never a create, never a guess");
     assert.equal(
       readFileSync(join(w.repositoryRoot, "specs/sync-demo/tasks.md"), "utf8").includes(RENAMED),
       true,
@@ -195,7 +174,7 @@ test("multi-carrier-evidence-change — rename with both carriers standing ⇒ r
   const d = await driveToContainment();
   const w = d.w;
   try {
-    d.editTasks((s) => s.replace("Contain the colliding ledger", "Quietly index the ledger"));
+    d.editTasks((s) => s.replace("Contain the colliding ledger", RENAMED));
 
     const mark = callsMark(w);
     const run = await applyOnce(w);
@@ -206,10 +185,11 @@ test("multi-carrier-evidence-change — rename with both carriers standing ⇒ r
     const kinds = trailKinds(row);
     assert.ok(kinds.includes("uncontained"), "the trigger un-contained the row");
     assert.ok(kinds.includes("retry-cycle-recontained"), `still ≥2 carriers ⇒ re-contain, trail: ${kinds.join(",")}`);
-    const re = (row.trail ?? []).find((e) => isKindedTrailEntry(e) && e.kind === "retry-cycle-recontained") as {
-      evidence?: { class?: string; carriers?: { issueKey: string }[] };
-    } | undefined;
-    assert.ok(re?.evidence !== undefined, "the recontainment carries a FRESH evidence snapshot");
+    const re = (row.trail ?? []).find(
+      (e): e is Extract<CreateIntentTrailEntry, { kind: "retry-cycle-recontained" }> =>
+        isKindedTrailEntry(e) && e.kind === "retry-cycle-recontained",
+    );
+    assert.ok(re !== undefined && re.evidence !== undefined, "the recontainment carries a FRESH evidence snapshot");
     assert.equal(re!.evidence!.class, "multi-carrier");
     assert.deepEqual(re!.evidence!.carriers!.map((c) => c.issueKey), ["ACME-5", "ACME-6"], "the fresh snapshot names the CURRENT carriers");
     assert.equal(row.resolution, "permanently-contained", "re-contained — frozen again, one cycle per trigger (C17.4.4)");

@@ -19,6 +19,7 @@ import {
   readCreateIntent,
 } from "../state/intent.js";
 import { EngineError } from "./errors.js";
+import { newestSnapshot, reclassifiedToZeroCarrier } from "./containment.js";
 
 // ─────────────────────────────── C14.3 — the operator release surface
 
@@ -64,7 +65,24 @@ export async function releaseContainedIntent(
       `create intent '${row.intentId}' is not a post-029 zero-carrier containment (no containment evidence recorded) — release refused`,
     );
   }
-  if (row.ambiguityClass !== "zero-carrier") {
+  // 030 T036 (C17.2.3, C17.6.3) — the class check evaluates the NEWEST evidence
+  // snapshot: evidence-bearing multi-carrier rows (structured `carriers`) and rows
+  // reclassified to zero-carrier (C17.5.2) are releasable with the SAME one-cycle
+  // semantics; EVIDENCE-LESS multi-carrier rows (either legacy era) stay structurally
+  // frozen. Post-029 zero-carrier rows keep the 029 posture verbatim (FR-013).
+  const snap = newestSnapshot(row);
+  if (snap !== undefined && snap.class === "multi-carrier" && (snap.carriers?.length ?? 0) === 0) {
+    throw new EngineError(
+      `create intent '${row.intentId}' is a multi-carrier containment WITHOUT structured carrier evidence ` +
+        "(evidence-less rows can never satisfy the release preconditions) — release refused",
+    );
+  }
+  const releasable =
+    row.ambiguityClass === "zero-carrier" ||
+    (row.ambiguityClass === "multi-carrier" &&
+      snap !== undefined &&
+      (snap.class === "multi-carrier" ? (snap.carriers?.length ?? 0) > 0 : reclassifiedToZeroCarrier(row)));
+  if (!releasable) {
     throw new EngineError(
       `create intent '${row.intentId}' is ${row.ambiguityClass ?? "unclassified"} — only zero-carrier containments are releasable (FR-010)`,
     );

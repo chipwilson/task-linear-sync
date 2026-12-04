@@ -153,6 +153,7 @@
     "CreateIntentTransitionPatch",
     "ReAmbiguityObservationInput",
     "UncontainmentTriggerProof",
+    "appendReclassificationRecord",
     "appendReleaseRecord",
     "appendRetryCycleOutcome",
     "listAllIntents",

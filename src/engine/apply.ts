@@ -61,7 +61,7 @@ import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Checkpoint } from "../domain/checkpoint.js";
-import type { CreateIntent, LastRunMarker, UncontainmentTrigger } from "../domain/run-records.js";
+import type { ContainmentCarrier, ContainmentEvidence, CreateIntent, LastRunMarker, UncontainmentTrigger } from "../domain/run-records.js";
 import type { Plan, StoredPlan } from "../domain/plan.js";
 import type { Task } from "../domain/task.js";
 import type { SyncHistoryEvent, SyncHistoryEventKind, SyncStatePayload } from "../domain/state-payload.js";
@@ -71,9 +71,11 @@ import type { GateFailure, GateRequest } from "../gates/gates.js";
 import { validatePlanReference } from "../gates/gates.js";
 import { acquireRunLock, releaseRunLock } from "../state/lock.js";
 import {
+  appendReclassificationRecord,
   appendRetryCycleOutcome,
   listIntentsByTask,
   readCreateIntent,
+  recordReAmbiguityObservation,
   transitionCreateIntent,
   uncontainCreateIntent,
   updateCreateIntentStatus,
@@ -126,6 +128,7 @@ import {
   collectRunContainments,
   currentCollisionTitles,
   evaluateUncontainment,
+  newestSnapshot,
   planDerivedTitles,
   type CurrentPlanDerivedTitle,
 } from "./containment.js";
@@ -1038,6 +1041,88 @@ function containmentEvidenceArgs(
   };
 }
 
+/** One OBSERVED carrier normalized for evidence capture (dispatch-gate observation or
+ *  identity-probe view — the two sources the multi-carrier classifications are built from). */
+interface ObservedCarrier {
+  readonly issueId?: string;
+  readonly issueKey: string;
+  readonly title: string;
+}
+
+const issueCarriers = (views: readonly IssueView[]): ObservedCarrier[] =>
+  views.map((v) => ({ issueId: v.id, issueKey: v.key, title: v.title }));
+
+const gateCarrierSet = (carriers: readonly CarrierGateObservation<IssueView>[]): ObservedCarrier[] =>
+  carriers
+    .filter((c) => c.detail !== undefined)
+    .map((c) => ({ issueId: c.issueId, issueKey: c.detail!.key, title: c.detail!.title }));
+
+/** Stable ledger form (C18.4.2 determinism): sorted by issueKey, optional keys omitted. */
+const sortCarriers = (observed: readonly ObservedCarrier[]): ContainmentCarrier[] =>
+  [...observed]
+    .sort((a, b) => a.issueKey.localeCompare(b.issueKey, "en"))
+    .map((c) => ({ ...(c.issueId !== undefined ? { issueId: c.issueId } : {}), issueKey: c.issueKey, title: c.title }));
+
+/**
+ * The additive `containment` block for a containment moment (data-model §2): plan-side
+ * facts only (collision titles, live source location — no similarity, FR-012),
+ * injected-clock stamp, this run's id. `carriers` rides multi-carrier blocks only and
+ * only when non-empty (C17.1.1; V1: zero-carrier blocks never gain carriers).
+ */
+function buildContainmentBlock(
+  context: RunContext,
+  flow: TaskFlow,
+  row: CreateIntent,
+  cls: "zero-carrier" | "multi-carrier",
+  carriers: readonly ContainmentCarrier[],
+): ContainmentEvidence {
+  return {
+    class: cls,
+    dispatchedTitle: screenText(context.screener, flow.presentedTitle),
+    collisionTitles: [...new Set(currentCollisionTitles(row, runDerivedTitles(context, flow)))].sort(),
+    ...(cls === "multi-carrier" && carriers.length > 0 ? { carriers } : {}),
+    planRef: {
+      taskUuid: flow.task.stableUuid,
+      file: flow.filePath,
+      line: flow.task.lineNumber,
+    },
+    containedAt: context.deps.clock.now().toISOString(),
+    containedRunId: context.runId,
+  };
+}
+
+/**
+ * 030 T032 (contract C17.1.1, research D5) — the multi-carrier TERMINAL write records
+ * the additive `containment` block with `class: "multi-carrier"` and the structured
+ * `carriers` set captured from the SAME observed candidate set that yields the
+ * classification — the containment moment is the only time the full set exists.
+ * Stable-sorted by `issueKey` (C18.4.2 determinism); collision titles + plan reference
+ * follow the 029 discipline (plan-side facts, live source location — data-model §2).
+ * An EMPTY observed set records NOTHING (C17.1.1 non-emptiness — such a row stays an
+ * honest evidence-less containment: escalation/accounting only, C17.2.1). The write
+ * rides the 029 additive recorder, so the first containment is written EXACTLY once and
+ * the repoint guard keeps it frozen history (C12.1.1/C17.1.2); zero-carrier paths are
+ * untouched (V1: they gain `carriers` never).
+ */
+async function recordMultiCarrierEvidence(
+  context: RunContext,
+  flow: TaskFlow,
+  row: CreateIntent,
+  observed: readonly ObservedCarrier[],
+): Promise<void> {
+  if (observed.length === 0) return;
+  const evidence = buildContainmentBlock(context, flow, row, "multi-carrier", sortCarriers(observed));
+  await recordReAmbiguityObservation(context.deps.state, row.intentId, {
+    runId: context.runId,
+    observationKind: "multicarrier-terminal-evidence",
+    class: "multi-carrier",
+    trigger: "post-dispatch-carrier-search",
+    originalClass: row.ambiguityClass ?? "multi-carrier",
+    countObservation: false,
+    patch: { containment: evidence },
+  });
+}
+
 /**
  * 029 C12.4/FR-014 — append the retry-cycle OUTCOME to the un-contained row once the
  * authorized cycle resolves: `retry-cycle-landed` (adoption or a landed guarded
@@ -1307,6 +1392,9 @@ async function gateBlockDisposition(
         cause: `record-time class multi-carrier — the dispatch gate observed ${String(carriers.length)} carriers for the canonical title: duplicate hazard, permanently contained (US3)`,
       },
     );
+    // 030 T032 (C17.1.1) — the terminal write captures the structured carrier set from
+    // the SAME gate-observed candidate set that produced this classification.
+    await recordMultiCarrierEvidence(context, flow, intent, gateCarrierSet(carriers));
     noteContained(context, uuid, intent.intentId, "multi-carrier");
     context.outcomes.set(uuid, { taskUuid: uuid, decision: "create", status: "failed", detail });
     return;
@@ -1565,6 +1653,11 @@ async function dispatchCreateAttempt(
   );
   if (probe.carriers.length >= 2 || bornOfGuardedAttempt) {
     noteContained(context, uuid, intent.intentId, probe.carriers.length >= 2 ? "multi-carrier" : "zero-carrier");
+  }
+  // 030 T032 (C17.1.1) — the multi-carrier terminal write captures the structured
+  // carrier set from the probe observations that produced the classification.
+  if (probe.carriers.length >= 2) {
+    await recordMultiCarrierEvidence(context, flow, intent, issueCarriers(probe.carriers));
   }
   context.outcomes.set(uuid, { taskUuid: uuid, decision: "create", status: "failed", detail });
 }
@@ -1860,6 +1953,36 @@ async function reResolveIndeterminate(
   }
 
   if (row.resolution !== "re-resolvable") {
+    // 030 T035 (C17.4, data-model §4) — the multi-carrier trigger check rides the SAME
+    // pure evaluation immediately BEFORE the frozen short-circuit, exactly as the 029
+    // terminal branch does. Absent a trigger the 0.13.0 posture stands byte-identically:
+    // zero tracker reads, clause persists. A trigger un-contains through the single
+    // writer and authorizes EXACTLY ONE cycle through the pipeline matching the NEWEST
+    // snapshot's class — multi-carrier ⇒ the no-dispatch retry pipeline (C17.4.1);
+    // zero-carrier (a reclassified row, C17.5.2) ⇒ the ordinary 029 pipeline.
+    if (row.ambiguityClass === "multi-carrier" && row.resolution === "permanently-contained") {
+      const titles = runDerivedTitles(context, flow);
+      const decision = evaluateUncontainment(row, titles, context.runId);
+      if (decision.uncontain && decision.trigger !== undefined) {
+        const uncontained = await uncontainCreateIntent(context.deps.state, row.intentId, {
+          trigger: decision.trigger,
+          runId: context.runId,
+          currentTitle: decision.proof.currentTitle,
+          collisionTitlesAtDecision: currentCollisionTitles(row, titles),
+          ...(decision.proof.pendingReleaseKey !== undefined ? { pendingReleaseKey: decision.proof.pendingReleaseKey } : {}),
+        });
+        context.containedSightings.delete(uuid); // released — escalates again only if RE-contained
+        const handled =
+          newestSnapshot(uncontained)?.class === "zero-carrier"
+            ? await reResolvableCreatePipeline(context, flow, uncontained, ledger)
+            : await multiCarrierRetryPipeline(context, flow, uncontained, decision.trigger, ledger);
+        if (newestSnapshot(uncontained)?.class === "zero-carrier") {
+          // The 029 wrapper records the reclassified row's cycle outcome verbatim.
+          await recordRetryCycleOutcome(context, row.intentId, decision.trigger, uuid);
+        }
+        return handled;
+      }
+    }
     // permanently-contained: no adoption, no re-dispatch, ever — but the run says so
     // (failed cell ⇒ finding ⇒ exit 9, research R5). 028 — annotated re-ambiguity rows
     // (search-failure equality, count only) carry their additive attributes here.
@@ -1912,6 +2035,8 @@ async function reResolvableCreatePipeline(
   }
   if (probe.carriers.length >= 2) {
     await containReResolvedObservation(context, row, `re-resolution observed ${probe.carriers.length} carriers sharing the canonical identity`);
+    // 030 T032 (C17.1.1) — structured carrier evidence from the same probe set.
+    await recordMultiCarrierEvidence(context, flow, row, issueCarriers(probe.carriers));
     context.outcomes.set(uuid, {
       taskUuid: uuid,
       decision: "create",
@@ -1924,7 +2049,11 @@ async function reResolvableCreatePipeline(
   // Zero carriers — the evidence-guarded re-dispatch protocol (C2.3): eligibility
   // requires zero-evidence (recorded zero-carrier, or a search-failure whose current
   // observation is zero — an unobserved probe never grants anything).
-  const zeroEvidence = row.ambiguityClass === "zero-carrier" || row.ambiguityClass === "search-failure";
+  // 030 C17.5.2: eligibility reads the CLASS OF RECORD — the newest snapshot (a
+  // reclassified row's body stays multi-carrier history, V4; its class of record is
+  // zero-carrier, and 029's guarded re-dispatch governs). Rows without a snapshot keep
+  // the 029 body-class check verbatim.
+  const zeroEvidence = (newestSnapshot(row)?.class ?? row.ambiguityClass) === "zero-carrier" || row.ambiguityClass === "search-failure";
   if (!zeroEvidence) {
     await containReResolvedObservation(context, row, "re-resolution observed zero carriers on a non-zero-evidence row — defensive containment");
     context.outcomes.set(uuid, {
@@ -1959,6 +2088,8 @@ async function reResolvableCreatePipeline(
   }
   if (recheck.carriers.length >= 2) {
     await containReResolvedObservation(context, row, `guard re-check observed ${recheck.carriers.length} carriers — no dispatch (FR-006)`);
+    // 030 T032 (C17.1.1) — structured carrier evidence from the same re-check set.
+    await recordMultiCarrierEvidence(context, flow, row, issueCarriers(recheck.carriers));
     context.outcomes.set(uuid, {
       taskUuid: uuid,
       decision: "create",
@@ -1990,6 +2121,11 @@ async function reResolvableCreatePipeline(
         ? `carrier-uniqueness gate observed ${String(count)} carriers sharing the canonical identity — no dispatch (030 C16.1.3, FR-006)`
         : "the canonical title is already claimed by a create dispatched this run — no dispatch (030 C16.2.2)",
     );
+    // 030 T032 (C17.1.1) — the gate-observed candidate set is the observed set that
+    // produced this multi-carrier classification; capture it when ≥2.
+    if (gate.carriers.length >= 2) {
+      await recordMultiCarrierEvidence(context, flow, row, gateCarrierSet(gate.carriers));
+    }
     context.outcomes.set(uuid, {
       taskUuid: uuid,
       decision: "create",
@@ -2042,6 +2178,198 @@ async function containReResolvedObservation(context: RunContext, row: CreateInte
     { resolution: "permanently-contained", ambiguityClass: "multi-carrier" },
     { kind: "contained", cause: observation },
   );
+}
+
+/**
+ * 030 T035 (contract C17.4, research D7) — the MULTI-CARRIER retry pipeline, sibling of
+ * `reResolvableCreatePipeline` and owned by exactly one authorized trigger. It owns NO
+ * dispatch call: there is no `createIssue` anywhere on this path — the pipeline is
+ * structurally incapable of a create (C17.4.1). Exhaustive outcomes (C17.4.2):
+ *  - probe failure ⇒ honest no-op — the row stays re-resolvable, nothing is recorded,
+ *    nothing is concluded (US4 posture, never absence-by-timeout);
+ *  - exactly one carrier ⇒ ADOPT and land through the existing 027 adoption path
+ *    (`retry-cycle-landed`, `carrier-adopted` reconciliation) — the only landing shape;
+ *  - ≥2 carriers ⇒ re-contain LOUDLY: `retry-cycle-recontained` with a FRESH snapshot
+ *    naming the CURRENT carriers (the first containment is never re-pointed, V3);
+ *  - zero observed carriers ⇒ the recorded set must be PROVEN absent before anything is
+ *    concluded: surviving recorded carriers ⇒ re-contain naming them; every recorded
+ *    carrier proven absent ⇒ `appendReclassificationRecord` + re-contain with a FRESH
+ *    ZERO-carrier snapshot (C17.5.1, clarification Q2) — the observing cycle creates
+ *    NOTHING; a create only ever happens later under 029's absence-proof-guarded path.
+ * Never guesses: no title edits, no winner-picking, no dispatch (FR-011/FR-012).
+ */
+async function multiCarrierRetryPipeline(
+  context: RunContext,
+  flow: TaskFlow,
+  row: CreateIntent,
+  trigger: UncontainmentTrigger,
+  ledger: StepLedger,
+): Promise<boolean> {
+  const uuid = flow.task.stableUuid;
+  const probe = await probeCarriers(context.deps.port, context.config, uuid);
+  if ("searchFailure" in probe) {
+    await transitionCreateIntent(context.deps.state, row.intentId, {}, {
+      kind: "re-resolved",
+      cause: `multi-carrier retry cycle probe failed (${probe.searchFailure}) — no observation recorded; the row stays re-resolvable (US4 honesty)`,
+    });
+    context.outcomes.set(uuid, {
+      taskUuid: uuid,
+      decision: "create",
+      status: "failed",
+      detail: screenText(context.screener, searchFailureDetail("prior create", probe.searchFailure)),
+    });
+    return true;
+  }
+  if (probe.carriers.length === 1) {
+    await adoptReResolvedCarrier(context, flow, row, probe.carriers[0]!, ledger, "multi-carrier retry cycle");
+    await appendRetryCycleOutcome(context.deps.state, row.intentId, {
+      kind: "retry-cycle-landed",
+      trigger,
+      runId: context.runId,
+      mode: "carrier-adopted",
+    });
+    return true;
+  }
+  if (probe.carriers.length >= 2) {
+    await reContainMultiCarrier(context, flow, row, trigger, issueCarriers(probe.carriers));
+    return true;
+  }
+
+  // Zero observed — NOTHING may be concluded until the recorded set is adjudicated
+  // against the tracker (C17.5.1: absence is PROVEN, never assumed).
+  const recorded = newestSnapshot(row)?.carriers ?? [];
+  const survivors: IssueView[] = [];
+  const provenAbsent: string[] = [];
+  let unprovable = recorded.length === 0;
+  for (const carrier of recorded) {
+    if (carrier.issueId === undefined) {
+      unprovable = true; // no identity to check — absence cannot be proven
+      continue;
+    }
+    try {
+      const view = await context.deps.port.getIssue(carrier.issueId);
+      if (view !== null && view !== undefined && !view.archived) {
+        survivors.push(view);
+      } else {
+        provenAbsent.push(carrier.issueKey);
+      }
+    } catch {
+      unprovable = true;
+    }
+  }
+  if (survivors.length === 1) {
+    // Exactly ONE recorded carrier still stands — the resolution is adoption (C17.4.2:
+    // the only landing shape; the recorded identity is checked at the tracker, never
+    // assumed from the ledger).
+    await adoptReResolvedCarrier(context, flow, row, survivors[0]!, ledger, "multi-carrier retry cycle (recorded carrier)");
+    await appendRetryCycleOutcome(context.deps.state, row.intentId, {
+      kind: "retry-cycle-landed",
+      trigger,
+      runId: context.runId,
+      mode: "carrier-adopted",
+    });
+    return true;
+  }
+  if (survivors.length > 1) {
+    // Recorded carriers still compete — the hazard persists: re-contain naming the survivors.
+    await reContainMultiCarrier(
+      context,
+      flow,
+      row,
+      trigger,
+      survivors.map((v) => ({ issueId: v.id, issueKey: v.key, title: v.title })),
+    );
+    return true;
+  }
+  if (unprovable) {
+    // Absence NOT proven and nothing observed: the recorded evidence stands (carry it
+    // forward verbatim — a snapshot nothing disproved is still the newest truth).
+    await reContainMultiCarrier(
+      context,
+      flow,
+      row,
+      trigger,
+      recorded.map((c) => ({ issueId: c.issueId, issueKey: c.issueKey, title: c.title })),
+    );
+    return true;
+  }
+
+  // EVERY recorded carrier proven absent ⇒ the class transition (C17.5.1, Q2): append
+  // the reclassification record, then re-contain with a FRESH ZERO-carrier snapshot.
+  // This cycle creates nothing (C17.5.1); 029's zero-carrier rules govern from here on
+  // (C17.5.2) while the row body stays recorded history (V4).
+  await appendReclassificationRecord(
+    context.deps.state,
+    row.intentId,
+    {
+      absentCarrierKeys: [...provenAbsent].sort(),
+      collisionTitles: [...new Set(currentCollisionTitles(row, runDerivedTitles(context, flow)))].sort(),
+      currentTitle: screenText(context.screener, flow.presentedTitle),
+    },
+    context.runId,
+  );
+  await transitionCreateIntent(
+    context.deps.state,
+    row.intentId,
+    { status: "indeterminate", resolution: "permanently-contained" },
+    {
+      kind: "contained",
+      cause:
+        `reclassified zero-carrier: every recorded carrier proven absent in the authorized retry cycle ` +
+        `(${provenAbsent.join(", ")}) — re-contained under 029 accounting, nothing created (030 C17.5.1, Q2)`,
+    },
+  );
+  await appendRetryCycleOutcome(context.deps.state, row.intentId, {
+    kind: "retry-cycle-recontained",
+    trigger,
+    runId: context.runId,
+    evidence: buildContainmentBlock(context, flow, row, "zero-carrier", []),
+  });
+  noteContained(context, uuid, row.intentId, "zero-carrier");
+  context.outcomes.set(uuid, {
+    taskUuid: uuid,
+    decision: "create",
+    status: "failed",
+    detail: indeterminateDetail(0, "prior create"),
+  });
+  return true;
+}
+
+/** C17.4.2 — the loud re-containment of an authorized multi-carrier retry cycle: the
+ *  terminal posture through the EXISTING vocabularies (transition `contained` + trail
+ *  `retry-cycle-recontained` carrying the FRESH snapshot), never a re-pointed first
+ *  containment (V3), never a create (C17.4.1). */
+async function reContainMultiCarrier(
+  context: RunContext,
+  flow: TaskFlow,
+  row: CreateIntent,
+  trigger: UncontainmentTrigger,
+  observed: readonly ObservedCarrier[],
+): Promise<void> {
+  const uuid = flow.task.stableUuid;
+  await transitionCreateIntent(
+    context.deps.state,
+    row.intentId,
+    { status: "indeterminate", ambiguityClass: "multi-carrier", resolution: "permanently-contained" },
+    {
+      kind: "contained",
+      cause: "authorized multi-carrier retry cycle re-observed competing carriers — re-contained, never re-created (030 C17.4.2)",
+    },
+  );
+  const carriers = sortCarriers(observed);
+  await appendRetryCycleOutcome(context.deps.state, row.intentId, {
+    kind: "retry-cycle-recontained",
+    trigger,
+    runId: context.runId,
+    ...(carriers.length > 0 ? { evidence: buildContainmentBlock(context, flow, row, "multi-carrier", carriers) } : {}),
+  });
+  noteContained(context, uuid, row.intentId, "multi-carrier");
+  context.outcomes.set(uuid, {
+    taskUuid: uuid,
+    decision: "create",
+    status: "failed",
+    detail: indeterminateDetail(Math.max(observed.length, 2), "prior create"),
+  });
 }
 
 /**

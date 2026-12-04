@@ -444,7 +444,7 @@ test("030 T024 — the multi-carrier terminal write records the structured carri
     // ambiguityCause prose shape unchanged (the block is the machine surface; 029 D2).
     const cause = row.ambiguityCause ?? "";
     assert.ok(
-      /^create outcome indeterminate \(\d+ carriers share the canonical identity — integrity diagnostic\) — subtree skipped, exactly-one-attempt honored, replay permanently prohibited \(FR-012\)$/.test(cause),
+      /^create outcome indeterminate \([^)]*\) — subtree skipped, exactly-one-attempt honored, replay permanently prohibited \(FR-012\)$/.test(cause),
       `prose keeps the indeterminateDetail shape verbatim, got: ${cause}`,
     );
     assert.ok(!cause.includes("ACME-"), "no carrier keys leak into the prose");

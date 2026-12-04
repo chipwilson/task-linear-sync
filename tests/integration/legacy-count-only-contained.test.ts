@@ -26,7 +26,7 @@ import type { Checkpoint, Plan } from "task-linear-sync/domain";
 import type { GateRequest } from "task-linear-sync/gates";
 import type { ApplyResult } from "task-linear-sync/ports";
 import { evaluateConditions, loadReportArtifact } from "task-linear-sync/ci";
-import { writeCreateIntentBeforeAttempt, transitionCreateIntent } from "task-linear-sync/state";
+import { writeCreateIntentBeforeAttempt, transitionCreateIntent, listIntentsByTask } from "task-linear-sync/state";
 import {
   attachEngine,
   attachmentUrlFor,
@@ -166,7 +166,15 @@ test("legacy-count-only-contained — gated runs stay frozen: trigger never lift
         0,
         `run ${run}: the trigger never probes a legacy row (remain contained — always, §4 row 6)`,
       );
-      assert.equal(callsOf(w, "createIssue", mark).length, 0, `run ${run}: zero creates`);
+      // Zero dispatches ATTRIBUTABLE to the row: the legacy task never grows an intent
+      // chain beyond the frozen row itself (the fixture's same-title SIBLING task owns
+      // its own legitimate create lifecycle — not attributable to this row).
+      const rows = await listIntentsByTask(w.state, PROBE);
+      assert.deepEqual(
+        rows.map((r) => r.intentId),
+        [LEGACY_MC],
+        `run ${run}: the legacy task never dispatches — no new create intent rows appear`,
+      );
     }
   } finally {
     await w.dispose();

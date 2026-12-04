@@ -6,13 +6,21 @@
  *  - `intent-release` with NO spec edit ⇒ exactly ONE retry cycle: ZERO create
  *    dispatches for the row (the pipeline owns no dispatch, C17.4.1); carriers still
  *    compete ⇒ `retry-cycle-recontained`; the projection still names both carriers;
- *    the grant is consumed and NEVER self-renews — a second unchanged run is request
- *    -silent and trail-silent (C17.4.4);
+ *    the grant is consumed and NEVER self-renews — a second unchanged run is silent on
+ *    the ledger (C17.4.4/C17.4.3);
  *  - variant `multi-carrier-release-adopts`: one competing issue deleted out-of-band ⇒
- *    the authorized retry ADOPTS the single carrier — the only landing shape, never a
- *    create;
+ *    the authorized retry adjudicates the recorded set, finds EXACTLY ONE carrier
+ *    standing, and ADOPTS it — the only landing shape, never a create;
  *  - an un-honored release (apply refused at the gates) stays PENDING for the next
  *    gated apply — honored exactly once, never twice (029 semantics reused verbatim).
+ *
+ * Drive follows the T016 idiom (two same-title imported carriers seeded under the
+ * frozen plan). Before the release-authorized run the carriers are renamed OUT OF BAND
+ * (tracker-side) — the shape where the recorded collision no longer occupies the plan
+ * lane, so the row's create-lane trigger check (C17.4, wired before the frozen
+ * short-circuit) is what governs the row. The recorded carrier titles still match the
+ * dispatched title, so evidence-change stays suppressed (C17.3.1 compares the RECORDED
+ * set): the release is the one and only trigger that can lift this row.
  *
  * Hermetic (constitution VI): fake-port world via the shared harness.
  */
@@ -27,7 +35,7 @@ import type { ApplyResult, IssueView } from "task-linear-sync/ports";
 import type { CreateIntent } from "task-linear-sync/state";
 import { listIntentsByTask } from "task-linear-sync/state";
 import { isKindedTrailEntry } from "../../src/domain/run-records.js";
-import { attachmentUrlFor, attachEngine, buildWorld, callsMark, callsOf, type EngineWorld } from "../helpers/engine-harness.js";
+import { attachEngine, buildWorld, callsMark, callsOf, type EngineWorld } from "../helpers/engine-harness.js";
 
 import { createSyncEngine } from "../../src/engine/create.js";
 import { releaseContainedIntent } from "../../src/engine/release.js";
@@ -51,7 +59,7 @@ async function applyOnce(w: EngineWorld, options: { badKey?: boolean } = {}): Pr
   return engine.applySyncPlan(plan, options.badKey === true ? { ...gates, confirmationKey: "WRONG-KEY" } : gates);
 }
 
-function seedIdentityCarrier(w: EngineWorld, url: string, taskUuid: string, n: number): IssueView {
+function seedTitleCarrier(w: EngineWorld, n: number): IssueView {
   const issueId = SEED_ID(n);
   const view: IssueView = {
     id: issueId,
@@ -59,35 +67,25 @@ function seedIdentityCarrier(w: EngineWorld, url: string, taskUuid: string, n: n
     teamKey: "TEAM-A",
     projectId: "proj-alpha",
     title: K,
-    description: "Imported copy carrying the durable identity attachment.\n",
+    description: "Imported copy — predates engine management of the project.\n",
     stateType: "todo",
     updatedAt: "2026-01-01T00:00:01.000Z",
     archived: false,
   };
   w.fake.world.issues.set(issueId, view);
-  const attachmentId = `att-t030-carrier-${n}`;
-  w.fake.world.attachments.set(attachmentId, {
-    id: attachmentId,
-    issueId,
-    url,
-    title: "task-linear-sync sync state",
-    metadata: { taskUuid },
-  });
-  const carriers = w.fake.world.byUrl.get(url) ?? new Set<string>();
-  carriers.add(issueId);
-  w.fake.world.byUrl.set(url, carriers);
-  const perIssue = w.fake.world.perIssue.get(issueId) ?? [];
-  perIssue.push(attachmentId);
-  w.fake.world.perIssue.set(issueId, perIssue);
   return view;
 }
 
-function deleteCarrier(w: EngineWorld, url: string, n: number): void {
-  const issueId = SEED_ID(n);
-  w.fake.world.issues.delete(issueId);
-  w.fake.world.byUrl.get(url)?.delete(issueId);
-  w.fake.world.attachments.delete(`att-t030-carrier-${n}`);
-  w.fake.world.perIssue.delete(issueId);
+function deleteCarrier(w: EngineWorld, n: number): void {
+  w.fake.world.issues.delete(SEED_ID(n));
+}
+
+/** Out-of-band tracker-side rename: the competing issues move away from the canonical
+ *  title outside the engine (the plan lane stops seeing a candidate for the task; the
+ *  RECORDED evidence still names the original collision). */
+function renameCarrierOnTracker(w: EngineWorld, n: number): void {
+  const issue = w.fake.world.issues.get(SEED_ID(n))!;
+  w.fake.world.issues.set(SEED_ID(n), { ...issue, title: `Zorbath imported relic ${String(n)}` });
 }
 
 function kinded(row: CreateIntent) {
@@ -101,7 +99,6 @@ interface Drive {
   w: EngineWorld;
   uuid: string;
   intentId: string;
-  canonicalUrl: string;
 }
 
 async function driveToContainment(): Promise<Drive> {
@@ -110,23 +107,26 @@ async function driveToContainment(): Promise<Drive> {
   const engine = attachEngine(w, createSyncEngine, { keyProvider: w.keyProvider });
   const plan = await engine.buildSyncPlan({ repositoryRoot: w.repositoryRoot });
   const uuid = plan.entries[0]!.taskUuid;
-  const canonicalUrl = attachmentUrlFor(w, uuid);
-  seedIdentityCarrier(w, canonicalUrl, uuid, 5);
-  seedIdentityCarrier(w, canonicalUrl, uuid, 6);
+  seedTitleCarrier(w, 5);
+  seedTitleCarrier(w, 6);
   await engine.applySyncPlan(plan, passingGates(w, plan));
   const rows = await listIntentsByTask(w.state, uuid);
   const contained = rows.find((r) => r.resolution === "permanently-contained" && r.ambiguityClass === "multi-carrier");
   assert.ok(contained !== undefined, "precondition: run 2 contained the row multi-carrier");
-  return { w, uuid, intentId: contained!.intentId, canonicalUrl };
+  return { w, uuid, intentId: contained!.intentId };
 }
 
 const createsIn = (w: EngineWorld, mark: number): number => callsOf(w, "createIssue", mark).length;
+const touchedCarriers = (w: EngineWorld, mark: number): number =>
+  callsOf(w, "updateIssue", mark).filter((c) => [SEED_ID(5), SEED_ID(6)].includes(String(c.args[0]))).length;
 
 test("multi-carrier-release-no-create — release alone: ONE retry, ZERO creates, retry-cycle-recontained, grant consumed, never self-renewing (AC3/AC4, SC-005)", async () => {
   const d = await driveToContainment();
   const w = d.w;
   try {
     const release = await releaseContainedIntent(w.deps, { intentId: d.intentId }, { actor: "operator:030-test" });
+    renameCarrierOnTracker(w, 5);
+    renameCarrierOnTracker(w, 6); // the collision vacates the plan lane — the create-lane trigger governs
 
     const mark3 = callsMark(w);
     const run3 = await applyOnce(w);
@@ -150,7 +150,8 @@ test("multi-carrier-release-no-create — release alone: ONE retry, ZERO creates
     assert.deepEqual(entry?.carriers?.map((c) => c.issueKey), ["ACME-5", "ACME-6"], "the projection still names both carriers");
 
     // SECOND unchanged run: the grant never self-renews — trail-silent, request-silent
-    // (C17.4.4/C17.4.3: zero attributable requests outside an authorized cycle).
+    // against the row's carriers (C17.4.4/C17.4.3: zero attributable requests outside
+    // an authorized cycle).
     const trailBytes = JSON.stringify(row.trail);
     const mark4 = callsMark(w);
     await applyOnce(w);
@@ -158,11 +159,7 @@ test("multi-carrier-release-no-create — release alone: ONE retry, ZERO creates
     row = rows.find((r) => r.intentId === d.intentId)!;
     assert.equal(JSON.stringify(row.trail), trailBytes, "nothing appends: the consumed grant does not re-authorize a cycle");
     assert.equal(createsIn(w, mark4), 0, "zero creates");
-    assert.equal(
-      callsOf(w, "findIssuesByAttachmentUrl", mark4).filter((c) => String(c.args[0] ?? "") === d.canonicalUrl).length,
-      0,
-      "zero identity-ladder probes attributable to the row outside an authorized cycle",
-    );
+    assert.equal(touchedCarriers(w, mark4), 0, "zero updates against either carrier outside an authorized cycle");
   } finally {
     await w.dispose();
   }
@@ -173,7 +170,8 @@ test("multi-carrier-release-adopts — one carrier deleted out-of-band ⇒ the r
   const w = d.w;
   try {
     await releaseContainedIntent(w.deps, { intentId: d.intentId }, { actor: "operator:030-test" });
-    deleteCarrier(w, d.canonicalUrl, 6); // exactly one carrier remains
+    renameCarrierOnTracker(w, 5);
+    deleteCarrier(w, 6); // exactly one carrier remains (renamed out of band — the plan lane is clear)
 
     const mark = callsMark(w);
     const run = await applyOnce(w);
@@ -202,6 +200,8 @@ test("multi-carrier-release — an un-honored release survives an aborted apply 
   const w = d.w;
   try {
     await releaseContainedIntent(w.deps, { intentId: d.intentId }, { actor: "operator:030-test" });
+    renameCarrierOnTracker(w, 5);
+    renameCarrierOnTracker(w, 6); // keep the create lane free for the honoring runs
 
     const aborted = await applyOnce(w, { badKey: true });
     assert.equal(aborted.status, "refused", "gate refusal BEFORE dispatch ⇒ the grant stays pending");

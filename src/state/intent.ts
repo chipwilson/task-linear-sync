@@ -17,6 +17,7 @@ import type {
   RetryCycleLandedTrailEntry,
   RetryCycleRecontainedTrailEntry,
   UncontainmentTrigger,
+  ReclassifiedZeroCarrierTrailEntry,
 } from "../domain/run-records.js";
 import { isKindedTrailEntry } from "../domain/run-records.js";
 import type { StateStore } from "./paths.js";
@@ -354,12 +355,49 @@ export interface UncontainmentTriggerProof {
   readonly pendingReleaseKey?: string;
 }
 
+/** Row-body-independent eligibility view of the newest evidence snapshot (the state
+ *  layer cannot import the engine accessor, so this mirrors `newestEvidenceSnapshot`
+ *  from `src/engine/containment.ts` for the writer preconditions — 030 C17.2.2). */
+interface NewestEvidenceEligibility {
+  readonly class: "zero-carrier" | "multi-carrier";
+  readonly hasCarriers: boolean;
+  readonly reclassified: boolean;
+}
+
+function newestEvidenceOf(row: CreateIntent): NewestEvidenceEligibility | undefined {
+  let latest: NewestEvidenceEligibility | undefined;
+  for (const entry of row.trail ?? []) {
+    if ("kind" in entry && entry.kind === "retry-cycle-recontained" && entry.evidence !== undefined) {
+      latest = {
+        class: entry.evidence.class,
+        hasCarriers: (entry.evidence.carriers?.length ?? 0) > 0,
+        reclassified: latest?.reclassified === true,
+      };
+    } else if ("kind" in entry && entry.kind === "reclassified-zero-carrier") {
+      latest = { class: "zero-carrier", hasCarriers: false, reclassified: true };
+    }
+  }
+  return (
+    latest ??
+    (row.containment !== undefined
+      ? { class: row.containment.class, hasCarriers: (row.containment.carriers?.length ?? 0) > 0, reclassified: false }
+      : undefined)
+  );
+}
+
 /**
- * C12.2.2 — THE ONLY writer permitted to move a terminal zero-carrier row. Throws unless
- * ALL preconditions hold: `resolution === "permanently-contained"` ∧
- * `ambiguityClass === "zero-carrier"` ∧ the `containment` block is present (post-029
- * era, C12.1.3/C12.2.3) ∧ a trigger proof for THIS run. Legacy rows and multi-carrier
- * rows can NEVER satisfy it — their immutability is unchanged (FR-010, Q3). Applies
+ * C12.2.2 (029) / C17.2.2 (030) — THE ONLY writer permitted to move a terminal contained
+ * row. Throws unless ALL preconditions hold: `resolution === "permanently-contained"` ∧
+ * a structural containment posture ∧ a trigger proof for THIS run.
+ * Postures (evaluated on the NEWEST evidence snapshot, never the row body alone):
+ *  - 029 zero-carrier (VERBATIM-UNCHANGED): `ambiguityClass === "zero-carrier"` ∧ the
+ *    `containment` block present ∧ `terminal === "contained-reambiguated"`;
+ *  - 030 multi-carrier: `ambiguityClass === "multi-carrier"` ∧ newest snapshot present
+ *    AND (multi-carrier ⇒ `carriers` non-empty; zero-carrier ⇒ reached via a
+ *    `reclassified-zero-carrier` entry, C17.5.2) — NO terminal requirement (the 030-era
+ *    dispatch legs record containment without one).
+ * EVIDENCE-LESS rows (any class) can NEVER satisfy it — writer and release preconditions
+ * are the legacy freeze's two guards (C17.6.3). Applies
  * `{ resolution: "re-resolvable", status: "indeterminate" }`, clears `terminal`, and
  * appends the `uncontained` trail entry (+ the paired `release-consumed` when the trigger
  * is an operator release) + a `transitions` audit entry in ONE read-modify-atomic-write
@@ -374,16 +412,29 @@ export async function uncontainCreateIntent(
   if (existing === null) {
     throw new Error(`create intent '${intentId}' not found — cannot un-contain`);
   }
-  if (
-    existing.resolution !== "permanently-contained" ||
-    existing.ambiguityClass !== "zero-carrier" ||
-    existing.containment === undefined ||
-    existing.terminal !== "contained-reambiguated"
-  ) {
+  const snap = newestEvidenceOf(existing);
+  const zeroPosture =
+    existing.ambiguityClass === "zero-carrier" &&
+    existing.containment !== undefined &&
+    existing.terminal === "contained-reambiguated";
+  const multiPosture =
+    existing.ambiguityClass === "multi-carrier" &&
+    snap !== undefined &&
+    (snap.class === "multi-carrier" ? snap.hasCarriers : snap.reclassified);
+  if (existing.resolution !== "permanently-contained" || !(zeroPosture || multiPosture)) {
+    if (existing.ambiguityClass === "zero-carrier") {
+      throw new Error(
+        `create intent '${intentId}' is not an un-containable post-029 zero-carrier containment ` +
+          `(resolution '${existing.resolution ?? "(none)"}', class '${existing.ambiguityClass ?? "(none)"}', ` +
+          `containment evidence ${existing.containment === undefined ? "absent" : "present"}) — un-containment refused`,
+      );
+    }
     throw new Error(
-      `create intent '${intentId}' is not an un-containable post-029 zero-carrier containment ` +
+      `create intent '${intentId}' is not an un-containable containment ` +
         `(resolution '${existing.resolution ?? "(none)"}', class '${existing.ambiguityClass ?? "(none)"}', ` +
-        `containment evidence ${existing.containment === undefined ? "absent" : "present"}) — un-containment refused`,
+        `newest evidence ${snap === undefined ? "absent" : snap.class === "multi-carrier" ? (snap.hasCarriers ? "multi-carrier with carriers" : "multi-carrier WITHOUT carriers") : "zero-carrier"}` +
+        `${snap?.class === "zero-carrier" && !snap.reclassified ? " without a reclassification record" : ""}) — ` +
+        "evidence-less rows stay frozen (030 C17.2.2/C17.6.3): un-containment refused",
     );
   }
   if (proof.trigger === "operator-release") {
@@ -427,8 +478,8 @@ export async function uncontainCreateIntent(
         at: now,
         kind: "uncontained",
         cause:
-          `post-029 zero-carrier containment un-contained via '${proof.trigger}' on run ${proof.runId} — ` +
-          "returned to the re-resolvable posture; exactly one retry cycle is authorized for this trigger (029 C14.2.1)",
+          `${zeroPosture ? "post-029 zero-carrier" : "multi-carrier"} containment un-contained via '${proof.trigger}' on run ${proof.runId} — ` +
+          "returned to the re-resolvable posture; exactly one retry cycle is authorized for this trigger (029 C14.2.1, 030 C17.4.4)",
       },
     ],
   };
@@ -472,6 +523,47 @@ export async function appendRetryCycleOutcome(
         };
   const updated: CreateIntent = { ...existing, trail: [...(existing.trail ?? []), entry], updatedAt: now };
   await store.writeJson(intentRel(intentId), updated);
+}
+
+/**
+ * 030 T034 (C17.5.1, data-model §3) — append the `reclassified-zero-carrier` class
+ * transition: ONE atomic read-modify-write, TERMINAL-SAFE (never touches
+ * `status`/`resolution`/`terminal` — V4: the row body stays recorded history, the class
+ * of record lives in the newest snapshot). Keyed `${intentId}|${runId}`: a replay of the
+ * SAME authorized cycle appends NOTHING and returns the row unchanged; a later cycle is
+ * a distinct key. From this entry on `newestSnapshot().class === "zero-carrier"` and
+ * 029's escalation, accounting and two exits govern the row (C17.5.2).
+ */
+export async function appendReclassificationRecord(
+  store: StateStore,
+  intentId: string,
+  evidence: ReclassifiedZeroCarrierTrailEntry["evidence"],
+  runId: string,
+): Promise<CreateIntent> {
+  const existing = await store.readJson<CreateIntent>(intentRel(intentId));
+  if (existing === null) {
+    throw new Error(`create intent '${intentId}' not found — cannot append reclassification record`);
+  }
+  const idempotencyKey = `${intentId}|${runId}`;
+  if (
+    (existing.trail ?? []).some(
+      (e) => "kind" in e && e.kind === "reclassified-zero-carrier" && e.idempotencyKey === idempotencyKey,
+    )
+  ) {
+    return existing; // replay of the same cycle — nothing appends (C17.5.1)
+  }
+  const now = store.clock.now().toISOString();
+  const entry: ReclassifiedZeroCarrierTrailEntry = {
+    kind: "reclassified-zero-carrier",
+    seq: nextTrailSeq(existing),
+    at: now,
+    runId,
+    idempotencyKey,
+    evidence,
+  };
+  const updated: CreateIntent = { ...existing, trail: [...(existing.trail ?? []), entry], updatedAt: now };
+  await store.writeJson(intentRel(intentId), updated);
+  return updated;
 }
 
 /** Full `intents/` scan (deterministic order: createdAt, intentId tie-break) for the

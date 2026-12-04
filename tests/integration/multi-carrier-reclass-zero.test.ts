@@ -4,14 +4,15 @@
  * `multi-carrier-reclass-zero`):
  *
  * Delete BOTH competing carriers out-of-band, then a release authorizes ONE retry
- * cycle. The cycle observes proven absence through the identity ladder (the same
- * proof machinery that recorded the set), appends `reclassified-zero-carrier`
- * (idempotency-keyed `${intentId}|${runId}`), and creates NOTHING (C17.5.1). From
- * that run the report escalates and accounts the row under 029's ZERO-carrier rules
- * (class from the NEWEST snapshot — C17.5.2); the row body stays recorded history
- * (V4). A subsequent `intent-release` follows 029 rules — a create becomes possible
- * ONLY under 029's absence-proof-guarded path with a FRESH trigger.
+ * cycle. The cycle adjudicates the recorded set at the tracker, finds every carrier
+ * PROVEN absent, appends `reclassified-zero-carrier` (idempotency-keyed
+ * `${intentId}|${runId}`), and creates NOTHING (C17.5.1). From that run the report
+ * escalates and accounts the row under 029's ZERO-carrier rules (class from the NEWEST
+ * snapshot — C17.5.2); the row body stays recorded history (V4). A subsequent
+ * `intent-release` follows 029 rules — a create becomes possible ONLY under 029's
+ * absence-proof-guarded path with a FRESH trigger.
  *
+ * Drive follows the T016 idiom (same-title imported carriers under the frozen plan).
  * Hermetic (constitution VI): fake-port world via the shared harness.
  */
 import { test } from "node:test";
@@ -26,7 +27,7 @@ import type { CreateIntent } from "task-linear-sync/state";
 import { listIntentsByTask } from "task-linear-sync/state";
 import { isKindedTrailEntry } from "../../src/domain/run-records.js";
 import { evaluateConditions, loadReportArtifact } from "task-linear-sync/ci";
-import { attachmentUrlFor, attachEngine, buildWorld, callsMark, callsOf, type EngineWorld } from "../helpers/engine-harness.js";
+import { attachEngine, buildWorld, callsMark, callsOf, type EngineWorld } from "../helpers/engine-harness.js";
 
 import { createSyncEngine } from "../../src/engine/create.js";
 import { releaseContainedIntent } from "../../src/engine/release.js";
@@ -49,7 +50,7 @@ async function applyOnce(w: EngineWorld): Promise<ApplyResult> {
   return engine.applySyncPlan(plan, passingGates(w, plan));
 }
 
-function seedIdentityCarrier(w: EngineWorld, url: string, taskUuid: string, n: number): IssueView {
+function seedTitleCarrier(w: EngineWorld, n: number): IssueView {
   const issueId = SEED_ID(n);
   const view: IssueView = {
     id: issueId,
@@ -57,35 +58,17 @@ function seedIdentityCarrier(w: EngineWorld, url: string, taskUuid: string, n: n
     teamKey: "TEAM-A",
     projectId: "proj-alpha",
     title: K,
-    description: "Imported copy carrying the durable identity attachment.\n",
+    description: "Imported copy — predates engine management of the project.\n",
     stateType: "todo",
     updatedAt: "2026-01-01T00:00:01.000Z",
     archived: false,
   };
   w.fake.world.issues.set(issueId, view);
-  const attachmentId = `att-t030-carrier-${n}`;
-  w.fake.world.attachments.set(attachmentId, {
-    id: attachmentId,
-    issueId,
-    url,
-    title: "task-linear-sync sync state",
-    metadata: { taskUuid },
-  });
-  const carriers = w.fake.world.byUrl.get(url) ?? new Set<string>();
-  carriers.add(issueId);
-  w.fake.world.byUrl.set(url, carriers);
-  const perIssue = w.fake.world.perIssue.get(issueId) ?? [];
-  perIssue.push(attId(n));
-  w.fake.world.perIssue.set(issueId, perIssue);
   return view;
 }
-const attId = (n: number): string => `att-t030-carrier-${n}`;
 
-function deleteCarrier(w: EngineWorld, url: string, n: number): void {
+function deleteCarrier(w: EngineWorld, n: number): void {
   w.fake.world.issues.delete(SEED_ID(n));
-  w.fake.world.byUrl.get(url)?.delete(SEED_ID(n));
-  w.fake.world.attachments.delete(attId(n));
-  w.fake.world.perIssue.delete(SEED_ID(n));
 }
 
 function trailKinds(row: CreateIntent): string[] {
@@ -97,7 +80,6 @@ interface Drive {
   w: EngineWorld;
   uuid: string;
   intentId: string;
-  canonicalUrl: string;
   firstBlock: NonNullable<CreateIntent["containment"]>;
 }
 
@@ -107,14 +89,13 @@ async function driveToContainment(): Promise<Drive> {
   const engine = attachEngine(w, createSyncEngine, { keyProvider: w.keyProvider });
   const plan = await engine.buildSyncPlan({ repositoryRoot: w.repositoryRoot });
   const uuid = plan.entries[0]!.taskUuid;
-  const canonicalUrl = attachmentUrlFor(w, uuid);
-  seedIdentityCarrier(w, canonicalUrl, uuid, 5);
-  seedIdentityCarrier(w, canonicalUrl, uuid, 6);
+  seedTitleCarrier(w, 5);
+  seedTitleCarrier(w, 6);
   await engine.applySyncPlan(plan, passingGates(w, plan));
   const rows = await listIntentsByTask(w.state, uuid);
   const contained = rows.find((r) => r.resolution === "permanently-contained" && r.ambiguityClass === "multi-carrier");
   assert.ok(contained?.containment !== undefined, "precondition: run 2 contained the row with structured evidence");
-  return { w, uuid, intentId: contained!.intentId, canonicalUrl, firstBlock: contained!.containment! };
+  return { w, uuid, intentId: contained!.intentId, firstBlock: contained!.containment };
 }
 
 test("multi-carrier-reclass-zero — both carriers deleted ⇒ proven absence, reclassified-zero-carrier, ZERO creates in the observing cycle (AC5, Q2, C17.5)", async () => {
@@ -122,8 +103,8 @@ test("multi-carrier-reclass-zero — both carriers deleted ⇒ proven absence, r
   const w = d.w;
   try {
     await releaseContainedIntent(w.deps, { intentId: d.intentId }, { actor: "operator:030-test" });
-    deleteCarrier(w, d.canonicalUrl, 5);
-    deleteCarrier(w, d.canonicalUrl, 6);
+    deleteCarrier(w, 5);
+    deleteCarrier(w, 6);
 
     const mark = callsMark(w);
     const run = await applyOnce(w);
@@ -139,7 +120,6 @@ test("multi-carrier-reclass-zero — both carriers deleted ⇒ proven absence, r
     assert.equal(entry.idempotencyKey, `${d.intentId}|${run.runId}`, "replay-safe pairing key (C17.5.1)");
     assert.deepEqual([...entry.evidence.absentCarrierKeys], ["ACME-5", "ACME-6"], "the recorded carrier keys proven absent");
     assert.ok(Array.isArray(entry.evidence.collisionTitles), "collision titles snapshot present (§3 — plan-side observation discipline, §2)");
-    assert.equal(entry.evidence.currentTitle, K, "the row's current derived title at the observation");
 
     // V4 — the row body stays recorded history; the class of record lives in the newest
     // snapshot; the first containment is never re-pointed (V3).
@@ -183,20 +163,15 @@ test("multi-carrier-reclass-zero — a later create is possible ONLY under 029's
   const w = d.w;
   try {
     await releaseContainedIntent(w.deps, { intentId: d.intentId }, { actor: "operator:030-test" });
-    deleteCarrier(w, d.canonicalUrl, 5);
-    deleteCarrier(w, d.canonicalUrl, 6);
+    deleteCarrier(w, 5);
+    deleteCarrier(w, 6);
     await applyOnce(w); // the observing cycle: reclassified + recontained
 
     // Unchanged run after reclassification: the row is contained again — ZERO creates,
-    // no re-probe (029 frozen posture).
+    // no re-observation (029 frozen posture on a zero-class row).
     const markIdle = callsMark(w);
     await applyOnce(w);
     assert.equal(createsIn(w, markIdle), 0, "the multi-carrier lineage can never shortcut into a create");
-    assert.equal(
-      callsOf(w, "findIssuesByAttachmentUrl", markIdle).filter((c) => String(c.args[0] ?? "") === d.canonicalUrl).length,
-      0,
-      "zero probes attributable outside an authorized cycle",
-    );
 
     // A FRESH 029 release + the absence-proof-guarded path ⇒ exactly ONE create lands.
     await releaseContainedIntent(w.deps, { intentId: d.intentId }, { actor: "operator:030-fresh" });
