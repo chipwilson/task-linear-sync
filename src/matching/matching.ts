@@ -62,7 +62,9 @@ export function matchAllTasks(
   const pairs: PairScore[] = [];
   for (const input of orderedTasks) {
     for (const candidate of orderedCandidates) {
-      pairs.push(applyGate(scorePair(input, candidate, weights), input, candidate, plausibleFloor));
+      pairs.push(
+        applyGate(scorePair(input, candidate, weights, config.issueTitlePreset), input, candidate, plausibleFloor),
+      );
     }
   }
   const usable = pairs.filter((p) => p.usable);

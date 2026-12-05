@@ -168,22 +168,45 @@ export interface ReAmbiguityRecord {
 }
 
 /**
+ * 030 data-model §2 (contract C17.1.1) — one COMPETING CARRIER of a multi-carrier
+ * containment: captured from the same observed candidate set that produced the
+ * classification (the containment moment is the only time the full set exists).
+ * `issueId` is honest-optional (an observed candidate may lack the durable id);
+ * `issueKey`/`title` are always present. Carrier arrays are stable-sorted by `issueKey`.
+ */
+export interface ContainmentCarrier {
+  readonly issueId?: string;
+  readonly issueKey: string;
+  readonly title: string;
+}
+
+/**
  * 029 data-model §2 (contract C12.1) — the structured containment evidence written ONLY
- * at a zero-carrier terminal write (post-029). Its PRESENCE is the era marker for
+ * at a terminal containment write (post-029). Its PRESENCE is the era marker for
  * remediation eligibility (research D8 — structural, never clock/feature-version).
  * Written exactly once per row (first containment) and never re-pointed (C12.1.1);
  * later retry cycles append evidence SNAPSHOTS as trail entries. Absent ⇒ the row's
  * serialization stays byte-identical (028 additive-optional discipline, C12.1.3) and
  * the row enjoys the unchanged legacy immutability (C12.2.3, clarification Q3).
- * V1: `class` is always `"zero-carrier"` — multi-carrier/search-failure rows never
- * gain the block (FR-010, research D2).
+ * V1 (029 form): search-failure rows never gain the block (FR-010, research D2).
+ * V1 (030 amendment, C17.1.1): `class` widens to `"zero-carrier" | "multi-carrier"`;
+ * `carriers` is present ⇔ `class === "multi-carrier"` on that snapshot (non-empty,
+ * stable-sorted by `issueKey`) — zero-carrier snapshots never gain it. Pre-030
+ * multi-carrier rows (count-in-prose only) gain NOTHING retroactively (C17.1.3):
+ * absent ⇒ byte-identical.
  */
 export interface ContainmentEvidence {
-  readonly class: "zero-carrier";
+  readonly class: "zero-carrier" | "multi-carrier";
   /** The screened presentation title actually dispatched (what a candidate would carry). */
   readonly dispatchedTitle: string;
   /** Normalized title(s) observed in collision at containment time — stable-sorted; frozen history. */
   readonly collisionTitles: readonly string[];
+  /**
+   * 030 (C17.1.1) — the competing carrier set, written ONLY by the multi-carrier
+   * terminal write and its re-containment snapshots. ABSENT ⇒ serialization omits
+   * the key (every pre-030 row re-serializes byte-identically, C17.1.3).
+   */
+  readonly carriers?: readonly ContainmentCarrier[];
   readonly planRef: {
     /** Durable task identity (positional — never re-minted by a title edit). */
     readonly taskUuid: string;
@@ -258,27 +281,59 @@ export interface RetryCycleRecontainedTrailEntry {
   /**
    * The FRESH evidence snapshot of the re-containment (current collision titles —
    * escalation names the NEWEST snapshot, C12.4.2/FR-005). Absent when the cycle ended
-   * in a non-zero-carrier containment (V1: the block-shaped evidence is zero-carrier-only).
+   * without block-shaped evidence; from 030 the snapshot may also be multi-carrier with
+   * a structured `carriers` set (C17.1.2).
    */
   readonly evidence?: ContainmentEvidence;
 }
 
-/** The `trail[]` union: 028 re-observation entries (kindless, shape unchanged) + the five 029 kinds. */
+/**
+ * 030 data-model §3 (contract C17.5.1, clarification Q2) — the class-transition record:
+ * appended ONLY by the resolution-only retry cycle when every recorded competing carrier
+ * is proven absent (the observing cycle performs ZERO create dispatches). APPEND-ONLY:
+ * row `ambiguityClass`/`resolution`/`terminal` are NEVER rewritten by it (V4/C17.5.3) —
+ * the class of record lives in the newest snapshot, and from this entry on
+ * `newestSnapshot().class === "zero-carrier"` (029's escalation, accounting and two
+ * exits govern). `seq`/`at` follow the existing trail discipline (C12.5.2).
+ */
+export interface ReclassifiedZeroCarrierTrailEntry {
+  readonly kind: "reclassified-zero-carrier";
+  /** 1-based append order within `trail`. */
+  readonly seq: number;
+  /** ISO-8601, injected clock. */
+  readonly at: string;
+  /** The authorized retry cycle that observed the proven absence. */
+  readonly runId: string;
+  /** `${intentId}|${runId}` — replay-safe (C17.5.1). */
+  readonly idempotencyKey: string;
+  /** Fresh zero-carrier evidence snapshot (§data-model 3). */
+  readonly evidence: {
+    /** The recorded carrier keys proven absent in this cycle. */
+    readonly absentCarrierKeys: readonly string[];
+    /** The competing titles as they became un-carriered. */
+    readonly collisionTitles: readonly string[];
+    readonly currentTitle: string;
+  };
+}
+
+/** The `trail[]` union: 028 re-observation entries (kindless, shape unchanged) + the five 029 kinds + the 030 reclassification kind. */
 export type CreateIntentTrailEntry =
   | ReAmbiguityTrailEntry
   | ReleaseRecordedTrailEntry
   | ReleaseConsumedTrailEntry
   | UncontainedTrailEntry
   | RetryCycleLandedTrailEntry
-  | RetryCycleRecontainedTrailEntry;
+  | RetryCycleRecontainedTrailEntry
+  | ReclassifiedZeroCarrierTrailEntry;
 
-/** True for a 029 discriminated trail entry (028 re-observation entries carry no `kind`). */
+/** True for a 029/030 discriminated trail entry (028 re-observation entries carry no `kind`). */
 export function isKindedTrailEntry(entry: CreateIntentTrailEntry): entry is
   | ReleaseRecordedTrailEntry
   | ReleaseConsumedTrailEntry
   | UncontainedTrailEntry
   | RetryCycleLandedTrailEntry
-  | RetryCycleRecontainedTrailEntry {
+  | RetryCycleRecontainedTrailEntry
+  | ReclassifiedZeroCarrierTrailEntry {
   return "kind" in entry;
 }
 
@@ -323,7 +378,7 @@ export interface CreateIntent {
   /** ≥ 2 whenever `reAmbiguous` is present; monotonic; one increment per atomic append. */
   readonly reAmbiguityCount?: number;
   readonly reAmbiguity?: ReAmbiguityRecord;
-  /** Append-only, `seq`-ordered trail: 028 re-observation entries + the five 029 kinds (C12.1/C12.3/C12.4). */
+  /** Append-only, `seq`-ordered trail: 028 re-observation entries + the five 029 kinds (C12.1/C12.3/C12.4) + the 030 `reclassified-zero-carrier` kind (C17.5.1). */
   readonly trail?: readonly CreateIntentTrailEntry[];
   /**
    * Additive terminal marker (C9.3) complementing `status`/027 `resolution`. 028 froze it;
@@ -332,8 +387,9 @@ export interface CreateIntent {
    */
   readonly terminal?: "contained-reambiguated";
   /**
-   * 029 (contract C12.1) — structured containment evidence, written ONLY by the
-   * zero-carrier terminal write, exactly once, never re-pointed. Presence is the
+   * 029 (contract C12.1) — structured containment evidence, written ONLY by a
+   * zero-carrier terminal write (029) or the 030 multi-carrier terminal write
+   * (C17.1.1), exactly once, never re-pointed (V3). Presence is the
    * post-029 era marker (research D8); absence ⇒ unchanged legacy immutability.
    */
   readonly containment?: ContainmentEvidence;

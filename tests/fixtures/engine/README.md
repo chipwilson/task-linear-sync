@@ -42,3 +42,7 @@ worlds/<world>/
 | `rollback-interrupted/` | Rollback interrupted at every step index — resumable |
 | `spec-kitty-basic/` | Spec Kitty roll-up layout — engine lifecycle with the five-identity results shape (017 SC-005) |
 | `kiro-plan-basic/` | Kiro implementation-plan per-task splitting at shipped defaults — the 021 regression world |
+| `duplicate-carrier-invariant/` | Clean create lane whose plan freezes before a same-canonical-title carrier arrives out of band — the C16 mid-run guard race (030 US2) |
+| `seeded-multi-carrier-containment/` | Create fails once; two imported same-title carriers appear before the next run — multi-carrier containment, no winner, no third carrier (030 US2 AC4) |
+| `spawned-intent-over-live-row/` | Ambiguous row + out-of-band same-title carrier — the guarded re-dispatch lane the carrier gate must block (030 US2 AC3, C16.2.3) |
+| `title-uniqueness-sweep/` | Case-twin tasks sharing one canonical title plus a control — the same-run double-claim lane (030 US2 C16.2.2) |

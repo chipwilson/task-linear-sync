@@ -7,6 +7,52 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+Feature 030 — **match honesty: identity-gated pairing and honest multi-carrier
+exits**. Positioned as a remediation follow-up to 0.13.0: title look-alikes can no
+longer carry a pairing, no run creates a second carrier under an already-occupied
+identity, and permanently-contained multi-carrier rows gain honest, non-creating ways
+out — without changing any honesty semantics: no exit code, finding kind, or pre-030
+report byte changes.
+
+- **Titles carry identity (matching gate).** When the task's and the candidate's
+  FeatureIdentities are both known and differ, the ENTIRE title-credit block is skipped
+  (`title-exact`/`title-contained`/`title-fuzzy` suppressed; the gate awards nothing) —
+  a cross-feature look-alike can no longer pull the wrong issue into a pairing. Non-title
+  signals are untouched (durable-anchor move/rename survival), `normalizeTitle` and all
+  frozen weights/bands are byte-unchanged, and `plain`-preset repositories are entirely
+  unaffected (the documented escape hatch). Where a durable anchor itself disagrees — the
+  pair matched on identity but its feature components differ — the pair is KEPT, the
+  title write is SUPPRESSED (neither title rewritten), and every run says so loudly:
+  additive `featureIdentityMismatch`/`expectedFeature`/`actualFeature` attributes on the
+  existing `channel-not-applied` degradation entry plus a machine-readable plan reason
+  label, until resolved at the source.
+- **One carrier per identity (dispatch gate).** Every create leg — first create, the 027
+  guarded re-dispatch, spawned-intent landing, later-run re-attempts — now passes one
+  shared carrier-uniqueness gate reading only this run's carrier observations and its
+  per-run claim registry: an observed (or self-claimed) carrier blocks the dispatch and
+  the row follows ordinary classification (one carrier ⇒ adopt, ≥ 2 ⇒ contain, zero ⇒ the
+  029 path); search failure or timeout NEVER counts as absence, so a later run following
+  a timed-out search re-observes instead of creating a second copy. Out-of-band
+  duplicates are never repaired — they classify multi-carrier and contain, zero touches
+  to either carrier.
+- **Multi-carrier gets a way out — with evidence.** Containment now STORES the competing
+  carriers (`{ issueKey, title }`, stable-sorted) at the containment moment; pre-030
+  count-in-prose rows keep the frozen posture verbatim and are promised nothing.
+  Evidence-bearing rows: a source edit renaming the task away from EVERY recorded carrier
+  title un-contains on the next gated apply (`evidence-change`); `intent-release` accepts
+  them with 029's one-cycle semantics (ledger-only, never creates); the authorized retry
+  cycle — structurally incapable of a create — adopts a lone survivor, re-contains loudly
+  with a fresh snapshot when carriers still compete, or transitions the row
+  `reclassified-zero-carrier` when every recorded carrier is proven absent (release-only
+  exit from then on). The report's remediation clause names the carriers and promises
+  only paths that exist; CI gains condition (e) `contained-multi-carrier`
+  (`fail-on-contained-multi`, default true; `contained-multi-threshold`, default 0) —
+  conditions (a)–(d) and every existing predicate are unchanged.
+- **Honesty posture unchanged.** A persisting containment stays exit 9; the `kind` enum,
+  the exit-code table and CI (a)–(d) are unchanged; the new report/ledger/CI surfaces are
+  additive-optional and schema-registered (A-030-1), and scenarios 030 does not touch
+  produce byte-identical reports to 0.13.0 (SC-006).
+
 ## [0.13.0] - 2026-12-03
 
 Feature 029 — **remediation path for permanently-contained zero-carrier

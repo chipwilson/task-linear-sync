@@ -99,6 +99,18 @@ path's title exactly as the pre-026 release wrote it (`finalTitle === baseTitle`
 title update per affected task per flip, then zero (026 FR-007); the discipline clauses
 above hold verbatim under `feature-prefixed`.
 
+**The decoration is an identity part (feature 030, C15.1).** Under `feature-prefixed`,
+the leading `<Feature_Name>: ` is not cosmetic: the matching layer resolves each
+candidate's Feature_Component from metadata `featureName` FIRST, falling back to the
+exact grammar `^([A-Za-z0-9_-]+): ` on the title, and compares it BYTE-EXACT against the
+task's `featureName` — disagreement suppresses all title credit and silences the title
+channel with a loud, repeating diagnostic (`docs/matching.md`, C15.2–C15.3). Nothing else
+about derivation changes: the decorate-once discipline, byte-stability and the strip-back
+order are untouched. `"plain"` is the documented escape hatch (C15.4.1): plain-presented
+tasks carry no feature component in their presentation, the identity gate is inert on
+every path, and such repositories keep the pre-030 pairing behavior exactly — the route
+for orgs whose titles must not own identity.
+
 On render-back into Markdown, `stripTitleForRender(finalTitle, task, config)` removes —
 from the front, **in this order** — (1) the leading `<Feature_Name>: ` prefix,
 (2) every configured `titleStripPrefixes` entry (leading the framework adapter's default

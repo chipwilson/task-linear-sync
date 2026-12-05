@@ -42,7 +42,7 @@ async function withCorpus<T>(fn: (dir: string) => Promise<T>): Promise<T> {
   }
 }
 
-const PASS_RE = /^task-linear-sync enforcement passed \(unmapped-high-confidence: \d+, unresolved-conflict-block: \d+, spec-drift: \d+, contained-zero-carrier: \d+\)$/;
+const PASS_RE = /^task-linear-sync enforcement passed \(unmapped-high-confidence: \d+, unresolved-conflict-block: \d+, spec-drift: \d+, contained-zero-carrier: \d+, contained-multi-carrier: \d+\)$/;
 const FAIL_RE = /^task-linear-sync enforcement failed — /;
 const WARNING = "task-linear-sync enforcement warning: unresolved-conflict-block protection skipped — branch context unresolved";
 
@@ -71,6 +71,7 @@ test("defaults fail EXACTLY the violating fixtures and pass all clean ones (0 FN
           unresolvedConflictBlocks: exp.b,
           specDrift: exp.c,
           containedZeroCarrier: (exp as { d?: number }).d ?? 0,
+          containedMultiCarrier: 0,
         },
         name,
       );
@@ -153,7 +154,7 @@ test("all toggles off: pass despite full-signal fixture, counts still reported",
       deps(),
     );
     assert.equal(outcome.status, "pass");
-    assert.deepEqual(outcome.evaluation.counts, { unmappedHighConfidence: 1, unresolvedConflictBlocks: 2, specDrift: 3, containedZeroCarrier: 0 });
+    assert.deepEqual(outcome.evaluation.counts, { unmappedHighConfidence: 1, unresolvedConflictBlocks: 2, specDrift: 3, containedZeroCarrier: 0, containedMultiCarrier: 0 });
     assert.deepEqual(outcome.evaluation.triggered, []);
   });
 });

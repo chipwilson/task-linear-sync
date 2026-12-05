@@ -1,0 +1,47 @@
+{
+  "$comment": "Schema authority: tests/helpers/engine-harness.ts header docblock. Placeholders only (Principle III).",
+  "name": "spawned-intent-over-live-row",
+  "clock": "2026-01-01T00:00:00.000Z",
+  "teams": [
+    {
+      "key": "TEAM-A",
+      "id": "ac000000-0000-4000-8000-000000000101",
+      "projects": [{ "id": "proj-alpha", "name": "Project Alpha" }],
+      "workflowStates": [
+        { "id": "ac000000-0000-4000-8000-000000000201", "name": "Backlog", "type": "backlog" },
+        { "id": "ac000000-0000-4000-8000-000000000202", "name": "Todo", "type": "todo" },
+        { "id": "ac000000-0000-4000-8000-000000000203", "name": "Done", "type": "completed" },
+        { "id": "ac000000-0000-4000-8000-000000000204", "name": "In Progress", "type": "started" },
+        { "id": "ac000000-0000-4000-8000-000000000205", "name": "Canceled", "type": "canceled" }
+      ]
+    }
+  ],
+  "issues": [],
+  "attachments": [],
+  "createFailures": [
+    { "titleIncludes": "Spawn the phantom carrier", "nth": 1, "times": 1 }
+  ],
+  "config": {
+    "teams": {
+      "TEAM-A": {
+        "projects": ["proj-alpha"],
+        "workflowStates": {
+          "backlog": "Backlog",
+          "todo": "Todo",
+          "done": "Done",
+          "completedTypes": ["completed"],
+          "ignoredTypes": ["canceled", "duplicate"]
+        }
+      }
+    },
+    "projectByPath": [{ "prefix": "specs/sync-demo", "teamKey": "TEAM-A", "project": "proj-alpha" }],
+    "defaultTeamKey": "TEAM-A",
+    "defaultProject": "proj-alpha",
+    "confirmationKey": "ACME",
+    "descriptionNormalizationProfile": "default",
+    "maxTaskIssueDepth": 64
+  },
+  "metadata": {
+    "scenario": "030 US2 (T015, C16.2.3): run 1 takes the scripted single create failure (nothing lands) — the ambiguous row is live. Before run 2 a carrier for the SAME canonical title appears out of band (identity-blind imported copy). The identity-only absence probe still reads zero, so the 027 guarded re-dispatch would mint a spawned intent over the live row and create a second carrier for the title. The shared gate must block the dispatch (carrier observed) and route the row through ordinary classification — zero creates for the title, spawn lineage never lands."
+  }
+}

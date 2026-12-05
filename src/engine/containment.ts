@@ -16,7 +16,7 @@
  *     clean precondition diagnostics, ONE ledger append per explicit invocation).
  */
 import type { Plan, PlanTaskEntry } from "../domain/plan.js";
-import type { CreateIntent, UncontainmentTrigger } from "../domain/run-records.js";
+import type { ContainmentCarrier, ContainmentEvidence, CreateIntent, UncontainmentTrigger } from "../domain/run-records.js";
 import type { EngineDependencies } from "../ports/engine.js";
 import type { RunContainments } from "./report.js";
 import { normalizeTitle } from "../matching/normalize.js";
@@ -49,16 +49,62 @@ function matchingNorm(entry: CurrentPlanDerivedTitle): string {
   return normalizeTitle(entry.title, entry.featureName !== undefined ? { featureName: entry.featureName } : {});
 }
 
-/** Newest stored collision snapshot (C12.4.2): the latest `retry-cycle-recontained`
- *  evidence wins; else the first containment's frozen titles. */
-function newestSnapshot(row: CreateIntent): readonly string[] | undefined {
-  let latest: readonly string[] | undefined;
+/**
+ * 030 (V3, C17.1.2) — the row's NEWEST evidence snapshot: `class` plus collision
+ * titles plus the carrier set. Eligibility and escalation read THIS, never the
+ * frozen top-level block (029 FR-005 discipline, widened for the multi-carrier
+ * evidence). `carriers` is present only on multi-carrier snapshots (V1).
+ */
+export interface NewestContainmentSnapshot {
+  readonly class: "zero-carrier" | "multi-carrier";
+  readonly collisionTitles: readonly string[];
+  readonly carriers?: readonly ContainmentCarrier[];
+  /** 030 T033 (C17.3.1) — the snapshot's own dispatched title: the lineage anchor the
+   *  multi-carrier evidence-change rule compares its carriers against. */
+  readonly dispatchedTitle?: string;
+  /** 030 T036 (C17.5.2) — set on the snapshot produced by a `reclassified-zero-carrier`
+   *  entry: the class transition that opened 029's exits for a multi-carrier row. */
+  readonly reclassified?: boolean;
+}
+
+/** Snapshot view of one stored `ContainmentEvidence` (absent ⇒ omitted, never `undefined` keys). */
+function snapshotOf(evidence: ContainmentEvidence): NewestContainmentSnapshot {
+  return {
+    class: evidence.class,
+    collisionTitles: evidence.collisionTitles,
+    ...(evidence.carriers !== undefined ? { carriers: evidence.carriers } : {}),
+    dispatchedTitle: evidence.dispatchedTitle,
+  };
+}
+
+/** Shared newest-first resolution (one rule for both accessors): the LATEST
+ *  `retry-cycle-recontained` evidence wins, then a `reclassified-zero-carrier`
+ *  entry (C17.5/§3 — from it on the newest snapshot is zero-carrier, no carriers),
+ *  else the first containment's frozen block; undefined for legacy rows. */
+/** Strict TRAIL-snapshot scan (030 C18.1.1): resolves ONLY from `retry-cycle-recontained`
+ *  / `reclassified-zero-carrier` trail entries — never falls back to the containment
+ *  block (the block is recorded history; the class of record may not silently derive
+ *  from it — C18.1.3 keeps 029 semantics for rows without trail snapshots). */
+function newestTrailSnapshot(row: CreateIntent): NewestContainmentSnapshot | undefined {
+  let latest: NewestContainmentSnapshot | undefined;
   for (const entry of row.trail ?? []) {
     if ("kind" in entry && entry.kind === "retry-cycle-recontained" && entry.evidence !== undefined) {
-      latest = entry.evidence.collisionTitles;
+      latest = snapshotOf(entry.evidence);
+    } else if ("kind" in entry && entry.kind === "reclassified-zero-carrier") {
+      latest = { class: "zero-carrier", collisionTitles: entry.evidence.collisionTitles, reclassified: true };
     }
   }
-  return latest ?? row.containment?.collisionTitles;
+  return latest;
+}
+
+function newestEvidenceSnapshot(row: CreateIntent): NewestContainmentSnapshot | undefined {
+  return newestTrailSnapshot(row) ?? (row.containment !== undefined ? snapshotOf(row.containment) : undefined);
+}
+
+/** Newest stored evidence snapshot for the evaluator lane (C12.4.2/C14.1, 030-widened):
+ *  resolves `class` AND `carriers` from the newest trail snapshot when present. */
+export function newestSnapshot(row: CreateIntent): NewestContainmentSnapshot | undefined {
+  return newestEvidenceSnapshot(row);
 }
 
 /** True when the row's RECORDED evidence shows a standing collision: the newest
@@ -68,7 +114,35 @@ function newestSnapshot(row: CreateIntent): readonly string[] | undefined {
  *  edit cannot have REMOVED one — evidence-change never applies (clarification Q1: the
  *  trigger is the collision's disappearance, not its absence). */
 function recordedCollision(row: CreateIntent): boolean {
-  return (newestSnapshot(row)?.length ?? 0) > 0;
+  return (newestSnapshot(row)?.collisionTitles.length ?? 0) > 0;
+}
+
+/** True when the row records a `reclassified-zero-carrier` transition (C17.5): from it
+ *  on, 029's ZERO-carrier rules govern the row even though the row body keeps its
+ *  recorded multi-carrier class as history (V4, C17.5.2). */
+export function reclassifiedToZeroCarrier(row: CreateIntent): boolean {
+  return (row.trail ?? []).some((e) => "kind" in e && e.kind === "reclassified-zero-carrier");
+}
+
+/** One comparison form shared by plan titles and recorded carrier titles (same
+ *  normalization profile, no new rule — C17.3.1). */
+function normTitle(title: string, entry: CurrentPlanDerivedTitle): string {
+  return normalizeTitle(title, entry.featureName !== undefined ? { featureName: entry.featureName } : {});
+}
+
+/**
+ * C17.3.1 lineage guard — the multi-carrier evidence-change rule governs TITLE-COLLISION
+ * carriers only: at least one recorded carrier's title must normalize-equal to the
+ * dispatched title the snapshot's carriers came from. Identity-duplicate carriers (027
+ * reconcile shape: same attachment, their own titles) never shared the row's title, so
+ * renaming cannot have "removed the row from the collision set" — an always-firing rule
+ * there would re-probe a contained row EVERY run, violating the zero-request invariant
+ * (FR-014, D10). Those rows keep the 0.13.0 frozen posture; operator-release stays open.
+ */
+function titleCollisionLineage(snap: NewestContainmentSnapshot): boolean {
+  if (snap.dispatchedTitle === undefined) return false;
+  const anchor = normalizeTitle(snap.dispatchedTitle, {});
+  return (snap.carriers ?? []).some((c) => normalizeTitle(c.title, {}) === anchor);
 }
 
 /**
@@ -80,6 +154,13 @@ function recordedCollision(row: CreateIntent): boolean {
  * Truth table: a pending release wins whenever present (consumed either way, C14.1.3);
  * a current title colliding with NO other planned task is an evidence change (renaming
  * the contained task OR any sibling counts — C14.1.4); otherwise remain contained.
+ *
+ * 030 (C17.3, data-model §4) adds the MULTI-CARRIER branch, evaluated against the
+ * NEWEST evidence snapshot: a pending release lifts any EVIDENCE-BEARING row (structured
+ * `carriers` present — evidence-less rows stay frozen ALWAYS, C17.2.1/C17.6.3); an
+ * evidence-change fires iff the row had title-collision lineage (D8 guard) and the
+ * current derived title now matches NO recorded carrier title. The 029 zero-carrier
+ * path below is UNTOUCHED (FR-013).
  */
 export function evaluateUncontainment(
   row: CreateIntent,
@@ -90,6 +171,47 @@ export function evaluateUncontainment(
   const currentTitle = current?.title ?? row.containment?.dispatchedTitle ?? "";
   const pending = pendingReleaseOf(row);
   const proofBase = { currentTitle, ...(pending !== undefined ? { pendingReleaseKey: pending.idempotencyKey } : {}) };
+
+  const snap = newestSnapshot(row);
+  if (
+    row.resolution === "permanently-contained" &&
+    current !== undefined &&
+    snap !== undefined &&
+    row.ambiguityClass === "multi-carrier"
+  ) {
+    if (snap.class === "multi-carrier" && (snap.carriers?.length ?? 0) > 0) {
+      // 030-era (or re-contained) evidence-bearing multi-carrier row — data-model §4.
+      if (pending !== undefined) {
+        // §4 rows 2/4: the release wins whenever both triggers hold (consumed either
+        // way, C17.3.2).
+        return { uncontain: true, trigger: "operator-release", proof: { ...proofBase, stillColliding: true } };
+      }
+      if (titleCollisionLineage(snap)) {
+        const matchesAnyCarrier = snap.carriers!.some((c) => normTitle(c.title, current) === normTitle(currentTitle, current));
+        if (!matchesAnyCarrier) {
+          // §4 row 3: the row's task was renamed away from EVERY recorded carrier title
+          // — the title collision the evidence recorded has disappeared (C17.3.1).
+          return { uncontain: true, trigger: "evidence-change", proof: { ...proofBase, stillColliding: false } };
+        }
+      }
+      // §4 rows 1/5 (and lineage-less rows): the carriers still compete — stay put.
+      return { uncontain: false, proof: { ...proofBase, stillColliding: true } };
+    }
+    if (snap.class === "zero-carrier" && reclassifiedToZeroCarrier(row)) {
+      // C17.5.2 — from the reclassification on, 029's zero-carrier posture governs:
+      // operator-release is the exit (a create still needs 029's absence-proof-guarded
+      // path with a FRESH trigger; evidence-change stays 029-gated on its own record).
+      if (pending !== undefined) {
+        return { uncontain: true, trigger: "operator-release", proof: { ...proofBase, stillColliding: false } };
+      }
+      return { uncontain: false, proof: { ...proofBase, stillColliding: false } };
+    }
+    // §4 row 6 (V2/D10): newest snapshot WITHOUT carriers[] — legacy count-in-prose
+    // rows (either era) — remain contained under EVERY input, release included.
+    const stillCollidingMc =
+      currentPlanDerivedTitles.some((t) => t.taskUuid !== row.taskUuid && matchingNorm(t) === matchingNorm(current));
+    return { uncontain: false, proof: { ...proofBase, stillColliding: stillCollidingMc } };
+  }
 
   if (
     row.containment === undefined ||
@@ -154,25 +276,34 @@ export function planDerivedTitles(plan: Plan): CurrentPlanDerivedTitle[] {
 
 // ─────────────────────────────── C13.1 — the `containments` projection
 
-/** Newest collision snapshot for escalation (C12.4.2/C13.1.3): the LATEST
- *  `retry-cycle-recontained` entry carrying evidence wins; otherwise the first
- *  containment's frozen titles. Undefined for legacy rows without stored evidence. */
-function newestCollisionSnapshot(row: CreateIntent): readonly string[] | undefined {
-  let latest: readonly string[] | undefined;
-  for (const entry of row.trail ?? []) {
-    if ("kind" in entry && entry.kind === "retry-cycle-recontained" && entry.evidence !== undefined) {
-      latest = entry.evidence.collisionTitles;
-    }
-  }
-  return latest ?? row.containment?.collisionTitles;
+/** Newest collision snapshot for escalation (C12.4.2/C13.1.3, 030-widened): same
+ *  newest-first rule as `newestSnapshot` — `class` and `carriers` resolve from the
+ *  newest trail snapshot when present. Undefined for legacy rows without stored evidence. */
+export function newestCollisionSnapshot(row: CreateIntent): NewestContainmentSnapshot | undefined {
+  return newestEvidenceSnapshot(row);
 }
 
-/** Remediation paths ACTUALLY available (C13.1.4): both for post-029 zero-carrier rows;
- *  [] for permanently frozen classes and pre-029 rows (FR-010, Q3). */
-function remediationPathsOf(row: CreateIntent): readonly ("source-title-fix" | "intent-release")[] {
-  return row.containment !== undefined && row.ambiguityClass === "zero-carrier"
-    ? ["source-title-fix", "intent-release"]
-    : [];
+/** Remediation paths ACTUALLY available (C13.1.4, widened by C18.1.2/C17.5.2): both
+ *  for post-029 zero-carrier rows; both for EVIDENCE-BEARING multi-carrier rows (the
+ *  two exits — rename or release — are real when the carriers are named); both for a
+ *  reclassified row (029's exits govern from the transition on); [] for evidence-less
+ *  multi-carrier rows and pre-029 rows (frozen classes, FR-010, Q3 — no false promise
+ *  of a release the writers structurally refuse). */
+function remediationPathsOf(
+  row: CreateIntent,
+  snap: NewestContainmentSnapshot | undefined,
+): readonly ("source-title-fix" | "intent-release")[] {
+  if (row.containment !== undefined && row.ambiguityClass === "zero-carrier") return ["source-title-fix", "intent-release"];
+  if (snap?.class === "multi-carrier" && (snap.carriers?.length ?? 0) > 0) return ["source-title-fix", "intent-release"];
+  if (snap?.class === "zero-carrier" && reclassifiedToZeroCarrier(row)) return ["source-title-fix", "intent-release"];
+  return [];
+}
+
+/** The honest frozen marker (030 C18.1.2): pre-029 rows (no block at all, either
+ *  class) AND count-era multi-carrier blocks that never recorded structured carriers
+ *  — rows the release path structurally refuses (C17.6.3) must not pretend otherwise. */
+function legacyFrozen(row: CreateIntent, snap: NewestContainmentSnapshot | undefined): boolean {
+  return row.containment === undefined || (snap?.class === "multi-carrier" && (snap.carriers?.length ?? 0) === 0);
 }
 
 /** Project one durable contained row joined to its current plan entry (if present).
@@ -183,7 +314,8 @@ function containmentEntryOf(
   plan: Plan,
 ): RunContainments["entries"][number] {
   const entry = plan.entries.find((e) => e.taskUuid === row.taskUuid);
-  const titles = newestCollisionSnapshot(row);
+  const snap = newestCollisionSnapshot(row);
+  const titles = snap?.collisionTitles;
   const storedRef = row.containment?.planRef;
   const file = entry?.filePath ?? storedRef?.file;
   const line = storedRef?.line;
@@ -191,15 +323,27 @@ function containmentEntryOf(
     file !== undefined || line !== undefined
       ? { ...(file !== undefined ? { file } : {}), ...(line !== undefined ? { line } : {}) }
       : undefined;
+  // 030 C18.1.1/C17.5.2 — the class of record follows the newest TRAIL snapshot when
+  // one exists (a re-contained row escalates under its current class; a reclassified
+  // row under zero-carrier). Rows without trail snapshots keep the 029 chain VERBATIM
+  // (C18.1.3: zero-carrier semantics unchanged; the block is recorded history, never a
+  // silent class override).
+  const cls = newestTrailSnapshot(row)?.class ?? row.ambiguityClass ?? row.containment?.class ?? "zero-carrier";
+  const carriers = snap?.class === "multi-carrier" && (snap.carriers?.length ?? 0) > 0
+    ? [...snap.carriers!]
+        .sort((a, b) => (a.issueKey < b.issueKey ? -1 : a.issueKey > b.issueKey ? 1 : 0))
+        .map((c) => ({ issueKey: c.issueKey, title: c.title }))
+    : undefined;
   return {
     intentId: row.intentId,
     taskUuid: row.taskUuid,
-    class: row.ambiguityClass ?? row.containment?.class ?? "zero-carrier",
+    class: cls,
     ...(row.terminal !== undefined ? { terminal: row.terminal } : {}),
     ...(titles !== undefined && titles.length > 0 ? { conflictingTitles: [...titles] } : {}),
+    ...(carriers !== undefined ? { carriers } : {}),
     ...(planRef !== undefined ? { planRef } : {}),
-    remediation: remediationPathsOf(row),
-    ...(row.containment === undefined ? { note: "legacy-contained" as const } : {}),
+    remediation: remediationPathsOf(row, snap),
+    ...(legacyFrozen(row, snap) ? { note: "legacy-contained" as const } : {}),
     ...(typeof row.reAmbiguityCount === "number" && row.reAmbiguityCount >= 2 ? { reAmbiguityCount: row.reAmbiguityCount } : {}),
   };
 }

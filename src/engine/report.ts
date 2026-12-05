@@ -279,6 +279,16 @@ export interface RunDegradations {
      */
     readonly contained?: true;
     readonly containmentClass?: "zero-carrier" | "multi-carrier" | "search-failure";
+    /**
+     * 030 contract C15.3.3 — additive attributes on the EXISTING `channel-not-applied`
+     * entry whose pair carries disagreeing feature components (title write suppressed,
+     * loud every run): no `kind` value added, count/byKind meanings unchanged, no new
+     * exit code. Presence of `featureIdentityMismatch === true` is the machine
+     * discriminator; the components ride byte-exact.
+     */
+    readonly featureIdentityMismatch?: true;
+    readonly expectedFeature?: string;
+    readonly actualFeature?: string;
   }>;
 }
 
@@ -322,6 +332,10 @@ export interface ContainmentEntry {
   readonly terminal?: "contained-reambiguated";
   /** Newest stored collision snapshot (C12.4.2); ABSENT for legacy rows without evidence. */
   readonly conflictingTitles?: readonly string[];
+  /** 030 C18.1.1 — competing carriers from the NEWEST snapshot (stable-sorted by
+   *  `issueKey`); emitted only for evidence-bearing multi-carrier rows, never
+   *  fabricated (zero tracker reads). */
+  readonly carriers?: readonly { readonly issueKey: string; readonly title: string }[];
   /** Join of the row's plan reference with the current plan (source location). */
   readonly planRef?: { readonly file?: string; readonly line?: number };
   /** Paths actually available: both for post-029 zero-carrier rows; [] when frozen (C13.1.4). */
@@ -532,6 +546,13 @@ export function renderPlanReportMarkdown(report: PlanReportJson): string {
       if (entry.conflictingTitles !== undefined && entry.conflictingTitles.length > 0) {
         lines.push(`  - Conflicting titles: ${entry.conflictingTitles.map((t) => `\`${t}\``).join(", ")}`);
       }
+      // 030 C18.2.1 — a multi-carrier entry NAMES the competing carriers (key + title)
+      // straight from the newest ledger snapshot (zero tracker reads).
+      if (entry.carriers !== undefined && entry.carriers.length > 0) {
+        lines.push(
+          `  - Competing carriers: ${entry.carriers.map((carrier) => `\`${carrier.issueKey}\` — \`${carrier.title}\``).join("; ")}`,
+        );
+      }
       if (entry.planRef !== undefined) {
         const where =
           entry.planRef.file !== undefined
@@ -545,10 +566,19 @@ export function renderPlanReportMarkdown(report: PlanReportJson): string {
         lines.push(`  - Terminal \`${entry.terminal}\``);
       }
       if (entry.note === "legacy-contained") {
-        lines.push("  - Legacy containment (pre-029): escalation and accounting only — never un-contained (clarification Q3)");
+        lines.push("  - Legacy containment (evidence-less): escalation and accounting only — never un-contained (clarification Q3, 030 C17.6.3)");
       }
       if (entry.remediation.length === 0) {
         lines.push("  - Remediation: none available for this class — the containment stands permanently (FR-010)");
+      } else if (entry.class === "multi-carrier" && entry.carriers !== undefined && entry.carriers.length > 0) {
+        // 030 C18.2.1 — both exits for evidence-bearing multi-carrier rows, with the
+        // rename guidance phrased for the carrier shape the entry just named.
+        lines.push(
+          "  - Remediation: rename the task in its source file (or resolve the duplicate issues out of band) — an evidence change un-contains on the next gated apply,",
+        );
+        lines.push(
+          `    or record one authorized retry cycle now: \`task-linear-sync intent-release ${entry.intentId}\` (zero creates — the retry adopts a single remaining carrier, re-contains a still-competing set, or reclassifies on proven absence)`,
+        );
       } else {
         lines.push(
           "  - Remediation: rename the task in its source file so its title no longer collides, then run apply",

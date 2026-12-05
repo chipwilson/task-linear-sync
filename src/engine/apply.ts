@@ -61,7 +61,7 @@ import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Checkpoint } from "../domain/checkpoint.js";
-import type { CreateIntent, LastRunMarker, UncontainmentTrigger } from "../domain/run-records.js";
+import type { ContainmentCarrier, ContainmentEvidence, CreateIntent, LastRunMarker, UncontainmentTrigger } from "../domain/run-records.js";
 import type { Plan, StoredPlan } from "../domain/plan.js";
 import type { Task } from "../domain/task.js";
 import type { SyncHistoryEvent, SyncHistoryEventKind, SyncStatePayload } from "../domain/state-payload.js";
@@ -71,9 +71,11 @@ import type { GateFailure, GateRequest } from "../gates/gates.js";
 import { validatePlanReference } from "../gates/gates.js";
 import { acquireRunLock, releaseRunLock } from "../state/lock.js";
 import {
+  appendReclassificationRecord,
   appendRetryCycleOutcome,
   listIntentsByTask,
   readCreateIntent,
+  recordReAmbiguityObservation,
   transitionCreateIntent,
   uncontainCreateIntent,
   updateCreateIntentStatus,
@@ -104,6 +106,16 @@ import { parseTaskFile, renderTaskLines, type LineAssignment } from "../parsing/
 import { resolveRouting } from "../routing/index.js";
 import type { RoutingResolution } from "../domain/routing.js";
 import { canonicalAttachmentUrl } from "../urls/attachment-url.js";
+// 030 T018/T019 (contract C16): the shared carrier-uniqueness gate + per-run claim registry.
+import type { CarrierGateObservation, CarrierGateRunState } from "./dispatch-gate.js";
+import {
+  carrierGateKey,
+  checkCarrierGate,
+  claimDispatch,
+  newCarrierGateRunState,
+  releaseDispatchClaim,
+} from "./dispatch-gate.js";
+import { normalizeTitle } from "../matching/normalize.js";
 import {
   newReAmbiguityRunState,
   recognizeGuardedAmbiguity,
@@ -116,11 +128,12 @@ import {
   collectRunContainments,
   currentCollisionTitles,
   evaluateUncontainment,
+  newestSnapshot,
   planDerivedTitles,
   type CurrentPlanDerivedTitle,
 } from "./containment.js";
 import { deriveTitle } from "../titles/index.js";
-import { applyTitlePreset } from "../titles/decorate.js";
+import { applyTitlePreset, parseFeatureDecoration } from "../titles/decorate.js";
 import { adapterDerivedTitle } from "./derived-title.js";
 import { discoverTaskFiles } from "../discovery/index.js";
 import type { MatchCandidate, TaskMatchInput } from "../matching/index.js";
@@ -273,6 +286,13 @@ interface RunContext {
    * appended to the row's trail once the cycle resolves (C12.4). Never persisted.
    */
   retryCycles: Map<string, UncontainmentTrigger>;
+  /**
+   * 030 C16 — per-run carrier-uniqueness state: the observation ledger (seeded once
+   * from the run's fresh tracker scan — observations ALREADY made, zero added requests)
+   * + the dispatch-claim registry (keyed by canonical title, C16.2.1). Lives for the
+   * run; never persisted; zero cross-run coupling (Principle IV).
+   */
+  gate: CarrierGateRunState<IssueView>;
 }
 
 /**
@@ -432,6 +452,9 @@ async function runUnderLock(
     });
   }
 
+  const gate = newCarrierGateRunState<IssueView>();
+  gate.observations.push(...derived.gateObservations);
+
   const context: RunContext = {
     deps,
     options,
@@ -460,6 +483,7 @@ async function runUnderLock(
     reambig: newReAmbiguityRunState(),
     containedSightings: new Map(),
     retryCycles: new Map(),
+    gate,
   };
   const ledger = buildLedger(planned.ops);
 
@@ -560,6 +584,7 @@ interface DerivedSide {
   readonly snapshot: ReadonlyArray<TeamMetadataCollections>;
   readonly fileHashes: Record<string, string>;
   readonly canonicalPrior: Map<string, AttachmentMetadata | null>;
+  readonly gateObservations: readonly CarrierGateObservation<IssueView>[];
 }
 
 async function deriveFlows(
@@ -669,6 +694,21 @@ async function deriveFlows(
   const storeFile = await readCheckpointStore(deps.state);
   const snapshot = await deps.port.discoverMetadata(Object.keys(config.teams));
 
+  // 030 T019 (C16.1.1) — carrier observations the run has ALREADY made: every scanned
+  // issue, carrying the fresh match's ownership attribution (a carrier PAIRED to another
+  // plan task is that task's legitimate sibling carrier; unmapped or self-paired issues
+  // with a colliding canonical title block a create for that title). Zero added tracker
+  // requests — this reads nothing beyond the scan and matching above.
+  const taskByIssueId = new Map(matching.matches.map((m) => [m.issueId, m.taskUuid]));
+  const gateObservations: CarrierGateObservation<IssueView>[] = issues.map((issue) => ({
+    issueId: issue.id,
+    teamKey: issue.teamKey,
+    projectId: issue.projectId,
+    title: issue.title,
+    ...(taskByIssueId.has(issue.id) ? { pairedTaskUuid: taskByIssueId.get(issue.id) } : {}),
+    detail: issue,
+  }));
+
   const flows: TaskFlow[] = units.map((unit) => {
     const entry = plan.entries.find((e) => e.taskUuid === unit.task.stableUuid)!;
     const match = matchByTaskUuid.get(unit.task.stableUuid);
@@ -692,7 +732,7 @@ async function deriveFlows(
       completionValidationFailed: entry.reasons.includes("validation:completion-state"),
     };
   });
-  return { flows, snapshot, fileHashes, canonicalPrior };
+  return { flows, snapshot, fileHashes, canonicalPrior, gateObservations };
 }
 
 function issueScope(deps: EngineDependencies): IssueScope {
@@ -1001,6 +1041,88 @@ function containmentEvidenceArgs(
   };
 }
 
+/** One OBSERVED carrier normalized for evidence capture (dispatch-gate observation or
+ *  identity-probe view — the two sources the multi-carrier classifications are built from). */
+interface ObservedCarrier {
+  readonly issueId?: string;
+  readonly issueKey: string;
+  readonly title: string;
+}
+
+const issueCarriers = (views: readonly IssueView[]): ObservedCarrier[] =>
+  views.map((v) => ({ issueId: v.id, issueKey: v.key, title: v.title }));
+
+const gateCarrierSet = (carriers: readonly CarrierGateObservation<IssueView>[]): ObservedCarrier[] =>
+  carriers
+    .filter((c) => c.detail !== undefined)
+    .map((c) => ({ issueId: c.issueId, issueKey: c.detail!.key, title: c.detail!.title }));
+
+/** Stable ledger form (C18.4.2 determinism): sorted by issueKey, optional keys omitted. */
+const sortCarriers = (observed: readonly ObservedCarrier[]): ContainmentCarrier[] =>
+  [...observed]
+    .sort((a, b) => a.issueKey.localeCompare(b.issueKey, "en"))
+    .map((c) => ({ ...(c.issueId !== undefined ? { issueId: c.issueId } : {}), issueKey: c.issueKey, title: c.title }));
+
+/**
+ * The additive `containment` block for a containment moment (data-model §2): plan-side
+ * facts only (collision titles, live source location — no similarity, FR-012),
+ * injected-clock stamp, this run's id. `carriers` rides multi-carrier blocks only and
+ * only when non-empty (C17.1.1; V1: zero-carrier blocks never gain carriers).
+ */
+function buildContainmentBlock(
+  context: RunContext,
+  flow: TaskFlow,
+  row: CreateIntent,
+  cls: "zero-carrier" | "multi-carrier",
+  carriers: readonly ContainmentCarrier[],
+): ContainmentEvidence {
+  return {
+    class: cls,
+    dispatchedTitle: screenText(context.screener, flow.presentedTitle),
+    collisionTitles: [...new Set(currentCollisionTitles(row, runDerivedTitles(context, flow)))].sort(),
+    ...(cls === "multi-carrier" && carriers.length > 0 ? { carriers } : {}),
+    planRef: {
+      taskUuid: flow.task.stableUuid,
+      file: flow.filePath,
+      line: flow.task.lineNumber,
+    },
+    containedAt: context.deps.clock.now().toISOString(),
+    containedRunId: context.runId,
+  };
+}
+
+/**
+ * 030 T032 (contract C17.1.1, research D5) — the multi-carrier TERMINAL write records
+ * the additive `containment` block with `class: "multi-carrier"` and the structured
+ * `carriers` set captured from the SAME observed candidate set that yields the
+ * classification — the containment moment is the only time the full set exists.
+ * Stable-sorted by `issueKey` (C18.4.2 determinism); collision titles + plan reference
+ * follow the 029 discipline (plan-side facts, live source location — data-model §2).
+ * An EMPTY observed set records NOTHING (C17.1.1 non-emptiness — such a row stays an
+ * honest evidence-less containment: escalation/accounting only, C17.2.1). The write
+ * rides the 029 additive recorder, so the first containment is written EXACTLY once and
+ * the repoint guard keeps it frozen history (C12.1.1/C17.1.2); zero-carrier paths are
+ * untouched (V1: they gain `carriers` never).
+ */
+async function recordMultiCarrierEvidence(
+  context: RunContext,
+  flow: TaskFlow,
+  row: CreateIntent,
+  observed: readonly ObservedCarrier[],
+): Promise<void> {
+  if (observed.length === 0) return;
+  const evidence = buildContainmentBlock(context, flow, row, "multi-carrier", sortCarriers(observed));
+  await recordReAmbiguityObservation(context.deps.state, row.intentId, {
+    runId: context.runId,
+    observationKind: "multicarrier-terminal-evidence",
+    class: "multi-carrier",
+    trigger: "post-dispatch-carrier-search",
+    originalClass: row.ambiguityClass ?? "multi-carrier",
+    countObservation: false,
+    patch: { containment: evidence },
+  });
+}
+
 /**
  * 029 C12.4/FR-014 — append the retry-cycle OUTCOME to the un-contained row once the
  * authorized cycle resolves: `retry-cycle-landed` (adoption or a landed guarded
@@ -1184,6 +1306,120 @@ async function runCreateFlow(context: RunContext, flow: TaskFlow, ledger: StepLe
   await dispatchCreateAttempt(context, flow, intent, ledger, stateResolution.stateType, false);
 }
 
+// ────────────────────────── 030 carrier-uniqueness gate wiring (T019, contract C16)
+
+/** Resolve a routing project identity (id OR name) to the issue-side project id. */
+function gateProjectId(context: RunContext, teamKey: string, projectIdentity: string): string {
+  for (const team of context.snapshot) {
+    if (team.teamKey !== teamKey) continue;
+    if (team.projects.some((p) => p.id === projectIdentity)) return projectIdentity;
+    const byName = team.projects.find((p) => p.name === projectIdentity);
+    if (byName !== undefined) return byName.id;
+  }
+  return projectIdentity;
+}
+
+/**
+ * The shared gate call (C16.1.2): EVERY dispatch leg evaluates the SAME pure function
+ * over this run's observation ledger + claim registry. The registry key and the gate
+ * input share the `(targetTeamKey, targetProject, normalizeTitle(presentedTitle))` form
+ * (C16.2.1).
+ */
+function evaluateCarrierGate(
+  context: RunContext,
+  flow: TaskFlow,
+  intent: CreateIntent,
+):
+  | { readonly blocked: false; readonly key: string }
+  | { readonly blocked: true; readonly key: string; readonly carriers: readonly CarrierGateObservation<IssueView>[]; readonly claimed: boolean } {
+  const project = gateProjectId(context, intent.targetTeamKey, intent.targetProject);
+  const normalized = normalizeTitle(flow.presentedTitle);
+  const key = carrierGateKey(intent.targetTeamKey, project, normalized);
+  const decision = checkCarrierGate<IssueView>(context.gate.observations, context.gate.claims, {
+    teamKey: intent.targetTeamKey,
+    project,
+    normalizedPresentedTitle: normalized,
+    taskUuid: flow.task.stableUuid,
+  });
+  return decision.decision === "allow"
+    ? { blocked: false, key }
+    : { blocked: true, key, carriers: decision.carriers, claimed: decision.claimed };
+}
+
+/**
+ * C16.1.3 + C16.4.2 (T020 audit) — a blocked dispatch follows ORDINARY classification
+ * through the EXISTING vocabularies only: exactly one observed carrier → adopt (the same
+ * landing posture and terminal writes as the 027 reconcile adoption); ≥2 → multi-carrier
+ * permanent containment (the 027/029 posture, never winner-picking); claim-only block →
+ * the 029 zero-carrier re-resolvable posture. No new report field, finding kind, or exit
+ * code — the row surfaces through the same cells, degradations, and containment entries.
+ */
+async function gateBlockDisposition(
+  context: RunContext,
+  flow: TaskFlow,
+  intent: CreateIntent,
+  ledger: StepLedger,
+  carriers: readonly CarrierGateObservation<IssueView>[],
+): Promise<void> {
+  const uuid = flow.task.stableUuid;
+  if (carriers.length === 1) {
+    const observed = carriers[0]!;
+    const carrier = (await context.deps.port.getIssue(observed.issueId)) ?? observed.detail!;
+    await updateCreateIntentStatus(context.deps.state, intent.intentId, "confirmed-created");
+    await landIssue(context, flow, carrier, intent.intentId, ledger, true);
+    context.outcomes.set(uuid, {
+      taskUuid: uuid,
+      decision: "create",
+      status: "applied",
+      issueId: carrier.id,
+      detail: "create refused at the dispatch gate — exactly one carrier observed for the canonical title, adopted with no create (030 C16.1.3)",
+    });
+    return;
+  }
+  if (carriers.length >= 2) {
+    const detail = indeterminateDetail(carriers.length, "create");
+    await transitionCreateIntent(
+      context.deps.state,
+      intent.intentId,
+      {
+        status: "indeterminate",
+        ambiguityClass: "multi-carrier",
+        resolution: "permanently-contained",
+        ambiguityCause: detail,
+      },
+      {
+        kind: "classified",
+        cause: `record-time class multi-carrier — the dispatch gate observed ${String(carriers.length)} carriers for the canonical title: duplicate hazard, permanently contained (US3)`,
+      },
+    );
+    // 030 T032 (C17.1.1) — the terminal write captures the structured carrier set from
+    // the SAME gate-observed candidate set that produced this classification.
+    await recordMultiCarrierEvidence(context, flow, intent, gateCarrierSet(carriers));
+    noteContained(context, uuid, intent.intentId, "multi-carrier");
+    context.outcomes.set(uuid, { taskUuid: uuid, decision: "create", status: "failed", detail });
+    return;
+  }
+  // Claim-only block (C16.2.2): this run already dispatched a create for the canonical
+  // title — the second claimer routes to the 029 zero-carrier path; a later run
+  // re-observes (the registry is per-run, zero cross-run coupling, C16.2.1).
+  const detail = indeterminateDetail(0, "create");
+  await transitionCreateIntent(
+    context.deps.state,
+    intent.intentId,
+    {
+      status: "indeterminate",
+      ambiguityClass: "zero-carrier",
+      resolution: "re-resolvable",
+      ambiguityCause: detail,
+    },
+    {
+      kind: "classified",
+      cause: "the canonical title is already claimed by a create dispatched this run (030 C16.2.2) — re-resolvable on a later gated run (US1/US2)",
+    },
+  );
+  context.outcomes.set(uuid, { taskUuid: uuid, decision: "create", status: "failed", detail });
+}
+
 /**
  * 027 — the single-attempt create posture, shared by the fresh path and the guarded
  * re-dispatch (C2.3 step 5): (b) EXACTLY ONE `createIssue` (never retried), then (c)
@@ -1202,6 +1438,17 @@ async function dispatchCreateAttempt(
   bornOfGuardedAttempt: boolean,
 ): Promise<void> {
   const uuid = flow.task.stableUuid;
+
+  // 030 T019 (C16.1.2a/d) — the SAME gate before EVERY `issueCreate`: it covers the
+  // first create of a flow and the spawned-intent landing (both dispatch through this
+  // function). Claim BEFORE dispatch so a same-run double-dispatch is structurally
+  // impossible (C16.2.2); a definite nothing-landed outcome releases the claim again.
+  const gate = evaluateCarrierGate(context, flow, intent);
+  if (gate.blocked) {
+    await gateBlockDisposition(context, flow, intent, ledger, gate.carriers);
+    return;
+  }
+  claimDispatch(context.gate.claims, gate.key, intent.intentId);
 
   let view: IssueView | null = null;
   try {
@@ -1235,6 +1482,10 @@ async function dispatchCreateAttempt(
         await updateCreateIntentStatus(context.deps.state, intent.intentId, "failed");
       }
       context.outcomes.set(uuid, { taskUuid: uuid, decision: "create", status: "failed", detail });
+      // 030 C16.2 — nothing was dispatched: release this run's canonical-title claim so
+      // a later legitimate dispatch of the same title (e.g. a sibling task) is not
+      // falsely blocked by a create that never existed.
+      releaseDispatchClaim(context.gate.claims, gate.key, intent.intentId);
       return;
     }
     view = null; // The outcome is UNKNOWN (crash window) — reconcile, never re-attempt.
@@ -1375,6 +1626,10 @@ async function dispatchCreateAttempt(
       // "annotated" cannot occur for a zero-carrier observation; defensive fall-through.
     }
   }
+  // 030 C16.2 — a record-time ZERO-carrier observation proves nothing landed: release
+  // this run's canonical-title claim (the frozen 029 sibling law needs a later create of
+  // the same canonical title to proceed). Unproven outcomes keep the claim (C16.1.4).
+  if (probe.carriers.length === 0) releaseDispatchClaim(context.gate.claims, gate.key, intent.intentId);
   const detail = indeterminateDetail(probe.carriers.length, "create");
   await transitionCreateIntent(
     context.deps.state,
@@ -1398,6 +1653,11 @@ async function dispatchCreateAttempt(
   );
   if (probe.carriers.length >= 2 || bornOfGuardedAttempt) {
     noteContained(context, uuid, intent.intentId, probe.carriers.length >= 2 ? "multi-carrier" : "zero-carrier");
+  }
+  // 030 T032 (C17.1.1) — the multi-carrier terminal write captures the structured
+  // carrier set from the probe observations that produced the classification.
+  if (probe.carriers.length >= 2) {
+    await recordMultiCarrierEvidence(context, flow, intent, issueCarriers(probe.carriers));
   }
   context.outcomes.set(uuid, { taskUuid: uuid, decision: "create", status: "failed", detail });
 }
@@ -1693,6 +1953,36 @@ async function reResolveIndeterminate(
   }
 
   if (row.resolution !== "re-resolvable") {
+    // 030 T035 (C17.4, data-model §4) — the multi-carrier trigger check rides the SAME
+    // pure evaluation immediately BEFORE the frozen short-circuit, exactly as the 029
+    // terminal branch does. Absent a trigger the 0.13.0 posture stands byte-identically:
+    // zero tracker reads, clause persists. A trigger un-contains through the single
+    // writer and authorizes EXACTLY ONE cycle through the pipeline matching the NEWEST
+    // snapshot's class — multi-carrier ⇒ the no-dispatch retry pipeline (C17.4.1);
+    // zero-carrier (a reclassified row, C17.5.2) ⇒ the ordinary 029 pipeline.
+    if (row.ambiguityClass === "multi-carrier" && row.resolution === "permanently-contained") {
+      const titles = runDerivedTitles(context, flow);
+      const decision = evaluateUncontainment(row, titles, context.runId);
+      if (decision.uncontain && decision.trigger !== undefined) {
+        const uncontained = await uncontainCreateIntent(context.deps.state, row.intentId, {
+          trigger: decision.trigger,
+          runId: context.runId,
+          currentTitle: decision.proof.currentTitle,
+          collisionTitlesAtDecision: currentCollisionTitles(row, titles),
+          ...(decision.proof.pendingReleaseKey !== undefined ? { pendingReleaseKey: decision.proof.pendingReleaseKey } : {}),
+        });
+        context.containedSightings.delete(uuid); // released — escalates again only if RE-contained
+        const handled =
+          newestSnapshot(uncontained)?.class === "zero-carrier"
+            ? await reResolvableCreatePipeline(context, flow, uncontained, ledger)
+            : await multiCarrierRetryPipeline(context, flow, uncontained, decision.trigger, ledger);
+        if (newestSnapshot(uncontained)?.class === "zero-carrier") {
+          // The 029 wrapper records the reclassified row's cycle outcome verbatim.
+          await recordRetryCycleOutcome(context, row.intentId, decision.trigger, uuid);
+        }
+        return handled;
+      }
+    }
     // permanently-contained: no adoption, no re-dispatch, ever — but the run says so
     // (failed cell ⇒ finding ⇒ exit 9, research R5). 028 — annotated re-ambiguity rows
     // (search-failure equality, count only) carry their additive attributes here.
@@ -1745,6 +2035,8 @@ async function reResolvableCreatePipeline(
   }
   if (probe.carriers.length >= 2) {
     await containReResolvedObservation(context, row, `re-resolution observed ${probe.carriers.length} carriers sharing the canonical identity`);
+    // 030 T032 (C17.1.1) — structured carrier evidence from the same probe set.
+    await recordMultiCarrierEvidence(context, flow, row, issueCarriers(probe.carriers));
     context.outcomes.set(uuid, {
       taskUuid: uuid,
       decision: "create",
@@ -1757,7 +2049,11 @@ async function reResolvableCreatePipeline(
   // Zero carriers — the evidence-guarded re-dispatch protocol (C2.3): eligibility
   // requires zero-evidence (recorded zero-carrier, or a search-failure whose current
   // observation is zero — an unobserved probe never grants anything).
-  const zeroEvidence = row.ambiguityClass === "zero-carrier" || row.ambiguityClass === "search-failure";
+  // 030 C17.5.2: eligibility reads the CLASS OF RECORD — the newest snapshot (a
+  // reclassified row's body stays multi-carrier history, V4; its class of record is
+  // zero-carrier, and 029's guarded re-dispatch governs). Rows without a snapshot keep
+  // the 029 body-class check verbatim.
+  const zeroEvidence = (newestSnapshot(row)?.class ?? row.ambiguityClass) === "zero-carrier" || row.ambiguityClass === "search-failure";
   if (!zeroEvidence) {
     await containReResolvedObservation(context, row, "re-resolution observed zero carriers on a non-zero-evidence row — defensive containment");
     context.outcomes.set(uuid, {
@@ -1792,11 +2088,49 @@ async function reResolvableCreatePipeline(
   }
   if (recheck.carriers.length >= 2) {
     await containReResolvedObservation(context, row, `guard re-check observed ${recheck.carriers.length} carriers — no dispatch (FR-006)`);
+    // 030 T032 (C17.1.1) — structured carrier evidence from the same re-check set.
+    await recordMultiCarrierEvidence(context, flow, row, issueCarriers(recheck.carriers));
     context.outcomes.set(uuid, {
       taskUuid: uuid,
       decision: "create",
       status: "failed",
       detail: indeterminateDetail(recheck.carriers.length, "prior create"),
+    });
+    return true;
+  }
+  // 030 T019(b) (C16.1.2b/c) — the SHARED gate now adjudicates the guarded re-dispatch
+  // in place of the ad-hoc per-leg carrier-existence re-check: the dispatch is judged
+  // against ALL of this run's carrier observations (the fresh scan + match attribution)
+  // and the run's claim registry, not only the identity-only re-check. On block the row
+  // follows ORDINARY classification (C16.1.3): exactly one carrier → adopt, ≥2 →
+  // multi-carrier containment, claim-only → containment with the grant spent —
+  // existing vocabularies only (C16.4.2), zero added tracker requests.
+  const gate = evaluateCarrierGate(context, flow, row);
+  if (gate.blocked) {
+    if (gate.carriers.length === 1) {
+      const observed = gate.carriers[0]!;
+      const carrier = (await context.deps.port.getIssue(observed.issueId)) ?? observed.detail!;
+      await adoptReResolvedCarrier(context, flow, row, carrier, ledger, "carrier-uniqueness gate");
+      return true;
+    }
+    const count = Math.max(gate.carriers.length, 1);
+    await containReResolvedObservation(
+      context,
+      row,
+      gate.carriers.length >= 2
+        ? `carrier-uniqueness gate observed ${String(count)} carriers sharing the canonical identity — no dispatch (030 C16.1.3, FR-006)`
+        : "the canonical title is already claimed by a create dispatched this run — no dispatch (030 C16.2.2)",
+    );
+    // 030 T032 (C17.1.1) — the gate-observed candidate set is the observed set that
+    // produced this multi-carrier classification; capture it when ≥2.
+    if (gate.carriers.length >= 2) {
+      await recordMultiCarrierEvidence(context, flow, row, gateCarrierSet(gate.carriers));
+    }
+    context.outcomes.set(uuid, {
+      taskUuid: uuid,
+      decision: "create",
+      status: "failed",
+      detail: indeterminateDetail(count, "prior create"),
     });
     return true;
   }
@@ -1844,6 +2178,198 @@ async function containReResolvedObservation(context: RunContext, row: CreateInte
     { resolution: "permanently-contained", ambiguityClass: "multi-carrier" },
     { kind: "contained", cause: observation },
   );
+}
+
+/**
+ * 030 T035 (contract C17.4, research D7) — the MULTI-CARRIER retry pipeline, sibling of
+ * `reResolvableCreatePipeline` and owned by exactly one authorized trigger. It owns NO
+ * dispatch call: there is no `createIssue` anywhere on this path — the pipeline is
+ * structurally incapable of a create (C17.4.1). Exhaustive outcomes (C17.4.2):
+ *  - probe failure ⇒ honest no-op — the row stays re-resolvable, nothing is recorded,
+ *    nothing is concluded (US4 posture, never absence-by-timeout);
+ *  - exactly one carrier ⇒ ADOPT and land through the existing 027 adoption path
+ *    (`retry-cycle-landed`, `carrier-adopted` reconciliation) — the only landing shape;
+ *  - ≥2 carriers ⇒ re-contain LOUDLY: `retry-cycle-recontained` with a FRESH snapshot
+ *    naming the CURRENT carriers (the first containment is never re-pointed, V3);
+ *  - zero observed carriers ⇒ the recorded set must be PROVEN absent before anything is
+ *    concluded: surviving recorded carriers ⇒ re-contain naming them; every recorded
+ *    carrier proven absent ⇒ `appendReclassificationRecord` + re-contain with a FRESH
+ *    ZERO-carrier snapshot (C17.5.1, clarification Q2) — the observing cycle creates
+ *    NOTHING; a create only ever happens later under 029's absence-proof-guarded path.
+ * Never guesses: no title edits, no winner-picking, no dispatch (FR-011/FR-012).
+ */
+async function multiCarrierRetryPipeline(
+  context: RunContext,
+  flow: TaskFlow,
+  row: CreateIntent,
+  trigger: UncontainmentTrigger,
+  ledger: StepLedger,
+): Promise<boolean> {
+  const uuid = flow.task.stableUuid;
+  const probe = await probeCarriers(context.deps.port, context.config, uuid);
+  if ("searchFailure" in probe) {
+    await transitionCreateIntent(context.deps.state, row.intentId, {}, {
+      kind: "re-resolved",
+      cause: `multi-carrier retry cycle probe failed (${probe.searchFailure}) — no observation recorded; the row stays re-resolvable (US4 honesty)`,
+    });
+    context.outcomes.set(uuid, {
+      taskUuid: uuid,
+      decision: "create",
+      status: "failed",
+      detail: screenText(context.screener, searchFailureDetail("prior create", probe.searchFailure)),
+    });
+    return true;
+  }
+  if (probe.carriers.length === 1) {
+    await adoptReResolvedCarrier(context, flow, row, probe.carriers[0]!, ledger, "multi-carrier retry cycle");
+    await appendRetryCycleOutcome(context.deps.state, row.intentId, {
+      kind: "retry-cycle-landed",
+      trigger,
+      runId: context.runId,
+      mode: "carrier-adopted",
+    });
+    return true;
+  }
+  if (probe.carriers.length >= 2) {
+    await reContainMultiCarrier(context, flow, row, trigger, issueCarriers(probe.carriers));
+    return true;
+  }
+
+  // Zero observed — NOTHING may be concluded until the recorded set is adjudicated
+  // against the tracker (C17.5.1: absence is PROVEN, never assumed).
+  const recorded = newestSnapshot(row)?.carriers ?? [];
+  const survivors: IssueView[] = [];
+  const provenAbsent: string[] = [];
+  let unprovable = recorded.length === 0;
+  for (const carrier of recorded) {
+    if (carrier.issueId === undefined) {
+      unprovable = true; // no identity to check — absence cannot be proven
+      continue;
+    }
+    try {
+      const view = await context.deps.port.getIssue(carrier.issueId);
+      if (view !== null && view !== undefined && !view.archived) {
+        survivors.push(view);
+      } else {
+        provenAbsent.push(carrier.issueKey);
+      }
+    } catch {
+      unprovable = true;
+    }
+  }
+  if (survivors.length === 1) {
+    // Exactly ONE recorded carrier still stands — the resolution is adoption (C17.4.2:
+    // the only landing shape; the recorded identity is checked at the tracker, never
+    // assumed from the ledger).
+    await adoptReResolvedCarrier(context, flow, row, survivors[0]!, ledger, "multi-carrier retry cycle (recorded carrier)");
+    await appendRetryCycleOutcome(context.deps.state, row.intentId, {
+      kind: "retry-cycle-landed",
+      trigger,
+      runId: context.runId,
+      mode: "carrier-adopted",
+    });
+    return true;
+  }
+  if (survivors.length > 1) {
+    // Recorded carriers still compete — the hazard persists: re-contain naming the survivors.
+    await reContainMultiCarrier(
+      context,
+      flow,
+      row,
+      trigger,
+      survivors.map((v) => ({ issueId: v.id, issueKey: v.key, title: v.title })),
+    );
+    return true;
+  }
+  if (unprovable) {
+    // Absence NOT proven and nothing observed: the recorded evidence stands (carry it
+    // forward verbatim — a snapshot nothing disproved is still the newest truth).
+    await reContainMultiCarrier(
+      context,
+      flow,
+      row,
+      trigger,
+      recorded.map((c) => ({ issueId: c.issueId, issueKey: c.issueKey, title: c.title })),
+    );
+    return true;
+  }
+
+  // EVERY recorded carrier proven absent ⇒ the class transition (C17.5.1, Q2): append
+  // the reclassification record, then re-contain with a FRESH ZERO-carrier snapshot.
+  // This cycle creates nothing (C17.5.1); 029's zero-carrier rules govern from here on
+  // (C17.5.2) while the row body stays recorded history (V4).
+  await appendReclassificationRecord(
+    context.deps.state,
+    row.intentId,
+    {
+      absentCarrierKeys: [...provenAbsent].sort(),
+      collisionTitles: [...new Set(currentCollisionTitles(row, runDerivedTitles(context, flow)))].sort(),
+      currentTitle: screenText(context.screener, flow.presentedTitle),
+    },
+    context.runId,
+  );
+  await transitionCreateIntent(
+    context.deps.state,
+    row.intentId,
+    { status: "indeterminate", resolution: "permanently-contained" },
+    {
+      kind: "contained",
+      cause:
+        `reclassified zero-carrier: every recorded carrier proven absent in the authorized retry cycle ` +
+        `(${provenAbsent.join(", ")}) — re-contained under 029 accounting, nothing created (030 C17.5.1, Q2)`,
+    },
+  );
+  await appendRetryCycleOutcome(context.deps.state, row.intentId, {
+    kind: "retry-cycle-recontained",
+    trigger,
+    runId: context.runId,
+    evidence: buildContainmentBlock(context, flow, row, "zero-carrier", []),
+  });
+  noteContained(context, uuid, row.intentId, "zero-carrier");
+  context.outcomes.set(uuid, {
+    taskUuid: uuid,
+    decision: "create",
+    status: "failed",
+    detail: indeterminateDetail(0, "prior create"),
+  });
+  return true;
+}
+
+/** C17.4.2 — the loud re-containment of an authorized multi-carrier retry cycle: the
+ *  terminal posture through the EXISTING vocabularies (transition `contained` + trail
+ *  `retry-cycle-recontained` carrying the FRESH snapshot), never a re-pointed first
+ *  containment (V3), never a create (C17.4.1). */
+async function reContainMultiCarrier(
+  context: RunContext,
+  flow: TaskFlow,
+  row: CreateIntent,
+  trigger: UncontainmentTrigger,
+  observed: readonly ObservedCarrier[],
+): Promise<void> {
+  const uuid = flow.task.stableUuid;
+  await transitionCreateIntent(
+    context.deps.state,
+    row.intentId,
+    { status: "indeterminate", ambiguityClass: "multi-carrier", resolution: "permanently-contained" },
+    {
+      kind: "contained",
+      cause: "authorized multi-carrier retry cycle re-observed competing carriers — re-contained, never re-created (030 C17.4.2)",
+    },
+  );
+  const carriers = sortCarriers(observed);
+  await appendRetryCycleOutcome(context.deps.state, row.intentId, {
+    kind: "retry-cycle-recontained",
+    trigger,
+    runId: context.runId,
+    ...(carriers.length > 0 ? { evidence: buildContainmentBlock(context, flow, row, "multi-carrier", carriers) } : {}),
+  });
+  noteContained(context, uuid, row.intentId, "multi-carrier");
+  context.outcomes.set(uuid, {
+    taskUuid: uuid,
+    decision: "create",
+    status: "failed",
+    detail: indeterminateDetail(Math.max(observed.length, 2), "prior create"),
+  });
 }
 
 /**
@@ -2064,6 +2590,25 @@ async function runUpdateFlow(context: RunContext, flow: TaskFlow, ledger: StepLe
       detail: "matched issue is absent on re-fetch — zero mutations toward this cell",
     });
     return;
+  }
+
+  // ── 030 C15.3 — feature-component disagreement ────────────────────────────────────
+  // The plan suppressed the title WRITE (neither title rewritten, C15.3.2); surface it
+  // LOUD on EVERY run — an additive entry in the EXISTING channel-not-applied vocabulary
+  // (the kind enum gains no value) until resolved at the source (C15.3.3). Non-title
+  // channels continue below exactly as planned (Constitution II).
+  const mismatchLabel = flow.entry.reasons.find((r) => r.startsWith("feature-identity-mismatch:"));
+  if (mismatchLabel !== undefined) {
+    const parsed = /^feature-identity-mismatch:expected=([^,]+),actual=(.*)$/.exec(mismatchLabel);
+    context.degradations.push({
+      taskUuid: uuid,
+      kind: "channel-not-applied",
+      field: "title",
+      cause: "feature identity mismatch — the title write was suppressed; resolve the feature folder or the carrier identity at the source",
+      ...(parsed !== null
+        ? { featureIdentity: { expectedFeature: parsed[1]!, actualFeature: parsed[2]! } }
+        : {}),
+    });
   }
 
   // ── overwrite-spec: R4 marker block into the mirror region; the issue is untouched. ─
@@ -2388,9 +2933,30 @@ async function landPageZeroAndEvent(
   // re-read would seal the JUST-REWITTEN metadata and blind rollback (§2 inverse).
   const preRun = context.canonicalPrior.get(url);
   const priorMetadata: AttachmentMetadata | null = preRun === undefined || preRun === null ? null : { ...preRun };
+  // 030 C15.3.2 — a feature-identity-mismatch cell never wrote its title, so the run must
+  // NOT stamp the task's feature identity into the carrier's durable payload either: the
+  // pre-existing `frameworkMetadata.featureName` is preserved, keeping the disagreement
+  // re-derivable for the persisting loud finding (C15.3.3) until resolved at the source.
+  const titleSuppressed = flow.entry.reasons.some((r) => r.startsWith("feature-identity-mismatch:"));
+  let preservedFeature: string | undefined;
+  if (titleSuppressed && priorMetadata !== null) {
+    try {
+      const raw = (priorMetadata as Record<string, unknown>)[config.metadataNamespaceKey];
+      if (typeof raw === "string") {
+        const priorFeature = (JSON.parse(raw) as { frameworkMetadata?: { featureName?: unknown } }).frameworkMetadata?.featureName;
+        if (typeof priorFeature === "string") preservedFeature = priorFeature;
+      }
+    } catch {
+      // unparseable prior payload ⇒ nothing to preserve; the task-side identity lands.
+    }
+  }
   const frameworkMetadata: FrameworkMetadata = {
     frameworkId: flow.task.frameworkId,
-    ...(flow.task.featureName !== undefined ? { featureName: flow.task.featureName } : {}),
+    ...(preservedFeature !== undefined
+      ? { featureName: preservedFeature }
+      : flow.task.featureName !== undefined
+        ? { featureName: flow.task.featureName }
+        : {}),
     filePath: flow.filePath,
     ...(flow.task.localTaskId !== undefined ? { localTaskId: flow.task.localTaskId } : {}),
   };
@@ -2777,6 +3343,14 @@ function takeStep(ledger: StepLedger, draft: PlannedOpDraft): PlannedOp | null {
 function advanceCheckpoint(context: RunContext, flow: TaskFlow, view: IssueView): void {
   const uuid = flow.task.stableUuid;
   const featureName = flow.task.featureName;
+  // 030 C15.3.2 — a feature-identity-mismatch cell NEVER wrote its title, so the record
+  // describes the CARRIER's identity (what the tracker actually holds), never the
+  // unwritten desired title. The checkpoint stays honest; the disagreement (and the
+  // loud finding) therefore persists until resolved at the source (C15.3.3).
+  const titleSuppressed = flow.entry.reasons.some((r) => r.startsWith("feature-identity-mismatch:"));
+  const carrierFeature = titleSuppressed
+    ? parseFeatureDecoration(view.title, context.config.issueTitlePreset)
+    : undefined;
   // 026 FR-010 / C2.1: `featureName` is recorded ONLY when the feature identity actually
   // participated in the presentation title — the record describes what was WRITTEN
   // (a `plain`-preset write composes no identity, so none is recorded).
@@ -2792,10 +3366,23 @@ function advanceCheckpoint(context: RunContext, flow: TaskFlow, view: IssueView)
     // 026 C2.1: a title-advancing write sets all three title fields ATOMICALLY —
     // title/baseTitle/featureName together (a partial update is a defect).
     // The SCREENED PRESENTED title — what the tracker actually holds (R12; C2.3).
-    title: screenText(context.screener, flow.presentedTitle),
+    title: screenText(context.screener, titleSuppressed ? view.title : flow.presentedTitle),
     // The SCREENED UNDECORATED write — the classification input for the 026 taxonomy (C2).
-    baseTitle: screenText(context.screener, flow.baseTitle),
-    ...(identityComposed && featureName !== undefined ? { featureName } : {}),
+    baseTitle: screenText(
+      context.screener,
+      titleSuppressed
+        ? carrierFeature !== undefined
+          ? view.title.slice(carrierFeature.length + ": ".length)
+          : view.title
+        : flow.baseTitle,
+    ),
+    ...(titleSuppressed
+      ? carrierFeature !== undefined
+        ? { featureName: carrierFeature }
+        : {}
+      : identityComposed && featureName !== undefined
+        ? { featureName }
+        : {}),
     issueUpdatedAt: view.updatedAt,
     issueStateType: view.stateType,
     descriptionContentHash: mirrorHashFor(context, flow),
@@ -2952,6 +3539,16 @@ function degradationsProjection(findings: readonly DegradationFinding[]): RunDeg
       ...(finding.contained !== undefined
         ? { contained: true as const, ...(finding.containmentClass !== undefined ? { containmentClass: finding.containmentClass } : {}) }
         : {}),
+      // 030 C15.3.3 — additive feature-identity-mismatch attributes on the existing entry
+      // (the presence of `featureIdentityMismatch` is the machine discriminator; the kind
+      // vocabulary and aggregate meaning are unchanged).
+      ...(finding.featureIdentity !== undefined
+        ? {
+            featureIdentityMismatch: true as const,
+            expectedFeature: finding.featureIdentity.expectedFeature,
+            actualFeature: finding.featureIdentity.actualFeature,
+          }
+        : {}),
     })),
   };
 }
@@ -2985,6 +3582,17 @@ function renderRunMarkdown(
       lines.push(
         `- \`${f.taskUuid}\` — **${f.kind}**${f.field !== null ? ` (\`${f.field}\`)` : ""} — ${f.cause}`,
       );
+      // 030 C15.3 — actionable loud posture: the human report names BOTH feature
+      // components and the source-side resolution; the finding repeats every run until
+      // resolved (the pair and non-title channels continue meanwhile).
+      if (f.featureIdentity !== undefined) {
+        lines.push(
+          `  - Root cause: feature components disagree — plan feature \`${f.featureIdentity.expectedFeature}\` versus carrier feature \`${f.featureIdentity.actualFeature}\` — the title write was suppressed; neither title was rewritten`,
+        );
+        lines.push(
+          "  - Next step: resolve at the source — move the task file under the carrier's feature folder or correct the carrier's recorded identity; the pair and all non-title channels continue, and this finding repeats every run until resolved",
+        );
+      }
       // 028 FR-004 — actionable degradation: an operator reading only the human report
       // learns the root cause and the next step for a reproducible re-ambiguity.
       if (f.reambiguity !== undefined) {

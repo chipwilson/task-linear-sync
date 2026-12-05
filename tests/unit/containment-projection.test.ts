@@ -146,3 +146,127 @@ test("contained entries expose EXACTLY the additive vocabulary — no surprise k
   assert.equal(legacyEntry["note"], "legacy-contained");
   assert.deepEqual(legacyEntry["remediation"], []);
 });
+
+// ───────── 030 (T031) — multi-carrier entries: carriers + remediation posture (C18.1)
+
+import type { ContainmentEvidence, CreateIntentTrailEntry } from "task-linear-sync/state";
+
+const MC_K = "sync-demo: Contain the colliding ledger";
+
+function mcBlock(carriers: ContainmentEvidence["carriers"]): ContainmentEvidence {
+  return {
+    class: "multi-carrier",
+    dispatchedTitle: MC_K,
+    collisionTitles: ["sync-demo: contain the colliding ledger"],
+    ...(carriers !== undefined && carriers.length > 0 ? { carriers } : {}),
+    planRef: { taskUuid: uuid(9), file: "specs/sync-demo/tasks.md", line: 4 },
+    containedAt: "2026-12-04T09:00:00.000Z",
+    containedRunId: "run-030-hand",
+  };
+}
+
+/** Hand-built 030-era multi-carrier contained row (dispatch-leg shape: no terminal). */
+function mcRow(block: ContainmentEvidence | undefined, trail: readonly CreateIntentTrailEntry[] = []): CreateIntent {
+  return {
+    intentId: "i-mc",
+    runId: "run-030-hand",
+    taskUuid: uuid(9),
+    targetTeamKey: "TEAM-A",
+    targetProject: "proj-alpha",
+    status: "indeterminate",
+    createdAt: "2026-12-04T09:00:00.000Z",
+    updatedAt: "2026-12-04T09:00:00.000Z",
+    ambiguityClass: "multi-carrier",
+    resolution: "permanently-contained",
+    ambiguityCause: "hand-built fixture",
+    ...(block !== undefined ? { containment: block } : {}),
+    ...(trail.length > 0 ? { trail } : {}),
+  };
+}
+
+const planMc = planWith([uuid(9)]);
+
+test("030 C18.1 — an evidence-bearing multi-carrier entry renders carriers (stable-sorted by issueKey) + BOTH remediation paths, no note", () => {
+  const block = mcBlock([
+    { issueId: "iss-b", issueKey: "PROJ-9", title: MC_K },
+    { issueId: "iss-a", issueKey: "ACME-5", title: MC_K },
+  ]);
+  const projection = buildContainmentsProjection([mcRow(block)], planMc);
+  assert.ok(projection !== undefined);
+  const entry = projection.entries[0]!;
+  assert.equal(entry.class, "multi-carrier");
+  assert.ok(entry.carriers !== undefined, "C18.1.1 — carriers emitted from the newest snapshot (ledger join, zero tracker reads)");
+  assert.deepEqual(entry.carriers.map((c) => c.issueKey), ["ACME-5", "PROJ-9"], "stable-sorted by issueKey (C18.4.2 determinism)");
+  assert.deepEqual(entry.carriers.map((c) => c.title), [MC_K, MC_K]);
+  assert.deepEqual(entry.remediation, ["source-title-fix", "intent-release"], "BOTH exits for evidence-bearing rows (C18.1.2)");
+  assert.equal(entry.note, undefined);
+});
+
+test("030 C18.1.2 — after a re-containment the NEWEST snapshot wins; the first containment is never surfaced twice", () => {
+  const fresh = mcBlock([
+    { issueId: "iss-z", issueKey: "ZZZ-1", title: MC_K },
+    { issueId: "iss-m", issueKey: "MID-2", title: MC_K },
+  ]);
+  const trail: CreateIntentTrailEntry[] = [
+    { kind: "retry-cycle-recontained", seq: 1, at: "2026-12-04T10:00:00.000Z", trigger: "evidence-change", runId: "run-030-hand-2", evidence: fresh },
+  ];
+  const first = mcBlock([
+    { issueId: "iss-a", issueKey: "ACME-5", title: MC_K },
+    { issueId: "iss-b", issueKey: "ACME-6", title: MC_K },
+  ]);
+  const projection = buildContainmentsProjection([mcRow(first, trail)], planMc);
+  const entry = projection!.entries[0]!;
+  assert.deepEqual(entry.carriers?.map((c) => c.issueKey), ["MID-2", "ZZZ-1"], "newest snapshot's carriers, sorted (C17.1.2/C18.2.2)");
+});
+
+test("030 C18.1.2 — evidence-LESS multi-carrier rows: note + NO remediation + carriers omitted (both legacy eras)", () => {
+  // Pre-029 era: NO block at all (count in prose only).
+  const noBlock = mcRow(undefined);
+  // 029-era shape: a block exists but stores NO structured carriers.
+  const noCarriers = mcRow(mcBlock(undefined));
+  const projection = buildContainmentsProjection([noBlock, { ...noCarriers, intentId: "i-mc-2" }], planMc);
+  assert.ok(projection !== undefined);
+  for (const entry of projection.entries) {
+    assert.equal(entry.class, "multi-carrier");
+    assert.equal(entry.note, "legacy-contained", "frozen posture — escalation/accounting only (D10)");
+    assert.deepEqual(entry.remediation, [], "no false promise of a release that cannot happen");
+    assert.equal(entry.carriers, undefined, "carriers never fabricated");
+  }
+  // The block-less legacy row omits the key ENTIRELY (no undefined-valued keys).
+  const raw = projection.entries[0] as unknown as Record<string, unknown>;
+  assert.equal("carriers" in raw, false);
+});
+
+test("030 C17.5.2 — a reclassified row projects under zero-carrier: class from the NEWEST snapshot, TWO exits, no carriers", () => {
+  const trail: CreateIntentTrailEntry[] = [
+    {
+      kind: "reclassified-zero-carrier",
+      seq: 1,
+      at: "2026-12-04T11:00:00.000Z",
+      runId: "run-030-hand-3",
+      idempotencyKey: "i-mc|run-030-hand-3",
+      evidence: { absentCarrierKeys: ["ACME-5", "ACME-6"], collisionTitles: [], currentTitle: MC_K },
+    },
+  ];
+  const projection = buildContainmentsProjection([mcRow(mcBlock([
+    { issueId: "iss-a", issueKey: "ACME-5", title: MC_K },
+    { issueId: "iss-b", issueKey: "ACME-6", title: MC_K },
+  ]), trail)], planMc);
+  const entry = projection!.entries[0]!;
+  assert.equal(entry.class, "zero-carrier", "029 accounting governs from the entry on (C17.5.2)");
+  assert.equal(entry.carriers, undefined, "zero-carrier entries carry no carrier set (V1)");
+  assert.deepEqual(entry.remediation, ["source-title-fix", "intent-release"], "029's TWO exits");
+  assert.equal(entry.note, undefined);
+});
+
+test("030 T031 — zero-carrier entries unchanged; byClass/decomposition arithmetic unchanged (C18.1.3)", () => {
+  const zero = row({ intentId: "z1", taskUuid: uuid(1), cls: "zero-carrier" });
+  const multi = mcRow(mcBlock([{ issueId: "iss-a", issueKey: "ACME-5", title: MC_K }, { issueId: "iss-b", issueKey: "ACME-6", title: MC_K }]));
+  const legacyMc = { ...mcRow(undefined), intentId: "m2", taskUuid: uuid(8) };
+  const projection = buildContainmentsProjection([zero, multi, legacyMc], planWith([uuid(1), uuid(9), uuid(8)]));
+  assert.ok(projection !== undefined);
+  assert.deepEqual(projection.byClass, { "zero-carrier": 1, "multi-carrier": 2 }, "byClass counts recorded classes as 029 did");
+  assert.equal(Object.values(projection.byClass).reduce((a, b) => a + b, 0), projection.count);
+  const z = projection.entries.find((e) => e.intentId === "z1")!;
+  assert.deepEqual(Object.keys(z).sort(), ["class", "conflictingTitles", "intentId", "planRef", "remediation", "taskUuid", "terminal"], "the zero-carrier key set is byte-stable (029 posture)");
+});

@@ -1,0 +1,44 @@
+{
+  "$comment": "Schema authority: tests/helpers/engine-harness.ts header docblock. Placeholders only (Principle III).",
+  "name": "duplicate-carrier-invariant",
+  "clock": "2026-01-01T00:00:00.000Z",
+  "teams": [
+    {
+      "key": "TEAM-A",
+      "id": "ac000000-0000-4000-8000-000000000101",
+      "projects": [{ "id": "proj-alpha", "name": "Project Alpha" }],
+      "workflowStates": [
+        { "id": "ac000000-0000-4000-8000-000000000201", "name": "Backlog", "type": "backlog" },
+        { "id": "ac000000-0000-4000-8000-000000000202", "name": "Todo", "type": "todo" },
+        { "id": "ac000000-0000-4000-8000-000000000203", "name": "Done", "type": "completed" },
+        { "id": "ac000000-0000-4000-8000-000000000204", "name": "In Progress", "type": "started" },
+        { "id": "ac000000-0000-4000-8000-000000000205", "name": "Canceled", "type": "canceled" }
+      ]
+    }
+  ],
+  "issues": [],
+  "attachments": [],
+  "config": {
+    "teams": {
+      "TEAM-A": {
+        "projects": ["proj-alpha"],
+        "workflowStates": {
+          "backlog": "Backlog",
+          "todo": "Todo",
+          "done": "Done",
+          "completedTypes": ["completed"],
+          "ignoredTypes": ["canceled", "duplicate"]
+        }
+      }
+    },
+    "projectByPath": [{ "prefix": "specs/sync-demo", "teamKey": "TEAM-A", "project": "proj-alpha" }],
+    "defaultTeamKey": "TEAM-A",
+    "defaultProject": "proj-alpha",
+    "confirmationKey": "ACME",
+    "descriptionNormalizationProfile": "default",
+    "maxTaskIssueDepth": 64
+  },
+  "metadata": {
+    "scenario": "030 US2 (T013/T014): a clean create lane for ONE task whose plan freezes before a competing carrier for the SAME canonical title arrives out of band (imported look-alike between buildSyncPlan and applySyncPlan). The frozen create decision plus the mid-run arrival is exactly the shape where no leg re-checks the title, so a blind create would mint a second carrier for the title (C16.1.1). No scripted failures: the lane drives the first-create dispatch leg."
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "$comment": "Schema authority: tests/helpers/engine-harness.ts header docblock. Placeholders only (Principle III).",
+  "name": "seeded-multi-carrier-containment",
+  "clock": "2026-01-01T00:00:00.000Z",
+  "teams": [
+    {
+      "key": "TEAM-A",
+      "id": "ac000000-0000-4000-8000-000000000101",
+      "projects": [{ "id": "proj-alpha", "name": "Project Alpha" }],
+      "workflowStates": [
+        { "id": "ac000000-0000-4000-8000-000000000201", "name": "Backlog", "type": "backlog" },
+        { "id": "ac000000-0000-4000-8000-000000000202", "name": "Todo", "type": "todo" },
+        { "id": "ac000000-0000-4000-8000-000000000203", "name": "Done", "type": "completed" },
+        { "id": "ac000000-0000-4000-8000-000000000204", "name": "In Progress", "type": "started" },
+        { "id": "ac000000-0000-4000-8000-000000000205", "name": "Canceled", "type": "canceled" }
+      ]
+    }
+  ],
+  "issues": [],
+  "attachments": [],
+  "createFailures": [
+    { "titleIncludes": "Contain the colliding ledger", "nth": 1, "times": 1 }
+  ],
+  "config": {
+    "teams": {
+      "TEAM-A": {
+        "projects": ["proj-alpha"],
+        "workflowStates": {
+          "backlog": "Backlog",
+          "todo": "Todo",
+          "done": "Done",
+          "completedTypes": ["completed"],
+          "ignoredTypes": ["canceled", "duplicate"]
+        }
+      }
+    },
+    "projectByPath": [{ "prefix": "specs/sync-demo", "teamKey": "TEAM-A", "project": "proj-alpha" }],
+    "defaultTeamKey": "TEAM-A",
+    "defaultProject": "proj-alpha",
+    "confirmationKey": "ACME",
+    "descriptionNormalizationProfile": "default",
+    "maxTaskIssueDepth": 64
+  },
+  "metadata": {
+    "scenario": "030 US2 AC4 (T016): run 1 takes the scripted single create failure, leaving a re-resolvable ambiguous row with ZERO carriers. Before run 2 the project gains TWO issues sharing the task's canonical title OUTSIDE the engine (imported pre-engine copies seeded directly on the fake world after the plan is built). A gated apply must classify multi-carrier and CONTAIN: zero updates to either carrier, zero new creates for the title, no winner picked (C16.3.2)."
+  }
+}

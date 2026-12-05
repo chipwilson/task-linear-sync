@@ -243,3 +243,98 @@ test("e2e intent-release — usage surface: malformed target and missing positio
     await w.dispose();
   }
 });
+
+// ───────────────────── 030 (T036) — widened operator surface for multi-carrier rows
+// (contract C17.2.3; quickstart Scenario 4 `cli-intent-release` leg)
+
+const MC_EVIDENCE = {
+  class: "multi-carrier" as const,
+  dispatchedTitle: "sync-demo: Contain the colliding ledger",
+  collisionTitles: ["sync-demo: contain the colliding ledger"],
+  carriers: [
+    { issueId: "iss-acme-5", issueKey: "ACME-5", title: "sync-demo: Contain the colliding ledger" },
+    { issueId: "iss-acme-6", issueKey: "ACME-6", title: "sync-demo: Contain the colliding ledger" },
+  ],
+  planRef: { taskUuid: TASK, file: "specs/sync-demo/tasks.md", line: 3 },
+  containedAt: "2026-12-04T09:00:00.000Z",
+  containedRunId: "run-030-seed",
+};
+
+/** Seed a 030-era evidence-bearing multi-carrier contained row (dispatch-leg shape:
+ *  block WITH structured carriers, resolution permanently-contained, NO terminal). */
+async function seedMcContained(w: CliWorld, intentId: string, carriers: boolean): Promise<CreateIntent> {
+  await writeCreateIntentBeforeAttempt(w.state, {
+    intentId,
+    runId: "run-030-seed",
+    taskUuid: TASK,
+    targetTeamKey: "TEAM-A",
+    targetProject: "proj-alpha",
+  });
+  await transitionCreateIntent(
+    w.state,
+    intentId,
+    {
+      status: "indeterminate",
+      ambiguityClass: "multi-carrier",
+      resolution: "permanently-contained",
+      ambiguityCause: "create outcome indeterminate (2 carriers share the canonical identity — integrity diagnostic)",
+    },
+    { kind: "classified", cause: "record-time class multi-carrier" },
+  );
+  const block = carriers ? MC_EVIDENCE : { ...MC_EVIDENCE, carriers: undefined };
+  return recordReAmbiguityObservation(w.state, intentId, {
+    runId: "run-030-seed",
+    observationKind: "seed-terminal",
+    class: "multi-carrier",
+    trigger: "guarded-redispatch-carrier-search",
+    originalClass: "multi-carrier",
+    countObservation: false,
+    patch: {
+      status: "indeterminate",
+      ambiguityClass: "multi-carrier",
+      resolution: "permanently-contained",
+      ambiguityCause: "create outcome indeterminate (2 carriers share the canonical identity — integrity diagnostic)",
+      containment: block,
+    },
+    transition: { kind: "contained", cause: "seed: multi-carrier containment recorded" },
+  });
+}
+
+test("e2e intent-release 030 — evidence-bearing multi-carrier rows are ACCEPTED with the same one-cycle semantics (C17.2.3)", async () => {
+  const w = await world();
+  try {
+    const row = await seedMcContained(w, "int-030-e29-mc-ok", true);
+    const { cliContext, stdout, stderr } = w.createContext();
+    const outcome = await runCli(["intent-release", TASK, "--reason", "single non-creating re-resolution", "--json"], cliContext);
+    assert.equal(outcome.exitCode, ExitCode.SUCCESS, stderr.join("\n"));
+    const doc = JSON.parse(stdout[0] ?? "{}") as Record<string, unknown>;
+    assert.equal(doc["intentId"], row.intentId, "resolved intentId printed");
+    assert.equal(typeof doc["releaseKey"], "string", "release key printed");
+    assert.ok(String(doc["releaseKey"]).startsWith(`${row.intentId}|release|`), "same key shape as zero-carrier (C12.3.3 reused verbatim)");
+
+    const updated = await readCreateIntent(w.state, row.intentId);
+    const entry = (updated?.trail ?? []).find((e) => "kind" in e && e.kind === "release-recorded");
+    assert.ok(entry !== undefined, "the release-recorded entry rides the same durable append");
+    assert.equal((entry as { idempotencyKey: string }).idempotencyKey, String(doc["releaseKey"]));
+    assert.equal(updated?.resolution, "permanently-contained", "the row STAYS contained until a gated apply honors the trigger (C14.3.3)");
+    assert.equal(w.requests().length, 0, "ledger-only: ZERO tracker calls (C14.3.3)");
+  } finally {
+    await w.dispose();
+  }
+});
+
+test("e2e intent-release 030 — evidence-LESS multi-carrier rows stay frozen: clean diagnostic, exit 5, ZERO writes (C17.6.3)", async () => {
+  const w = await world();
+  try {
+    await seedMcContained(w, "int-030-e29-mc-nocarriers", false);
+    const before = hashTree(w.stateDir);
+    const { cliContext, stderr } = w.createContext();
+    const outcome = await runCli(["intent-release", TASK], cliContext);
+    assert.equal(outcome.exitCode, ExitCode.RUN_ABORTED, stderr.join("\n"));
+    assert.match(stderr.join("\n"), /release refused|releasable/, "clean existing-style precondition diagnostic");
+    assert.equal(hashTree(w.stateDir), before, "refusal writes NOTHING");
+    assert.equal(w.requests().length, 0);
+  } finally {
+    await w.dispose();
+  }
+});

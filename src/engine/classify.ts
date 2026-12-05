@@ -63,6 +63,14 @@ export interface ClassificationOutcome {
   readonly stateTypeDrift: boolean;
   /** Frozen §1 field true ⇒ plan decision `skip-unresolved` (FR-007 freeze rule). */
   readonly unresolvedConflict: boolean;
+  /**
+   * 030 C15.3 (additive): the pair's FEATURE components disagree — the plan task's
+   * `featureName` versus the carrier-derived component (`ClassificationInput.carrierFeatureName`,
+   * metadata first per C15.1.1), compared BYTE-EXACT. When present, the title channel is
+   * SUPPRESSED (neither title rewritten, C15.3.2) and the loud label rides every run until
+   * resolved at the source (C15.3.3). `undefined` ⇒ components agree or one is absent.
+   */
+  readonly featureIdentityMismatch?: { readonly expectedFeature: string; readonly actualFeature: string };
   /** Machine-readable labels incl. conflict type + resolved action (FR-005). */
   readonly reasons: readonly string[];
 }
@@ -107,6 +115,14 @@ export interface ClassificationInput {
    * Drift is recorded only (R7) and NEVER populates `descriptionConflict` (matrix §5).
    */
   readonly liveIssueStateType?: string;
+  /**
+   * 030 C15.1.1/C15.3 (additive): the MATCHED CARRIER's Feature_Component — the canonical
+   * attachment's metadata `featureName` FIRST, falling back to the exact decoration
+   * grammar `^([A-Za-z0-9_-]+): ` on the presented title for `feature-prefixed` presets.
+   * Absent (or equal byte-exact to `task.featureName`) ⇒ no disagreement, the title
+   * channel behaves exactly as pre-030 (C15.4.2).
+   */
+  readonly carrierFeatureName?: string;
 }
 
 /**
@@ -174,6 +190,7 @@ function buildReasons(
   checkedChanged: boolean,
   stateTypeDrift: boolean,
   unresolvedConflict: boolean,
+  featureIdentityMismatch: { expectedFeature: string; actualFeature: string } | undefined,
 ): string[] {
   const reasons: string[] = [];
   if (!hasCheckpoint) reasons.push("bootstrap-no-checkpoint");
@@ -185,6 +202,14 @@ function buildReasons(
   // 026 C3.1 — exactly ONE title label, mutually exclusive: prefix-driven drift earns the
   // machine label `title-prefix-changed`, any other title change earns `title-changed`.
   if (titleChanged) reasons.push(titlePrefixChanged ? "title-prefix-changed" : "title-changed");
+  // 030 C15.3.3 — the LOUD, per-run label for a feature-component disagreement. It rides
+  // the entry reasons (no schema change) on EVERY run until resolved at the source, and
+  // is the apply lane's discriminator for the degradation finding.
+  if (featureIdentityMismatch !== undefined) {
+    reasons.push(
+      `feature-identity-mismatch:expected=${featureIdentityMismatch.expectedFeature},actual=${featureIdentityMismatch.actualFeature}`,
+    );
+  }
   if (checkedChanged) reasons.push("checkbox-changed");
   if (stateTypeDrift) reasons.push("state-type-drift");
   if (unresolvedConflict) reasons.push("unresolved-conflict");
@@ -221,7 +246,22 @@ export function classifyTask(input: ClassificationInput): ClassificationOutcome 
   // undecorated side still equals the stored base (`effectiveBase := baseTitle ?? title` —
   // legacy records read as pre-upgrade state, C2.2). Mutually exclusive labels (C3.1).
   const desiredTitle = input.desiredTitle ?? derivedTitle;
-  const titleChanged = checkpoint !== undefined && desiredTitle !== checkpoint.title;
+
+  // 030 C15.3 — FEATURE-COMPONENT disagreement (additive): plan task `featureName` versus
+  // the carrier-derived component, compared BYTE-EXACT (no case folding, no similarity).
+  // Present ⇒ the title channel becomes a NO-OP (C15.3.2: neither the tracker title nor
+  // the plan's presentation is rewritten; the would-be `title-prefix-changed`/
+  // `title-changed` WRITE is suppressed) and the loud label persists every run (C15.3.3).
+  // The pair itself is KEPT — the durable anchor owns the pairing (Constitution II).
+  const featureIdentityMismatch =
+    task.featureName !== undefined &&
+    input.carrierFeatureName !== undefined &&
+    input.carrierFeatureName !== task.featureName
+      ? { expectedFeature: task.featureName, actualFeature: input.carrierFeatureName }
+      : undefined;
+
+  const titleChanged =
+    checkpoint !== undefined && desiredTitle !== checkpoint.title && featureIdentityMismatch === undefined;
   const titlePrefixChanged =
     titleChanged &&
     (input.derivedBaseTitle ?? derivedTitle) === (checkpoint.baseTitle ?? checkpoint.title);
@@ -243,6 +283,7 @@ export function classifyTask(input: ClassificationInput): ClassificationOutcome 
     checkedChanged,
     stateTypeDrift,
     unresolvedConflict,
+    ...(featureIdentityMismatch !== undefined ? { featureIdentityMismatch } : {}),
     reasons: buildReasons(
       checkpoint !== undefined,
       descriptionConflict,
@@ -251,6 +292,7 @@ export function classifyTask(input: ClassificationInput): ClassificationOutcome 
       checkedChanged,
       stateTypeDrift,
       unresolvedConflict,
+      featureIdentityMismatch,
     ),
   };
 }

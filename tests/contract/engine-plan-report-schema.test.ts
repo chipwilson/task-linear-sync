@@ -339,3 +339,57 @@ function assertConflictLabels(report: Record<string, unknown>, context: string):
     assert.ok((reasonLabel as string).length > "reason:".length, `${context}: reason text is non-empty`);
   }
 }
+
+test("engine-plan-report-schema — a contained multi-carrier report validates with the 030 A-030-1 carriers shape (apply AND plan/check lanes, C18.1.1)", async () => {
+  const w = await buildWorld("seeded-multi-carrier-containment");
+  try {
+    const apply = async (): Promise<void> => {
+      const engine = attachEngine(w, createSyncEngine, { keyProvider: w.keyProvider });
+      const plan = await engine.buildSyncPlan({ repositoryRoot: w.repositoryRoot });
+      await engine.applySyncPlan(plan, passingGates(w, plan));
+    };
+    await apply();
+    const engine = attachEngine(w, createSyncEngine, { keyProvider: w.keyProvider });
+    const plan = await engine.buildSyncPlan({ repositoryRoot: w.repositoryRoot });
+    const seed = (n: number, title: string): void => {
+      w.fake.world.issues.set(`ac000000-0000-4000-8000-0000000003${String(n)}`, {
+        id: `ac000000-0000-4000-8000-0000000003${String(n)}`,
+        key: `ACME-${String(n)}`,
+        teamKey: "TEAM-A",
+        projectId: "proj-alpha",
+        title,
+        description: "Imported copy — predates engine management of the project.\n",
+        stateType: "todo",
+        updatedAt: "2026-01-01T00:00:01.000Z",
+        archived: false,
+      });
+    };
+    for (const n of [5, 6]) seed(n, "sync-demo: Contain the colliding ledger");
+    await engine.applySyncPlan(plan, passingGates(w, plan));
+    for (const n of [5, 6]) {
+      const issue = w.fake.world.issues.get(`ac000000-0000-4000-8000-0000000003${String(n)}`)!;
+      w.fake.world.issues.set(issue.id, { ...issue, title: `Zorbath imported relic ${String(n)}` });
+    }
+    w.clock.advanceMs(1000);
+    await apply();
+
+    // EVERY artifact on this lane — apply runs AND the plan/check reports written by the
+    // builds — validates against the amended schema: the `additionalProperties:false`
+    // posture makes validation the structural proof that `carriers` is REGISTERED.
+    const docs = validateAllReports(w, "multi-carrier containment report");
+    const withCarriers = docs.filter(
+      (doc) =>
+        Array.isArray((doc["containments"] as { entries?: unknown[] } | undefined)?.entries) &&
+        ((doc["containments"] as { entries: Array<Record<string, unknown>> }).entries ?? []).some((e) => e["carriers"] !== undefined),
+    );
+    assert.ok(withCarriers.length >= 1, "at least one validating artifact carries the 030 carriers shape (the apply lane of the persisting run)");
+    const entry = (withCarriers[0]!["containments"] as { entries: Array<Record<string, unknown>> }).entries.find((e) => e["carriers"] !== undefined)!;
+    assert.deepEqual(
+      (entry["carriers"] as Array<{ issueKey: string; title: string }>).map((c) => c.issueKey),
+      ["ACME-5", "ACME-6"],
+      "the validated carriers stay stable-sorted by issueKey (C17.1.1)",
+    );
+  } finally {
+    await w.dispose();
+  }
+});

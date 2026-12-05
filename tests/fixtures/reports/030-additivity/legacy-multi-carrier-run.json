@@ -1,0 +1,216 @@
+{
+  "containments": {
+    "byClass": {
+      "multi-carrier": 1
+    },
+    "count": 1,
+    "entries": [
+      {
+        "class": "multi-carrier",
+        "note": "legacy-contained",
+        "planRef": {
+          "file": "specs/sync-demo/tasks.md"
+        },
+        "remediation": [],
+        "taskUuid": "191a3e7a-54fb-5af1-8b16-04195dee8ec5"
+      }
+    ]
+  },
+  "degradations": {
+    "byKind": {
+      "create-indeterminate": 1
+    },
+    "count": 1,
+    "entries": [
+      {
+        "cause": "create outcome indeterminate (2 carriers share the canonical identity — integrity diagnostic) — subtree skipped, exactly-one-attempt honored, replay permanently prohibited (FR-012)",
+        "contained": true,
+        "containmentClass": "multi-carrier",
+        "kind": "create-indeterminate",
+        "taskUuid": "191a3e7a-54fb-5af1-8b16-04195dee8ec5"
+      }
+    ]
+  },
+  "groups": [
+    {
+      "entries": [
+        {
+          "alternatives": [],
+          "changedFields": [],
+          "confidence": "unmatched",
+          "decision": "create",
+          "descriptionContentHash": "e660814d047ce4f3a3656d3a9eacf1e58e15434bcdf74ee0dadcde76be864ebb",
+          "desiredTitle": "sync-demo: Probe the indeterminate gauge",
+          "expectedMarkdownChanges": [],
+          "featureName": "sync-demo",
+          "filePath": "specs/sync-demo/tasks.md",
+          "framework": "generic",
+          "issueId": null,
+          "lowConfidenceGateStatus": "failed",
+          "margin": 0,
+          "reasons": [
+            "mode:sync",
+            "bootstrap-no-checkpoint",
+            "no-description-conflict",
+            "unmatched-create"
+          ],
+          "routing": {
+            "defaulted": false,
+            "matchedPrefix": "specs/sync-demo",
+            "project": "proj-alpha",
+            "teamKey": "TEAM-A"
+          },
+          "score": 0,
+          "taskUuid": "191a3e7a-54fb-5af1-8b16-04195dee8ec5",
+          "unresolvedConflict": false
+        },
+        {
+          "alternatives": [],
+          "changedFields": [],
+          "confidence": "unmatched",
+          "decision": "create",
+          "descriptionContentHash": "69314f807c76add760f801b886a24474111f40df4e0b4b78de1108d0c9987ee5",
+          "desiredTitle": "sync-demo: Recalibrate the probe needle",
+          "expectedMarkdownChanges": [],
+          "featureName": "sync-demo",
+          "filePath": "specs/sync-demo/tasks.md",
+          "framework": "generic",
+          "issueId": null,
+          "lowConfidenceGateStatus": "failed",
+          "margin": 0,
+          "reasons": [
+            "mode:sync",
+            "bootstrap-no-checkpoint",
+            "no-description-conflict",
+            "unmatched-create"
+          ],
+          "routing": {
+            "defaulted": false,
+            "matchedPrefix": "specs/sync-demo",
+            "project": "proj-alpha",
+            "teamKey": "TEAM-A"
+          },
+          "score": 0,
+          "taskUuid": "50e4b5f4-98fc-581d-a59b-20095f16588e",
+          "unresolvedConflict": false
+        },
+        {
+          "alternatives": [
+            {
+              "issueId": "ac000000-0000-4000-8000-000000001001",
+              "mapped": true,
+              "score": 28
+            }
+          ],
+          "changedFields": [],
+          "confidence": "high",
+          "decision": "no-change",
+          "descriptionContentHash": "64f6bfd3273e6eb5c2f2b5ead235605f136090855538fc13b293d8ed35fd157a",
+          "desiredTitle": "sync-demo: Land the healthy ledger",
+          "expectedMarkdownChanges": [],
+          "featureName": "sync-demo",
+          "filePath": "specs/sync-demo/tasks.md",
+          "framework": "generic",
+          "issueId": "ac000000-0000-4000-8000-000000000301",
+          "lowConfidenceGateStatus": "passed",
+          "margin": 1802,
+          "reasons": [
+            "mode:sync",
+            "no-description-conflict"
+          ],
+          "routing": {
+            "defaulted": false,
+            "matchedPrefix": "specs/sync-demo",
+            "project": "proj-alpha",
+            "teamKey": "TEAM-A"
+          },
+          "score": 1830,
+          "taskUuid": "d30c3fef-c5d5-5da1-b112-d3f35fc76637",
+          "unresolvedConflict": false
+        },
+        {
+          "alternatives": [
+            {
+              "issueId": "ac000000-0000-4000-8000-000000000301",
+              "mapped": true,
+              "score": 28
+            }
+          ],
+          "changedFields": [],
+          "confidence": "high",
+          "decision": "no-change",
+          "descriptionContentHash": "5feb5ec57a06d7df3d79b7a6fa74f672f61d9b413f34c1dd0b8e95d261a12edc",
+          "desiredTitle": "sync-demo: probe the indeterminate gauge",
+          "expectedMarkdownChanges": [],
+          "featureName": "sync-demo",
+          "filePath": "specs/sync-demo/tasks.md",
+          "framework": "generic",
+          "issueId": "ac000000-0000-4000-8000-000000001001",
+          "lowConfidenceGateStatus": "passed",
+          "margin": 1750,
+          "reasons": [
+            "mode:sync",
+            "no-description-conflict"
+          ],
+          "routing": {
+            "defaulted": false,
+            "matchedPrefix": "specs/sync-demo",
+            "project": "proj-alpha",
+            "teamKey": "TEAM-A"
+          },
+          "score": 1830,
+          "taskUuid": "5aa79eb0-c532-53ec-9b11-7549cf69506d",
+          "unresolvedConflict": false
+        }
+      ],
+      "milestone": "sync-demo",
+      "project": "proj-alpha"
+    }
+  ],
+  "guards": {
+    "fileHashes": {
+      "specs/sync-demo/tasks.md": "e662d500703096c5835697e0f799c88a64fe84f837d900c6e77c55a8f2ae955f"
+    },
+    "headCommit": null
+  },
+  "lowConfidencePresent": true,
+  "schemaVersion": 1,
+  "securityAssertions": [
+    {
+      "detail": "no report property admits raw task-body or issue-description text; content appears only as hashes and screened summaries",
+      "guarantee": "no-raw-body-or-description-fields",
+      "status": "pass"
+    },
+    {
+      "detail": "every entry's descriptionContentHash is a sha256 hex digest (structural content exclusion)",
+      "guarantee": "description-material-hashed-only",
+      "status": "pass"
+    },
+    {
+      "detail": "the run executed only after the gate trio, the advisory lock and the stability read-back passed",
+      "guarantee": "gates-precede-mutation",
+      "status": "pass"
+    },
+    {
+      "detail": "every planned op was materialized with its before-snapshot before the first mutation",
+      "guarantee": "journal-complete-before-first-mutation",
+      "status": "pass"
+    },
+    {
+      "detail": "every create op attempted createIssue at most once; indeterminate outcomes are never replayed (FR-012)",
+      "guarantee": "exactly-one-create-attempt",
+      "status": "pass"
+    },
+    {
+      "detail": "the checkpoint store advanced once, atomically, after the last landed mutation",
+      "guarantee": "checkpoint-advance-atomic-last",
+      "status": "pass"
+    },
+    {
+      "detail": "the run did not converge — 1 degradation(s): create-indeterminate=1",
+      "guarantee": "convergence-honesty",
+      "status": "fail"
+    }
+  ],
+  "unmapped": []
+}

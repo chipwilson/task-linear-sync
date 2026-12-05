@@ -63,7 +63,7 @@ function censusArgv(h: Harness): string[][] {
 }
 
 const PASS_SUMMARY =
-  "task-linear-sync enforcement passed (unmapped-high-confidence: 0, unresolved-conflict-block: 0, spec-drift: 0, contained-zero-carrier: 0)";
+  "task-linear-sync enforcement passed (unmapped-high-confidence: 0, unresolved-conflict-block: 0, spec-drift: 0, contained-zero-carrier: 0, contained-multi-carrier: 0)";
 
 test("ci-e2e US2: clean world passes with exact zero counts and exactly one check invocation", async () => {
   const h = makeHarness("formatting-noise");

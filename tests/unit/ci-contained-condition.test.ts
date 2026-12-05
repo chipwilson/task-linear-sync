@@ -79,11 +79,14 @@ test("(d) with no `containments` projection in the report ⇒ count 0, never tri
 });
 
 test("(d) stable order: (a)(b)(c)(d) — CONDITION_IDS and triggered agree", () => {
+  // 030 amendment A (C18.3.1): (e) `contained-multi-carrier` joins the stable order
+  // AFTER (d); (d)'s own decision semantics are unchanged (FR-013).
   assert.deepEqual(CONDITION_IDS, [
     "unmapped-high-confidence",
     "unresolved-conflict-block",
     "spec-drift",
     "contained-zero-carrier",
+    "contained-multi-carrier",
   ]);
   const all: ParsedReport = {
     planId: "a".repeat(64),

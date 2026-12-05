@@ -75,6 +75,25 @@ Scores are unbounded weighted **integer** sums; title credit is awarded in the
 Normalization: visible-prefix strip → conditional `<featureName>: ` strip → NFKC →
 casefold → whitespace collapse.
 
+**Feature-identity gate (feature 030, C15.2.2).** Before any title credit is considered,
+the pair's Feature_Component values are compared **byte-exact** (no case folding, no
+similarity): the task side is its presented `featureName`; the candidate side resolves
+metadata `featureName` FIRST, falling back to the exact leading-decoration grammar
+`^([A-Za-z0-9_-]+): ` only under `feature-prefixed` presets. Both defined AND different ⇒
+the ENTIRE title-credit block — `title-exact`, `title-contained`, `title-fuzzy` — is
+skipped, and the gate awards no points of its own; every non-title signal is untouched
+(C15.2.3). Either side undefined ⇒ the gate is inert (C15.4.2); under the `plain` title
+preset it is ALWAYS inert — a plain-presented task carries no feature component (C15.4.1
+escape hatch). The signals, weights, floors and `normalizeTitle` itself are byte-unchanged:
+the gate suppresses credit, it is not a new signal. When the *kept* pair of a durable
+anchor carries disagreeing components, the pairing stands (Constitution II owns pairing),
+the title channel becomes a silent no-op (neither title is rewritten), and the surfaces
+stay loud every run: the reason label
+`feature-identity-mismatch:expected=…,actual=…` repeats on the plan/apply entry until the
+disagreement is resolved at the source, and applying runs add
+`featureIdentityMismatch`/`expectedFeature`/`actualFeature` to the existing
+`channel-not-applied` degradation entry — additive attributes, no new `kind` (C15.3).
+
 **Derived weights / overrides.** Four signals have no dedicated key in the frozen
 `ScoringWeights` (002 FR-008 freeze). Their weights resolve from the documented
 001-R5-derived ratios above, and every one of them is overridable at the call boundary:

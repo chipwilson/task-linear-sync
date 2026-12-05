@@ -1,0 +1,14 @@
+{
+  "$comment": "030 US1/T008 — the durable anchor MATCHES: checkpoint keyed by the CURRENT (changes) uuid, paired to the carrier whose decorated title + attachment metadata name the OTHER feature 'initiatives'. Recorded featureName 'initiatives' is the carrier-side identity; the description baseline mirrors the identical body text (no conflict). 030 posture: pair kept, title write suppressed, loud per-run degradation.",
+  "5a1335c2-47c1-5a85-8dd7-269eb1298064": {
+    "taskUuid": "5a1335c2-47c1-5a85-8dd7-269eb1298064",
+    "issueId": "ac000000-0000-4000-8000-000000000301",
+    "checked": false,
+    "title": "initiatives: Sync the delta report",
+    "baseTitle": "Sync the delta report",
+    "featureName": "initiatives",
+    "issueUpdatedAt": "2026-01-01T00:00:01.000Z",
+    "issueStateType": "todo",
+    "descriptionContentHash": "db6fa195076ca4cb6ad07cbf1651618655ba8677aedbd4c4ea5ef58e523f5922"
+  }
+}

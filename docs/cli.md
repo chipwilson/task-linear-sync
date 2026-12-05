@@ -126,30 +126,34 @@ task-linear-sync rollback ~/repos/my-project 9c31…d210
 expired runs exit 4 (`MANIFEST_UNJOURNALED` / `MANIFEST_EXPIRED`) with zero mutations;
 a held lock exits 6 (never wait, never steal).
 
-### `intent-release` — grant ONE retry cycle to a contained zero-carrier create (feature 029)
+### `intent-release` — grant ONE retry cycle to a contained create (feature 029; widened in 030)
 
 ```
 task-linear-sync intent-release <intentId|taskUuid> [--reason <text>] [--config <path>] [--json]
 task-linear-sync intent-release 0a0b0c0d-…-000000000290 --reason "competing issue deleted out of band" --json
 ```
 
-The operator's remediation path for a permanently-contained zero-carrier create
-(029 contract C14.3): `engine.releaseContainedIntent(deps, target)` validates the
+The operator's remediation path for a permanently-contained create (029 contract C14.3,
+widened by 030 contract C17.4): `engine.releaseContainedIntent(deps, target)` validates the
 preconditions — the row exists, carries the post-029 `containment` evidence block,
-is `zero-carrier` and `permanently-contained` — then appends ONE `release-recorded`
-trail entry with a fresh idempotency key. It is ledger-only: **zero tracker calls,
-zero repository writes**, and the row stays honestly contained until an applying
-run honors the grant. The NEXT gated apply consumes the key exactly once
-(`release-consumed` in the same trail, same key); an aborted or gate-refused run
-leaves it pending for a later one; a consumed release never self-renews.
+is `permanently-contained`, and is release-eligible: `zero-carrier`, or a `multi-carrier`
+row whose newest evidence snapshot stores structured `carriers` (030 C17.4.3) — then
+appends ONE `release-recorded` trail entry with a fresh idempotency key. It is ledger-only:
+**zero tracker calls, zero repository writes**, NEVER creates anything (030 FR-008), and
+the row stays honestly contained until an applying run honors the grant. The NEXT gated
+apply consumes the key exactly once (`release-consumed` in the same trail, same key); an
+aborted or gate-refused run leaves it pending for a later one; a consumed release never
+self-renews.
 
 - `<intentId|taskUuid>`: a 64-hex intent id resolves directly; a UUID resolves via
   the ledger — several contained rows under one `taskUuid` select the NEWEST and
   the output prints the resolved `intentId` (C14.3.1). Anything else is usage
   error (exit 2).
-- Legacy (pre-029, no evidence block) and multi-carrier rows are **permanently
-  frozen**: the release refuses with a clean precondition diagnostic and ZERO
-  writes (exit 5 — the existing table, no new code).
+- Legacy (pre-029, no evidence block) rows and EVIDENCE-LESS multi-carrier rows (pre-030
+  era, carrier count only in the prose cause) are **permanently frozen**: the release
+  refuses with a clean precondition diagnostic and ZERO writes (exit 5 — the existing
+  table, no new code). Rows reclassified `reclassified-zero-carrier` (030 C17.5) accept
+  the release like any zero-carrier row.
 - `--json` prints exactly one object (`intentId`, `releaseKey`, `actor`,
   `reason`); the human output prints the pointers plus the honest statement that
   the next applying run retries exactly once.
@@ -185,7 +189,7 @@ These five route through the `QueueSurface` seam, not the engine:
 | 2 | `USAGE_ERROR` | parse failures: unknown command/flag, arity, missing `--plan`, apply flags on `plan`/`check` |
 | 3 | `CONFIGURATION_ERROR` | config file errors (category + path), missing workspace identity, state placement, `TaskDepthConfigError` (invalid `maxTaskIssueDepth`: key + value only, 020), credential-preflight diagnostics (names only, never values), bootstrap state-mapping refusals `StateMappingBootstrapError` (every missing name with available states, 024) and malformed lane maps `LaneMapError` |
 | 4 | `GATE_REFUSED` | frozen gate refusals: `APPLY_FLAG_MISSING`, `CONFIRMATION_KEY_MISMATCH`, `LOW_CONFIDENCE_NOT_ACCEPTED`, `PLAN_REFERENCE_UNKNOWN`, `PLAN_REFERENCE_STALE`, `MANIFEST_UNJOURNALED`, `MANIFEST_EXPIRED` (plus queue-surface `refused` outcomes) |
-| 5 | `RUN_ABORTED` | aborted apply, integrity errors, report-screening failures, read-only violations, blocked output lines; also `intent-release` precondition refusals — legacy/multi-carrier/uncontained targets (029; the table itself is UNCHANGED) |
+| 5 | `RUN_ABORTED` | aborted apply, integrity errors, report-screening failures, read-only violations, blocked output lines; also `intent-release` precondition refusals — legacy/evidence-less-multi-carrier/uncontained targets (029; 030 widened release ACCEPTANCE to evidence-bearing multi-carrier rows — no new code, the table itself is UNCHANGED) |
 | 6 | `LOCK_HELD` | another sync holds the lock — reported, never waited on or stolen |
 | 7 | `SURFACE_UNAVAILABLE` | queue command while `task-linear-sync/queue` (010) is absent |
 | 8 | `CHECK_FINDINGS` | `check` only: findings present in the report |

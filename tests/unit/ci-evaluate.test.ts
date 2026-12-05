@@ -51,12 +51,13 @@ function condSettings(over: Partial<CondSettings> = {}): CondSettings {
 
 const TRIGGERED_PROTECTED = condSettings();
 
-test("CONDITION_IDS is the stable (a)(b)(c)(d) order", () => {
+test("CONDITION_IDS is the stable (a)(b)(c)(d)(e) order", () => {
   assert.deepEqual([...CONDITION_IDS], [
     "unmapped-high-confidence",
     "unresolved-conflict-block",
     "spec-drift",
     "contained-zero-carrier",
+    "contained-multi-carrier",
   ]);
 });
 
@@ -141,7 +142,7 @@ test("disabled conditions are counted but NEVER enter triggered (per-condition)"
     entry({ issueId: "TLS-3", reasons: ["conflict:spec-changed"] }),
   );
   const off = evaluateConditions(all, condSettings({ failOnUnmapped: false, failOnConflicts: false, failOnDrift: false }));
-  assert.deepEqual(off.counts, { unmappedHighConfidence: 1, unresolvedConflictBlocks: 1, specDrift: 1, containedZeroCarrier: 0 });
+  assert.deepEqual(off.counts, { unmappedHighConfidence: 1, unresolvedConflictBlocks: 1, specDrift: 1, containedZeroCarrier: 0, containedMultiCarrier: 0 });
   assert.deepEqual(off.triggered, []);
   assert.equal(off.protectionSkipped, false, "disabled (b) cannot be skipped");
   const aOnly = evaluateConditions(all, condSettings({ failOnConflicts: false, failOnDrift: false }));
@@ -155,7 +156,7 @@ test("full 2×2×2 toggle matrix over the violates-all-three fixture (counts 1/2
     for (const b of [true, false]) {
       for (const c of [true, false]) {
         const r = evaluateConditions(report, condSettings({ failOnUnmapped: a, failOnConflicts: b, failOnDrift: c }));
-        assert.deepEqual(r.counts, { unmappedHighConfidence: 1, unresolvedConflictBlocks: 2, specDrift: 3, containedZeroCarrier: 0 });
+        assert.deepEqual(r.counts, { unmappedHighConfidence: 1, unresolvedConflictBlocks: 2, specDrift: 3, containedZeroCarrier: 0, containedMultiCarrier: 0 });
         const expected = [
           ...(a ? ["unmapped-high-confidence"] : []),
           ...(b ? ["unresolved-conflict-block"] : []),

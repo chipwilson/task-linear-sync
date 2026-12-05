@@ -7,6 +7,9 @@
  * "Read-only surfaces"). Precondition refusals carry the existing engine diagnostics
  * (exit 5 RUN_ABORTED); a malformed target is usage (exit 2) — the exit-code table is
  * unchanged end to end (C14.4.3).
+ * 030 T036: the releasable set widens engine-side (evidence-bearing multi-carrier rows
+ * and reclassified rows; evidence-less rows refused with the same clean diagnostics) —
+ * the CLI stays a zero-divergence adapter (resolved `intentId` + release key printed).
  */
 import { UsageError } from "../errors.js";
 import { ExitCode } from "../exit-codes.js";

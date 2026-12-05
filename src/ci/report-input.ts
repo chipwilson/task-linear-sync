@@ -32,6 +32,8 @@ export interface ParsedReport {
    * additive-only reader, unchanged consumption otherwise (C13.4.4).
    */
   readonly containedZeroCarrier?: number;
+  /** 030 T038 (C18.3.1) — `containments.byClass["multi-carrier"]` (additive reader). */
+  readonly containedMultiCarrier?: number;
 }
 
 /** Locator result: artifact path + planId claimed by the CLI's stdout. */
@@ -112,6 +114,7 @@ export function loadReportArtifact(path: string): ParsedReport {
   const entries: ReportEntryView[] = [];
   let planId = "";
   let containedZeroCarrier = 0;
+  let containedMultiCarrier = 0;
   if (!isPlainObject(doc)) {
     problems.push("root: not a JSON object");
   } else {
@@ -165,6 +168,15 @@ export function loadReportArtifact(path: string): ParsedReport {
                 containedZeroCarrier = zero;
               }
             }
+            // 030 T038 — the additive multi-carrier read (same shape, same posture).
+            const multi = byClass["multi-carrier"];
+            if (multi !== undefined) {
+              if (typeof multi !== "number" || !Number.isInteger(multi) || multi < 0) {
+                problems.push("containments.byClass['multi-carrier']: expected non-negative integer");
+              } else {
+                containedMultiCarrier = multi;
+              }
+            }
           }
         }
       }
@@ -176,7 +188,7 @@ export function loadReportArtifact(path: string): ParsedReport {
       path,
     );
   }
-  return { planId, path, entries, containedZeroCarrier };
+  return { planId, path, entries, containedZeroCarrier, containedMultiCarrier };
 }
 
 function locatorFailure(command: "check" | "plan", stdout: string, screener: SecurityScreener): CiArtifactError {
