@@ -7,6 +7,8 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-05
+
 Feature 030 — **match honesty: identity-gated pairing and honest multi-carrier
 exits**. Positioned as a remediation follow-up to 0.13.0: title look-alikes can no
 longer carry a pairing, no run creates a second carrier under an already-occupied
