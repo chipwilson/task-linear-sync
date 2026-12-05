@@ -38,11 +38,12 @@ a file and never echoing it into any output.
 - **Version posture**: the package is in its 0.x line — under the
   [0.x posture](docs/versioning.md) breaking changes may ride minor bumps until
   the documented 1.0.0 condition is met. Surface-level stability guarantees
-  (below) hold throughout. Current release: **v0.13.0** — a contained
-  zero-carrier create now has an honest way out: a source edit that removes the
-  collision, or one operator-granted retry via `intent-release` (029), on top of
-  healing (027) and bounded re-ambiguity containment (028); every release ships
-  its own section in
+  (below) hold throughout. Current release: **v0.13.1** — title look-alikes can
+  no longer carry a pairing, no run creates a second carrier under an
+  already-occupied identity, and contained multi-carrier rows gain honest,
+  non-creating ways out (030) — on top of the honest exits for contained
+  zero-carrier creates (029), healing (027), and bounded re-ambiguity
+  containment (028); every release ships its own section in
   [CHANGELOG.md](CHANGELOG.md).
 - **Requires** Node 20 or newer wherever the tool runs; nothing else to install.
 
