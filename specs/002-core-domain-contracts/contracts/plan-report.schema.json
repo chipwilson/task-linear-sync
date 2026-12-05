@@ -160,6 +160,20 @@
               "class": { "enum": ["zero-carrier", "multi-carrier", "search-failure"] },
               "terminal": { "const": "contained-reambiguated" },
               "conflictingTitles": { "type": "array", "items": { "type": "string" }, "description": "From the row's stored evidence — newest snapshot for post-retry cycles (C13.1.3/C12.4.2); ABSENT for legacy rows without stored evidence." },
+              "carriers": {
+                "type": "array",
+                "minItems": 1,
+                "description": "Feature-030 amendment A-030-1 (specs/030-match-honesty-remediation/contracts/run-report-ci-multicarrier.md C18.1.1): the competing carriers recorded at containment — the NEWEST evidence snapshot, stable-sorted by issueKey, never fabricated (zero tracker reads). Emitted ONLY for multi-carrier rows whose newest snapshot stores them; ABSENT otherwise, so every pre-030 entry validates and renders unchanged (C17.1.3).",
+                "items": {
+                  "type": "object",
+                  "required": ["issueKey", "title"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "issueKey": { "type": "string" },
+                    "title": { "type": "string" }
+                  }
+                }
+              },
               "planRef": {
                 "type": "object",
                 "additionalProperties": false,
@@ -172,7 +186,7 @@
               "remediation": {
                 "type": "array",
                 "items": { "enum": ["source-title-fix", "intent-release"] },
-                "description": "Paths ACTUALLY available for this row: both for post-029 zero-carrier rows; [] for permanently frozen classes and for pre-029 rows (C13.1.4, FR-010, Q3)."
+                "description": "Paths ACTUALLY available for this row: both for post-029 zero-carrier rows and, since 030 (A-030-1, C18.1.2), for EVIDENCE-BEARING multi-carrier rows and rows reclassified to zero-carrier (C17.5.2); [] for evidence-less multi-carrier rows, other permanently frozen classes, and pre-029 rows (C13.1.4, FR-010, Q3)."
               },
               "note": { "const": "legacy-contained", "description": "Machine-readable honesty marker for pre-029 containments: escalation and accounting only, never un-contained (clarification Q3)." },
               "reAmbiguityCount": { "type": "integer", "minimum": 2 }

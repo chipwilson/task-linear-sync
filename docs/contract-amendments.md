@@ -708,12 +708,20 @@ and
   now means the same thing on every machine (C14.3.1 requires it); no writer changed and
   no stored byte changed
 
-## Feature 030 amendments — feature-identity gate on the title channel (honest pairing)
+## Feature 030 amendments — honest pairing (feature-identity gate) and honest exits from multi-carrier containment
 
 Cross-feature title look-alikes can no longer carry a pairing: the title channel gains an
 identity PART — when the task's and the candidate's FeatureIdentities are both known and
-differ, the whole title-credit block is skipped. The normative feature contract is
-[specs/030-match-honesty-remediation/contracts/match-honesty-pairing.md](../specs/030-match-honesty-remediation/contracts/match-honesty-pairing.md).
+differ, the whole title-credit block is skipped. Multi-carrier containment — the one class
+029 left permanently frozen — gains structured carrier evidence and honest, non-creating
+exits. The normative feature contracts are
+[match-honesty-pairing.md](../specs/030-match-honesty-remediation/contracts/match-honesty-pairing.md)
+(C15), [carrier-uniqueness-gate.md](../specs/030-match-honesty-remediation/contracts/carrier-uniqueness-gate.md)
+(C16 — amends none; it generalizes the existing per-leg re-check into one shared gate),
+[multicarrier-remediation-ledger.md](../specs/030-match-honesty-remediation/contracts/multicarrier-remediation-ledger.md)
+(C17) and
+[run-report-ci-multicarrier.md](../specs/030-match-honesty-remediation/contracts/run-report-ci-multicarrier.md)
+(C18).
 
 - 2026-12-04 · matching (BEHAVIOR amendment) · `scorePair` gains an OPTIONAL fourth
   parameter `preset` (absent ⇒ the built-in `"feature-prefixed"` default — existing
@@ -752,3 +760,56 @@ differ, the whole title-credit block is skipped. The normative feature contract 
   `tests/integration/durable-anchor-feature-mismatch.test.ts`,
   `tests/contract/engine-plan-report-schema.test.ts` · migration: none (additive
   optional; converged runs stay byte-identical)
+
+- 2026-12-04 · ledger (BEHAVIOR amendment — C12 narrowing, C17.2) · the 029 posture
+  "multi-carrier containments stay permanently frozen (FR-010)" is AMENDED **solely** for
+  rows whose NEWEST evidence snapshot stores `class: "multi-carrier"` AND non-empty
+  `carriers[]` (C17.2.1): `uncontainCreateIntent` (`src/state/intent.ts`) generalizes its
+  preconditions to evaluate the NEWEST snapshot's class (C17.2.2 — enabling the C17.5
+  transition), staying the ONE writer, still gated, still same-run-trigger-proof-only;
+  `releaseContainedIntent` accepts evidence-bearing multi-carrier rows under C12.3's
+  semantics reused verbatim (one cycle, durable pairing, never self-renewing — C17.2.3) ·
+  **evidence-less multi-carrier rows (pre-030 count-in-prose) keep the frozen,
+  escalation/accounting-only posture VERBATIM — writer and release refuse them
+  structurally (C17.6.3, clarification Q1 option B)**; pre-029 legacy rows unchanged (Q3);
+  `TERMINAL_RESOLUTIONS` and the ordinary terminal guards UNTOUCHED · the authorized
+  retry cycle owns NO dispatch call — structurally zero `issueCreate` (C17.4.1, working
+  name `multiCarrierRetryPipeline` in `src/engine/apply.ts`) — with exhaustive outcomes
+  (C17.4.2): one carrier ⇒ adopt (`retry-cycle-landed`), ≥ 2 ⇒ re-contain LOUDLY with a
+  fresh snapshot (`retry-cycle-recontained`), all-carriers-proven-absent ⇒ append-only
+  `reclassified-zero-carrier` transition (`appendReclassificationRecord`) after which the
+  row keeps 029's TWO exits with class read from the newest snapshot and the C16 gate
+  still blocking any lineage shortcut into a create (C17.5.2); row-body
+  `ambiguityClass`/`resolution`/`terminal` are never rewritten (C17.5.3) · artifacts:
+  `src/state/intent.ts`, `src/domain/run-records.ts` (additive `carriers` evidence shape +
+  `reclassified-zero-carrier` trail kind), `src/engine/{containment,release,apply}.ts` ·
+  gate: `tests/integration/multi-carrier-{escalation,evidence-change,release-no-create,
+  release-adopts,reclass-zero,legacy-count-only-contained}.test.ts`,
+  `tests/property/uncontainment-determinism.test.ts` (C17.6.1) · migration: none —
+  pre-030 rows gain NOTHING retroactively (C17.1.3)
+
+- 2026-12-04 · report + CI + CLI + trail-surface registration (additive) ·
+  `plan-report.schema.json` (A-030-1): `containments.entries[]` gains the OPTIONAL
+  `carriers` array (`{ issueKey, title }[]`, newest snapshot, stable-sorted, never
+  fabricated — C18.1.1) and the `remediation` description now states the REAL per-row
+  paths (both for evidence-bearing multi-carrier and reclassified rows, `[]` for
+  evidence-less/legacy — C18.1.2; enum and shape unchanged); the human escalation clause
+  names the carriers by key · `action.yml` gains TWO inputs (`fail-on-contained-multi`
+  default `"true"` — omission gates merges; `contained-multi-threshold` default `0`), the
+  action-shape contract test pins **seventeen** inputs, and `src/ci/evaluate.ts`
+  `ConditionId` gains `"contained-multi-carrier"` as condition (e) — stable order last,
+  count ALWAYS computed from `containments.byClass["multi-carrier"]` (absent ⇒ 0), the
+  ONLY addition: conditions (a)–(d), predicates and the exit map unchanged (C18.3.1) ·
+  `intent-release` ACCEPTANCE widened (same command, flags, outputs and exit codes —
+  refusals stay 5): evidence-bearing multi-carrier and reclassified rows release;
+  evidence-less and legacy refuse with a clean diagnostic; the release NEVER creates ·
+  the additive ledger/trail surface (`ContainmentCarrier`, `ReclassifiedZeroCarrierTrailEntry`,
+  `appendReclassificationRecord`) is recorded by the regenerated
+  `tests/contract/snapshots/frozen-surface.json` (deliberate `UPDATE_FROZEN_SNAPSHOT=1
+  npm run test:contract` amendment acts in the T002–T004 and T032–T037 commits) · gate:
+  `tests/contract/report-030-additivity.test.ts` (C18.4.1 byte-identity vs retained
+  0.13.0-era fixtures under `UPDATE_030_FIXTURES` governance; 028/029 fixtures untouched),
+  `tests/contract/engine-plan-report-schema.test.ts` (A-030-1 validation),
+  `tests/integration/ci-contained-multi-condition.test.ts` · migration: none — pre-030
+  fields byte-identical, converged reports byte-identical (SC-006), pre-030 readers
+  round-trip (C18.4.3)
