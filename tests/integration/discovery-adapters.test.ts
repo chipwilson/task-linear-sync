@@ -33,7 +33,7 @@ test("discovery adapters: five-frameworks — every file carries its correct ide
     [".kiro/specs/auth/tasks.md", "kiro", "auth", [".kiro/specs/auth/requirements.md", ".kiro/specs/auth/design.md"]],
     ["specs/pay/tasks.md", "spec-kit", "pay", ["specs/pay/spec.md", "specs/pay/plan.md"]],
     ["specs/no-sibs/tasks.md", "generic", "no-sibs", []],
-    ["specs/deep/nested/pay/tasks.md", "spec-kit", "pay", ["specs/deep/nested/pay/spec.md"]],
+    ["specs/deep/nested/pay/tasks.md", "spec-kit", "deep", ["specs/deep/nested/pay/spec.md"]], // 031 A-031-2: segment-under-base — the folder directly under the specs root owns the identity
     ["openspec/cart/tasks.md", "open-spec", "cart", ["openspec/cart/proposal.md"]],
     ["bmad/epic-1/tasks.md", "bmad", "epic-1", ["bmad/epic-1/prd.md"]],
     ["docs/extra/tasks.md", "generic", undefined, []],

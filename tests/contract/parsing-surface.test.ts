@@ -106,6 +106,7 @@ test("parsing barrel exports exactly the documented consumer surface", () => {
       "lineIsFenced",
       "parseTaskFile",
       "renderTaskLines",
+      "rollupTitleQualifiers", // 031 A-031-4 (amendment act): same-title rollup qualification (structural-issue-tree C3.2/R9)
       "scanConflictBlocks",
       "splitLines",
     ],

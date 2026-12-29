@@ -100,6 +100,9 @@ export function exitCodeForError(error: unknown): ExitCode {
     // 026 (contract issue-title-preset.md §3): an invalid issueTitlePreset refuses as a
     // configuration failure — exit 3, before any read/mutation.
     isErrorNamed(error, "IssueTitlePresetConfigError") ||
+    // 031 (contract heading-task-policy.md C1.3): an invalid headingTaskPolicy refuses
+    // as a configuration failure — exit 3, before any parse/mutation.
+    isErrorNamed(error, "HeadingTaskPolicyConfigError") ||
     // 024 C4.6: the bootstrap mapping refusal and an unresolvable lane map are
     // configuration failures — exit 3, never the generic run-aborted bucket.
     isErrorNamed(error, "StateMappingBootstrapError", "LaneMapError") ||

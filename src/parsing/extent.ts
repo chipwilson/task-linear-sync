@@ -50,7 +50,12 @@ export function deriveExtents(
   }
 
   for (const draft of drafts) {
-    const descendants = subtreeLines(draft, new Set());
+    // 031 (structural-issue-tree C1 + C4 render-back): container drafts (rollup/group)
+    // PARENT their section for the TRACKER tree, but their mirrored Task_Body stays the
+    // heading's OWN section — the first child task line is a boundary, exactly as the
+    // 0.13.x document-title posture. (Otherwise a run's own child-line renders would
+    // churn the container's description hash — SC-003 fixpoint.)
+    const descendants = draft.structuralRole !== undefined ? new Set<number>() : subtreeLines(draft, new Set());
     let boundary = lines.length + 1;
     for (let n = draft.lineNumber + 1; n <= lines.length; n++) {
       if (taskLines.has(n) && !descendants.has(n)) {

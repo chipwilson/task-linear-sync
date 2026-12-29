@@ -157,6 +157,16 @@ export function escapeRegExp(literal: string): string {
 }
 
 /**
+ * 031 T032 (research R7; contracts/heading-task-policy.md C4.3) — the PLACEHOLDER test:
+ * a title span (after issue-ref cleaning) is a placeholder when it becomes empty once
+ * HTML comments (`<!-- … -->`) and whitespace are removed. Pure recognition — a title
+ * that still has text keeps its original bytes (the guard never rewrites).
+ */
+export function isPlaceholderSpan(text: string): boolean {
+  return text.replace(/<!--[\s\S]*?-->/gu, "").trim() === "";
+}
+
+/**
  * Module-local built-in default for a leading local-task-ID span on checklist lines and
  * inside heading title spans (research R2: "the built-in defaults live as module-local
  * constants in `src/parsing/`"; parsing-api rule 6: "a leading local-ID pattern on

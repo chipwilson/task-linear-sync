@@ -1,0 +1,36 @@
+{
+  "$comment": "031 T011 — pre-031 checkpoint rows keyed by the OLD stable uuids (featureName `changes` under the 0.13.x segment-after defect). Under 0.14.0 derivation every task derives a NEW uuid; these rows are the prior life the sync never touches.",
+  "03dc11e4-6213-5606-a858-9c62cc5ceec9": {
+    "taskUuid": "03dc11e4-6213-5606-a858-9c62cc5ceec9",
+    "issueId": "ac000000-0000-4000-8000-000000000301",
+    "checked": false,
+    "title": "changes: Implementation Plan",
+    "baseTitle": "Implementation Plan",
+    "featureName": "changes",
+    "issueUpdatedAt": "2026-01-01T00:00:01.000Z",
+    "issueStateType": "todo",
+    "descriptionContentHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "d507e9e3-e18c-5872-a0bc-df714798db73": {
+    "taskUuid": "d507e9e3-e18c-5872-a0bc-df714798db73",
+    "issueId": "ac000000-0000-4000-8000-000000000302",
+    "checked": false,
+    "title": "changes: Wire the audit log",
+    "baseTitle": "Wire the audit log",
+    "featureName": "changes",
+    "issueUpdatedAt": "2026-01-01T00:00:02.000Z",
+    "issueStateType": "todo",
+    "descriptionContentHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "30a04f2e-3f76-5357-911c-a178c751d992": {
+    "taskUuid": "30a04f2e-3f76-5357-911c-a178c751d992",
+    "issueId": "ac000000-0000-4000-8000-000000000303",
+    "checked": false,
+    "title": "changes: Add metrics",
+    "baseTitle": "Add metrics",
+    "featureName": "changes",
+    "issueUpdatedAt": "2026-01-01T00:00:03.000Z",
+    "issueStateType": "todo",
+    "descriptionContentHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+}

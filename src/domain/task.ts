@@ -63,6 +63,14 @@ export interface Task {
   readonly localTaskId?: string;
   /** Text of most recent phase-pattern heading. */
   readonly phase?: string;
+  /** 031 A-031-4: container role — present iff a heading task is a structural container
+   * (`structuralHeadings` adapter under policy `container`): exactly one `"rollup"` per
+   * file (first draft in file order), `"group"` for the section headings beneath it. */
+  readonly structuralRole?: "rollup" | "group";
+  /** 031 A-031-4: policy `structure` only — the enclosing group heading's title span
+   * recorded on the checklist tasks of that section; report/tree-facing, never sent to
+   * the tracker. */
+  readonly groupHeading?: string;
   /** Raw title as parsed (pre-derivation). */
   readonly title: string;
   /** Present iff kind === "checklist". */

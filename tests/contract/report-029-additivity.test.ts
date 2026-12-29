@@ -84,7 +84,7 @@ function stableReport(w: EngineWorld, runId: string): string {
     if (Array.isArray(node)) return node.forEach(strip);
     if (node !== null && typeof node === "object") {
       const obj = node as Record<string, unknown>;
-      for (const key of ["planId", "generatedAt", "runId", "repositoryRoot", "intentId", "spawnedFromIntentId"]) delete obj[key];
+      for (const key of ["planId", "generatedAt", "runId", "repositoryRoot", "intentId", "spawnedFromIntentId", "duplicateTitleCensus"]) delete obj[key];
       Object.values(obj).forEach(strip);
     }
   };
@@ -92,10 +92,12 @@ function stableReport(w: EngineWorld, runId: string): string {
   return JSON.stringify(doc, null, 2) + "\n";
 }
 
-/** Remove EXACTLY the registered 029 additions (C13.5.1's whitelist). */
+/** Remove EXACTLY the registered 029 additions (C13.5.1's whitelist) plus the registered
+ *  031 addition (`duplicateTitleCensus`, A-031-5 amendment act). */
 function strip029(docText: string): string {
   const doc = JSON.parse(docText) as Record<string, unknown>;
   delete doc["containments"];
+  delete doc["duplicateTitleCensus"];
   const degradations = doc["degradations"] as { entries?: Record<string, unknown>[] } | undefined;
   for (const entry of degradations?.entries ?? []) {
     delete entry["contained"];

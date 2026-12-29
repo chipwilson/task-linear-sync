@@ -165,6 +165,9 @@ export const builtInDefaults: ResolvedConfig = {
   // byte-for-byte (SC-004 escape hatch). Benign words: the release scan never sees an
   // organization literal; the prefix CONTENT is the consumer's own directory name.
   issueTitlePreset: "feature-prefixed",
+  // 031 A-031-3 (contract heading-task-policy.md C1): default containerization of structural
+  // headings for `structuralHeadings` adapters (kiro, open-spec). Benign word; no legacy value.
+  headingTaskPolicy: "container",
 
   // ── Run state (per constitution defaults; stateDirectory has NO default — platform default computed) ──
   auditManifestEnabled: true,

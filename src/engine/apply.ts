@@ -102,7 +102,7 @@ import type { ResolvedConfig } from "../config/schema.js";
 import type { FrameworkAdapter } from "../discovery/index.js";
 import { createAdapterRegistry } from "../discovery/index.js";
 import type { TaskFileAdapter } from "../parsing/index.js";
-import { parseTaskFile, renderTaskLines, type LineAssignment } from "../parsing/index.js";
+import { parseTaskFile, renderTaskLines, rollupTitleQualifiers, type LineAssignment } from "../parsing/index.js";
 import { resolveRouting } from "../routing/index.js";
 import type { RoutingResolution } from "../domain/routing.js";
 import { canonicalAttachmentUrl } from "../urls/attachment-url.js";
@@ -643,6 +643,17 @@ async function deriveFlows(
         rawBaseTitle,
         checklistIdPattern: adapter.checklistIdPattern,
       });
+    }
+  }
+  // 031 T027: the SAME qualification the plan lane applied (SC-005 byte-equality) —
+  // `rawBaseTitle` (the render span) stays unqualified, repository bytes never move.
+  {
+    const rollupQualifiers = rollupTitleQualifiers(units.map((unit) => unit.task));
+    for (const unit of units) {
+      const qualifier = rollupQualifiers.get(unit.task.stableUuid);
+      if (qualifier === undefined) continue;
+      unit.baseTitle += qualifier;
+      unit.presentedTitle = applyTitlePreset(unit.baseTitle, unit.task.featureName, config.issueTitlePreset);
     }
   }
   units.sort((a, b) => a.filePath.localeCompare(b.filePath, "en") || a.task.lineNumber - b.task.lineNumber);

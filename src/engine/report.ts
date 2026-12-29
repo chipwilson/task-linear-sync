@@ -53,6 +53,8 @@ import type { StateStore } from "../state/paths.js";
 import type { Clock } from "../state/clock.js";
 import { EngineError } from "./errors.js";
 import { deriveRunId } from "./ops.js";
+// 031 C2.2 census parity: the gate's OWN normalization, imported (never re-implemented).
+import { normalizeTitle } from "../matching/normalize.js";
 
 export type { LastRunMarker };
 
@@ -106,6 +108,10 @@ export interface ReportTaskEntry {
    * that never write a title (unresolved-block skips).
    */
   readonly desiredTitle?: string;
+  /** 031 A-031-4 (additive, optional): container tag — structural rollup/group cells only. */
+  readonly structuralRole?: "rollup" | "group";
+  /** 031 A-031-4 (additive, optional): policy `structure` section heading (screened; display grouping). */
+  readonly groupHeading?: string;
   readonly routing?: ReportRouting | null;
   /** Planned canonical/continuation attachment URLs (scheme contract). */
   readonly attachmentUrls?: readonly string[];
@@ -144,6 +150,34 @@ export interface PlanReportJson {
    * (not empty) otherwise (byte-identity for converged states, FR-011).
    */
   readonly containments?: RunContainments;
+  /**
+   * 031 T006 (A-031-5, contract duplicate-title-census.md C1/C3.1) — read-only
+   * duplicate-title census over every planned entry's presented title, per team+project.
+   * ALWAYS present: `totalGroups: 0` is a result, absence is a defect. Nothing here
+   * reaches the tracker.
+   */
+  readonly duplicateTitleCensus: DuplicateTitleCensus;
+}
+
+/** Census of cross-feature duplicate presented titles (031 data-model §6). */
+export interface DuplicateTitleCensus {
+  /** Cross-feature duplicate groups across all planned projects (0 is a result). */
+  readonly totalGroups: number;
+  /** One entry per planned project carrying ≥1 group; sorted for byte-stable output. */
+  readonly projects: ReadonlyArray<{
+    readonly teamKey: string;
+    readonly project: string;
+    readonly groups: ReadonlyArray<{
+      /** `normalizeTitle(presented)` — the dispatch gate's canonical form (C2.2 parity). */
+      readonly normalizedTitle: string;
+      /** Contributing planned entries. */
+      readonly count: number;
+      /** Distinct Feature_Names: ≥2 for cross-feature groups (C2.3); the sole
+       * `(no feature)` sentinel entry when the group is a featureless
+       * pseudo-scope repeat (C2.4). */
+      readonly featureNames: readonly string[];
+    }>;
+  }>;
 }
 
 /** Written artifact pair (absolute state-directory paths; ApplyResult.reportPaths shape). */
@@ -221,6 +255,9 @@ function toReportEntry(entry: PlanTaskEntry): ReportTaskEntry {
     lowConfidenceGateStatus: entry.lowConfidenceGateStatus,
     unresolvedConflict: entry.unresolvedConflict ?? false,
     ...(entry.desiredTitle !== undefined ? { desiredTitle: entry.desiredTitle } : {}),
+    // 031 A-031-4: container tags pass through only when present (schema-optional).
+    ...(entry.structuralRole !== undefined ? { structuralRole: entry.structuralRole } : {}),
+    ...(entry.groupHeading !== undefined ? { groupHeading: entry.groupHeading } : {}),
     routing:
       entry.routing === undefined
         ? null
@@ -365,6 +402,9 @@ export interface PlanReportBuildOptions {
   readonly reconciliations?: RunReconciliations;
   /** 029 T026 — apply AND plan/check lanes: the containments projection; omitted ⇒ ABSENT. */
   readonly containments?: RunContainments;
+  /** 031 T006/T015 — the duplicate-title census; OMITTED ⇒ the assembler computes it from
+   *  the plan's entries (the projection is ALWAYS present; C3.1). */
+  readonly duplicateTitleCensus?: DuplicateTitleCensus;
 }
 
 /**
@@ -418,7 +458,82 @@ export function buildPlanReportJson(plan: Plan, options?: PlanReportBuildOptions
     // 029 T026 — containment escalation/accounting; ABSENT (not empty) when nothing is
     // observable (converged runs stay byte-identical, FR-011).
     ...(options?.containments !== undefined ? { containments: options.containments } : {}),
+    // 031 T006/T015 — census projection; ALWAYS present (contract C3.1: zero is a result).
+    duplicateTitleCensus: options?.duplicateTitleCensus ?? computeDuplicateTitleCensus(groups),
   };
+}
+
+/** Census scope sentinel for entries without a Feature_Name (C2.4: they count as ONE
+ * shared pseudo-scope among themselves). */
+const CENSUS_NO_FEATURE = "(no feature)";
+
+/**
+ * Census computation (031 T015; contract duplicate-title-census.md C2): every assembled
+ * entry's screened PRESENTED title (`desiredTitle` — creates + matched cells, post-screening,
+ * C2.1) within one team+project container, grouped by the dispatch gate's OWN `normalizeTitle`
+ * (C2.2 — no local normalization). A title counts only when occurrences span ≥2 distinct
+ * Feature_Names (C2.3); entries without a Feature_Name share the pseudo-scope (C2.4).
+ * Entries without routing or without a title cell contribute to no container.
+ */
+export function computeDuplicateTitleCensus(
+  groups: readonly { readonly entries: readonly ReportTaskEntry[] }[],
+): DuplicateTitleCensus {
+  const containers = new Map<
+    string,
+    {
+      teamKey: string;
+      project: string;
+      titles: Map<string, { count: number; features: Set<string>; noFeature: number }>;
+    }
+  >();
+  for (const group of groups) {
+    for (const entry of group.entries) {
+      if (entry.desiredTitle === undefined || entry.routing === undefined || entry.routing === null) continue;
+      const { teamKey, project } = entry.routing;
+      const containerKey = `${teamKey}${GROUP_SEP}${project}`;
+      let container = containers.get(containerKey);
+      if (container === undefined) {
+        container = { teamKey, project, titles: new Map() };
+        containers.set(containerKey, container);
+      }
+      const normalized = normalizeTitle(entry.desiredTitle);
+      let cell = container.titles.get(normalized);
+      if (cell === undefined) {
+        cell = { count: 0, features: new Set(), noFeature: 0 };
+        container.titles.set(normalized, cell);
+      }
+      cell.count += 1;
+      if (entry.featureName === undefined || entry.featureName === null) {
+        cell.features.add(CENSUS_NO_FEATURE);
+        cell.noFeature += 1;
+      } else {
+        cell.features.add(entry.featureName);
+      }
+    }
+  }
+  const projects: Array<{
+    teamKey: string;
+    project: string;
+    groups: DuplicateTitleCensus["projects"][number]["groups"];
+  }> = [];
+  let totalGroups = 0;
+  const ordered = [...containers.values()].sort(
+    (a, b) => a.teamKey.localeCompare(b.teamKey, "en") || a.project.localeCompare(b.project, "en"),
+  );
+  for (const container of ordered) {
+    const dupGroups = [...container.titles.entries()]
+      .filter(([, cell]) => cell.features.size >= 2 || cell.noFeature >= 2) // C2.3 cross-feature; C2.4 pseudo-scope repeats count
+      .sort((a, b) => a[0].localeCompare(b[0], "en")) // normalizedTitle order (byte-stable)
+      .map(([normalizedTitle, cell]) => ({
+        normalizedTitle,
+        count: cell.count,
+        featureNames: [...cell.features].sort((a, b) => a.localeCompare(b, "en")),
+      }));
+    if (dupGroups.length === 0) continue; // projects without groups are absent from the projection
+    totalGroups += dupGroups.length;
+    projects.push({ teamKey: container.teamKey, project: container.project, groups: dupGroups });
+  }
+  return { totalGroups, projects };
 }
 
 /** Structural-exclusion assertions computed over the assembled group entries. */
@@ -492,7 +607,15 @@ export function renderPlanReportMarkdown(report: PlanReportJson): string {
     if (group.entries.length === 0) {
       lines.push("_(no entries)_", "");
     }
+    // 031 T028 (structural-issue-tree C5.3): the entry order is already file order —
+    // rollup → group → leaf. Under `structure` the leaves additionally group under the
+    // groupHeading string FOR DISPLAY ONLY (no persisted tree change).
+    let lastGroupHeading: string | undefined;
     for (const entry of group.entries) {
+      if (entry.groupHeading !== undefined && entry.groupHeading !== lastGroupHeading) {
+        lines.push(`##### Group: ${entry.groupHeading}`, "");
+      }
+      lastGroupHeading = entry.groupHeading;
       lines.push(...renderEntryLines(entry));
     }
     lines.push("");
@@ -587,6 +710,26 @@ export function renderPlanReportMarkdown(report: PlanReportJson): string {
       }
     }
     lines.push("");
+  }
+
+  // 031 T015 (FR-010, contract C3.2) — the census section renders IFF ≥1 group: the
+  // markdown absence ≠ zero distinction (the JSON projection always carries the result).
+  if (report.duplicateTitleCensus.totalGroups >= 1) {
+    const census = report.duplicateTitleCensus;
+    lines.push("## Duplicate Title Census", "");
+    lines.push("_Planned presented titles colliding ACROSS features inside one project (031 FR-010)._");
+    lines.push("_Read-only planning projection in the dispatch gate's normalization — nothing here_");
+    lines.push("_is transmitted to the tracker._", "");
+    lines.push(`Cross-feature duplicate title groups: ${census.totalGroups}`, "");
+    for (const project of census.projects) {
+      lines.push(`### Project: ${project.project} (team \`${project.teamKey}\`)`, "");
+      for (const group of project.groups) {
+        lines.push(
+          `- \`${group.normalizedTitle}\` ×${group.count} — features: ${group.featureNames.map((f) => `\`${f}\``).join(", ")}`,
+        );
+      }
+      lines.push("");
+    }
   }
 
   lines.push("## Unmapped Issues", "");

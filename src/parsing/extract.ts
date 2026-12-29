@@ -11,7 +11,7 @@
 import type { IssueRef, TaskKind } from "../domain/task.js";
 import type { ResolvedConfig } from "../config/schema.js";
 import type { TaskFileAdapter } from "./adapter.js";
-import { escapeRegExp, headingLevelOf, LOCAL_ID_SPAN_RE, matchCheckbox, stripLeadingLocalId } from "./content.js";
+import { escapeRegExp, headingLevelOf, isPlaceholderSpan, LOCAL_ID_SPAN_RE, matchCheckbox, stripLeadingLocalId } from "./content.js";
 import type { ContentLine } from "./content.js";
 
 /** 004-local exclusion record (data-model § 2; FR-004). */
@@ -19,8 +19,10 @@ export interface ExclusionRecord {
   readonly lineNumber: number;
   /** A-023-2 (023): `"subtask"` — document-mode roster/anchor records; extraction kinds unchanged. */
   readonly kind: "heading" | "checklist" | "subtask";
-  /** A-023-2 (023): `"subtask-no-anchor"` added; `"depth-folded"` (020) is REUSED for folded subtasks. */
-  readonly reason: "summary-section" | "rollup" | "depth-folded" | "subtask-no-anchor";
+  /** A-023-2 (023): `"subtask-no-anchor"` added; `"depth-folded"` (020) is REUSED for folded subtasks.
+   * A-031 (031) C4.3: `"placeholder"` — a heading title span or checkbox title empty after
+   * HTML-comment + whitespace removal (never a draft; the line still binds document structure). */
+  readonly reason: "summary-section" | "rollup" | "depth-folded" | "subtask-no-anchor" | "placeholder";
   readonly text: string;
 }
 
@@ -35,6 +37,10 @@ export interface TaskDraft {
   readonly issueRef?: IssueRef;
   readonly phase?: string;
   readonly headingLevel?: number;
+  /** 031 A-031-4: container tag on structural heading drafts (see `Task.structuralRole`). */
+  readonly structuralRole?: "rollup" | "group";
+  /** 031 A-031-4: policy `structure` — enclosing group heading's title span (see `Task.groupHeading`). */
+  readonly groupHeading?: string;
   readonly indentWidth: number;
   parent: TaskDraft | null;
   readonly children: TaskDraft[];
@@ -134,6 +140,27 @@ export interface ExtractOutput {
   readonly flatDocument: boolean;
 }
 
+/** 031 data-model §5/R9: deterministic base title for a synthesized rollup. */
+export const SYNTHESIZED_ROLLUP_TITLE = "Tasks";
+
+/**
+ * 031 T024 (contracts/heading-task-policy.md C3; contracts/structural-issue-tree.md
+ * C1) — structural heading treatment context: active iff the adapter is flagged
+ * `structuralHeadings` AND the resolved policy is read from config. The container
+ * drafts ride the existing heading-draft machinery; `structure` mode records the
+ * section heading's title span on the section's checkbox drafts instead.
+ */
+interface StructuralContext {
+  readonly policy: "container" | "structure";
+  /** Full title span INCLUDING the grammar id for a heading line (data-model §5). */
+  titleSpan(text: string): string;
+}
+
+/** Strip the ATX marker/indent, keep the remainder verbatim (grammar id included). */
+function headingTitleSpan(text: string): string {
+  return text.replace(/^[ \t]*#{1,6}[ \t]+/, "").trim();
+}
+
 /**
  * Single forward scan producing Task drafts (ascending lineNumber) and exclusion
  * records (FR-001…FR-006). Lines inside fences or conflict blocks are never tasks;
@@ -158,6 +185,19 @@ export function extractTasks(
   const titleHeadingLine = detectDocumentTitleHeading(lines, conv);
   let currentHeadingIsTitle = false;
 
+  // 031 T024 (contracts/heading-task-policy.md C3): structural heading treatment is
+  // active ONLY for adapters flagged `structuralHeadings` — every other adapter keeps
+  // the 0.13.x heading treatment regardless of the policy value (C2.2). The rollup is
+  // the file's single list-leading container; `structure` mode instead records the
+  // group heading's title span as `groupHeading` section metadata on the section's
+  // checkbox drafts (section resets at each group heading).
+  const structural: StructuralContext | undefined =
+    adapter.structuralHeadings === true
+      ? { policy: config.headingTaskPolicy ?? "container", titleSpan: headingTitleSpan }
+      : undefined;
+  let rollupDraft: TaskDraft | null = null;
+  let currentGroupHeading: string | undefined;
+
   for (const line of lines) {
     if (line.inFence || frozen.has(line.number)) continue; // fenced pseudo-tasks / conflict interiors are non-task text
     const level = headingLevelOf(line.text);
@@ -168,6 +208,7 @@ export function extractTasks(
       stack.length = 0;
       currentHeading = null;
       currentHeadingIsTitle = false;
+      currentGroupHeading = undefined; // 031: every heading closes the previous group section
       if (summaryLevel !== undefined && level <= summaryLevel) summaryLevel = undefined; // section closed (FR-004)
 
       if (conv.phasePattern.test(line.text)) {
@@ -186,6 +227,62 @@ export function extractTasks(
       if (!hm || rawTitle === undefined) continue; // a heading matching NO grammar is structure only
       const localId = hm.groups?.id;
       const { rest, issueRef } = parseIssueRefAndCleanTitle(rawTitle, config.confirmationKey);
+      if (isPlaceholderSpan(rest)) {
+        // 031 R7/C4.3: empty after HTML-comment + whitespace removal — an exclusion,
+        // NEVER a draft, under every adapter and policy (FR-009 "ever"). The line stays
+        // document structure: section/extents bound above still hold.
+        exclusions.push({ lineNumber: line.number, kind: "heading", reason: "placeholder", text: line.text });
+        continue;
+      }
+
+      if (structural !== undefined) {
+        // 031 T024 — container heading treatment for `structuralHeadings` adapters.
+        if (line.number === titleHeadingLine) {
+          // The 021-C1 document-title heading: the file's SINGLE rollup draft (the
+          // title heading carries no Local_Task_ID, so `rest` IS its title span).
+          currentHeading = rollupDraft = {
+            kind: "heading",
+            lineNumber: line.number,
+            title: rest,
+            structuralRole: "rollup",
+            ...(issueRef !== undefined ? { issueRef } : {}),
+            ...(currentPhase !== undefined ? { phase: currentPhase } : {}),
+            headingLevel: level,
+            indentWidth: line.indentWidth,
+            parent: null,
+            children: [],
+          };
+          currentHeadingIsTitle = true;
+          drafts.push(currentHeading);
+          continue;
+        }
+        // The group heading's title span KEEPS the grammar id (data-model §5).
+        const span = parseIssueRefAndCleanTitle(structural.titleSpan(line.text), config.confirmationKey);
+        currentGroupHeading = span.rest;
+        if (structural.policy === "container") {
+          currentHeading = {
+            kind: "heading",
+            lineNumber: line.number,
+            title: span.rest,
+            structuralRole: "group",
+            ...(localId !== undefined ? { localTaskId: localId } : {}),
+            ...(span.issueRef !== undefined ? { issueRef: span.issueRef } : {}),
+            ...(currentPhase !== undefined ? { phase: currentPhase } : {}),
+            headingLevel: level,
+            indentWidth: line.indentWidth,
+            parent: rollupDraft,
+            children: [],
+          };
+          rollupDraft?.children.push(currentHeading); // C1 tree: the rollup parents every group
+          drafts.push(currentHeading);
+          continue;
+        }
+        // `structure`: the group heading is section METADATA, never a draft — leaves
+        // below carry `groupHeading` and parent to the rollup (parent set at the
+        // checkbox branch below; `currentHeading` stays null after this reset).
+        continue;
+      }
+
       const draft: TaskDraft = {
         kind: "heading",
         lineNumber: line.number,
@@ -224,12 +321,28 @@ export function extractTasks(
     // title attach to no heading (parent null → depth 1). All other orphan adoption,
     // including beneath `## 9.0:`-style organizer headings, is unchanged.
     while (stack.length > 0 && (stack[stack.length - 1]?.indentWidth ?? 0) >= line.indentWidth) stack.pop();
-    const parent = stack[stack.length - 1] ?? (stack.length === 0 && currentHeadingIsTitle ? null : currentHeading);
+    // 031 C1 tree: for structural adapters a top-level checkbox's parent is the rollup —
+    // `currentHeading` IS the rollup beneath the title heading, and before any heading
+    // (or under `structure`, where group headings are metadata, not parents) the leading
+    // rollup adopts it. Non-structural adapters keep the 0.13.x orphan rule verbatim.
+    const parent =
+      stack.length > 0
+        ? (stack[stack.length - 1] as TaskDraft)
+        : structural !== undefined
+          ? (currentHeading ?? rollupDraft)
+          : currentHeadingIsTitle
+            ? null
+            : currentHeading;
 
     const idSplit = stripLeadingLocalId(cb.rest, conv.checklistIdPattern);
     const localPart = idSplit?.[0];
     const afterId = idSplit ? idSplit[1] : cb.rest;
     const { rest, issueRef } = parseIssueRefAndCleanTitle(afterId, config.confirmationKey);
+    if (isPlaceholderSpan(rest)) {
+      // 031 R7/C4.3: placeholder checkbox title — exclusion, never a draft (FR-009).
+      exclusions.push({ lineNumber: line.number, kind: "checklist", reason: "placeholder", text: line.text });
+      continue;
+    }
 
     const draft: TaskDraft = {
       kind: "checklist",
@@ -239,6 +352,11 @@ export function extractTasks(
       ...(localPart !== undefined ? { localTaskId: localPart } : {}),
       ...(issueRef !== undefined ? { issueRef } : {}),
       ...(currentPhase !== undefined ? { phase: currentPhase } : {}),
+      // 031 C3 `structure`: the enclosing group heading's title span rides the section's
+      // checkbox drafts as metadata (never a draft, never tracker content).
+      ...(structural?.policy === "structure" && currentGroupHeading !== undefined
+        ? { groupHeading: currentGroupHeading }
+        : {}),
       indentWidth: line.indentWidth,
       parent,
       children: [],
@@ -246,6 +364,37 @@ export function extractTasks(
     parent?.children.push(draft);
     stack.push(draft);
     drafts.push(draft);
+  }
+
+  // 031 spec edge "Task file with no list-title heading" (and research R7: the ONLY
+  // title heading was a placeholder): the rollup synthesizes with base title `Tasks` as
+  // the FIRST draft — line 0, no line of its own (the render lane skips it as
+  // out-of-range, so a synthesized rollup never rewrites bytes) — and adopts every
+  // parentless draft as its child. A scan with NO extractable item keeps NO rollup
+  // ("nothing to lead").
+  if (structural !== undefined) {
+    if (rollupDraft === null && drafts.length > 0) {
+      rollupDraft = {
+        kind: "heading",
+        lineNumber: 0,
+        title: SYNTHESIZED_ROLLUP_TITLE,
+        structuralRole: "rollup",
+        indentWidth: -1,
+        parent: null,
+        children: [],
+      };
+      drafts.unshift(rollupDraft);
+      for (const draft of drafts) {
+        if (draft !== rollupDraft && draft.parent === null) {
+          draft.parent = rollupDraft;
+          rollupDraft.children.push(draft);
+        }
+      }
+    }
+    if (rollupDraft !== null && rollupDraft.lineNumber === 0 && drafts.length === 1) {
+      drafts.splice(0, 1);
+      rollupDraft = null;
+    }
   }
 
   return { drafts, exclusions, flatDocument: detectFlatDocument(lines, conv, config) };

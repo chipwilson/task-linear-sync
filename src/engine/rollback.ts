@@ -967,6 +967,8 @@ function buildRollbackReport(
     securityAssertions: assertions,
     groups: [],
     unmapped: [],
+    // 031 A-031-5: the census projection is always present; a rollback report plans nothing.
+    duplicateTitleCensus: { totalGroups: 0, projects: [] },
   };
   const lines: string[] = [
     `# Rollback report — run \`${ctx.runId}\``,

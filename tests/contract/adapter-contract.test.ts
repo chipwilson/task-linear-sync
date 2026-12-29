@@ -190,6 +190,7 @@ const WHITELIST_MEMBERS: readonly string[] = [
   "titleTagPattern",
   "identityFileScope",
   "documentTaskRule", // A-022-2 (022)
+  "structuralHeadings", // A-031-3 (031)
 ];
 
 test("022 adapter consumption: TaskFileAdapter declares exactly the whitelist members, documentTaskRule optional (A-022-2)", () => {

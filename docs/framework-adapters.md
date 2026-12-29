@@ -12,9 +12,9 @@ Everything below is the 003 realization of 001 R7.2/R7.5; the normative contract
 
 | Adapter | Base directories | Detection markers | `Feature_Name` rule | Sibling documents | Agent-hook directory / template |
 | --- | --- | --- | --- | --- | --- |
-| `kiro` | `.kiro/specs/` | path beneath `.kiro/` | immediate parent dir beneath `.kiro/specs/` | `requirements.md`, `design.md` | `.kiro/hooks/` · `kiro-json` |
-| `spec-kit` | `specs/`, `spec/` | path beneath a base **AND** sibling `spec.md`/`plan.md` (conjunctive) | immediate parent dir beneath a base | `spec.md`, `plan.md`, `requirements.md` | — |
-| `open-spec` | `openspec/`, `open-spec/` | path contains `openspec/`/`open-spec/` **OR** sibling `openspec.json`/`proposal.md` | segment after `openspec/`, `changes/`, or `specs/` | `spec.md`, `proposal.md`, `tasks.md` | — |
+| `kiro` | `.kiro/specs/` | path beneath `.kiro/` | feature folder beneath `.kiro/specs/` (`segment-under-base`, 031 A-031-2 — an inner directory never outranks it) | `requirements.md`, `design.md` | `.kiro/hooks/` · `kiro-json` |
+| `spec-kit` | `specs/`, `spec/` | path beneath a base **AND** sibling `spec.md`/`plan.md` (conjunctive) | mission folder beneath a base (`segment-under-base`, 031 A-031-2; canonical `specs/<NNN-feature>/tasks.md` results unchanged) | `spec.md`, `plan.md`, `requirements.md` | — |
+| `open-spec` | `openspec/`, `open-spec/` | path contains `openspec/`/`open-spec/` **OR** sibling `openspec.json`/`proposal.md` | segment after the DEEPEST `openspec/`/`changes/`/`specs/` marker (031 A-031-1 — archive pass-through to the dated id; never a marker word) | `spec.md`, `proposal.md`, `tasks.md` | — |
 | `bmad` | `bmad/`, `bmad-method/`, `docs/` | path contains `bmad/`/`bmad-method/` **OR** sibling `prd.md`/`architecture.md` | parent dir, or task-file basename when no feature dir | `requirements.md`, `design.md`, `architecture.md`, `prd.md`, `spec.md` | — |
 | `spec-superpower` | `docs/superpowers/plans/` | path beneath the plans root (path-only — no sibling markers; the dated-filename convention lives in `taskFilePatterns`) | date-stripped task-file basename (`2026-11-09-auth.md` → `auth`) | none | — |
 | `spec-kitty` | `kitty-specs/` | path beneath `kitty-specs/` (no sibling requirement); tasks are the work-package documents that are DIRECT children of `kitty-specs/<mission>/tasks/` (or of a legacy lane folder beneath it) per the row's `documentTaskRule.collectionPattern` — deeper artifact files stay claimed but yield none, and the roll-up yields none | immediate parent dir beneath `kitty-specs/` (the mission) — `segment-under-base` | from config `siblingDocuments` (`spec.md`, `plan.md`, `research.md`) | — |
@@ -37,6 +37,13 @@ Notes:
   nine legacy lane folder names — so per-WP artifact sub-folders (`tasks/WP01-x/review.md`)
   and `tasks/README.md` contribute zero tasks at every depth, duplicated front-matter ids
   included (FR-015, no identity collisions).
+- Feature 031 (0.14.0): `kiro` and `open-spec` are the only built-in rows declaring
+  `structuralHeadings: true` — their heading treatment follows the `headingTaskPolicy` key
+  (default `container`: one rollup issue per task file plus group issues per section
+  heading). They also carry the built-in template exclusions — `open-spec` the bare entry
+  `templates` (any `…/templates/…` subtree), `kiro` the prefix `.kiro/settings/templates/` —
+  active while the owning adapter is enabled and additive alongside consumer
+  `skipDirectories`. See [framework naming conventions](framework-naming-conventions.md).
 - Base directories are **discovery hints**, not selection markers. `docs/` is a `bmad` base
   directory, but a `docs/**` task file with no bmad markers resolves to `generic` — directory
   names are generic discovery defaults, never routing values (001 R7.8).

@@ -173,6 +173,16 @@ export interface ResolvedConfig {
    * `validateIssueTitlePreset` with a named diagnostic naming the key and the
    * offending value (020 `maxTaskIssueDepth` precedent) — never a silent fallback. */
   readonly issueTitlePreset: "feature-prefixed" | "plain";
+  /** Structural-heading policy (031 contract heading-task-policy.md C1; amendment A-031-3):
+   * how adapters declaring `structuralHeadings: true` treat list headings — `"container"`
+   * (built-in default: document-title heading = the file's single rollup issue, group
+   * headings = group container issues, checkbox items = leaves) or `"structure"` (same
+   * single rollup; group headings become `groupHeading` metadata on their section's leaves,
+   * never issues). Governs ONLY adapters carrying the flag; every other adapter keeps
+   * 0.13.x heading treatment regardless of this value. Any other value — `"legacy"`
+   * included — is refused at load by `validateHeadingTaskPolicy` with a named diagnostic
+   * (026 preset precedent). No migration flag, no compatibility value. */
+  readonly headingTaskPolicy: "container" | "structure";
 
   // ── Run state ──
   /** No default — platform default computed from canonical repo root (state/paths.ts). */

@@ -53,6 +53,13 @@ export interface TaskFileAdapter {
    */
   readonly identityFileScope?: boolean;
   /**
+   * 031 amendment A-031-3 (whitelisted member): when true, `parseTaskFile` applies the
+   * resolved `headingTaskPolicy` container/structure heading treatment to this adapter's
+   * headings (contracts/heading-task-policy.md C2/C3); absent/false keeps 0.13.x heading
+   * treatment regardless of the policy value.
+   */
+  readonly structuralHeadings?: boolean;
+  /**
    * 022 amendment A-022-2 (whitelisted member): selects DOCUMENT-UNIT task mode. When
    * present, `parseTaskFile` runs the document pipeline INSTEAD of heading/checklist
    * extraction (contracts/parsing-api.md document-mode rules): a file whose path matches

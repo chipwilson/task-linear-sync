@@ -19,13 +19,13 @@ test("discovery built-ins: the table exposes exactly the seven frozen FrameworkI
   }
 });
 
-test("discovery built-ins: kiro row — `.kiro/specs/` base, tasks.md, parent-dir Feature_Name, requirements/design siblings, `.kiro/hooks/` kiro-json scaffold", () => {
+test("discovery built-ins: kiro row — `.kiro/specs/` base, tasks.md, segment-under-base Feature_Name (031 A-031-2), requirements/design siblings, `.kiro/hooks/` kiro-json scaffold", () => {
   const kiro = builtInAdapters.kiro;
   assert.equal(kiro.id, "kiro");
   assert.deepEqual(kiro.baseDirectories, [".kiro/specs/"]);
   assert.ok(kiro.taskFilePatterns.includes("tasks.md"));
   assert.deepEqual(kiro.detection.pathPrefixes, [".kiro/"], "kiro WHERE the path is beneath `.kiro/` (001 R7.2)");
-  assert.deepEqual(kiro.featureNameRule, { kind: "parent-dir" });
+  assert.deepEqual(kiro.featureNameRule, { kind: "segment-under-base" }, "031 A-031-2: the feature folder beneath the base owns the identity (inner dirs never outrank it)");
   assert.deepEqual(kiro.siblingDocuments, ["requirements.md", "design.md"]);
   assert.equal(kiro.agentHooksDirectory, ".kiro/hooks/");
   assert.equal(kiro.agentHookTemplate, "kiro-json");
@@ -33,13 +33,13 @@ test("discovery built-ins: kiro row — `.kiro/specs/` base, tasks.md, parent-di
   assert.equal(kiro.featureName(".kiro/steering/tasks.md"), undefined, "not beneath `.kiro/specs/` — absent, never an error");
 });
 
-test("discovery built-ins: spec-kit row — specs/ + spec/ bases, conjunctive detection, spec/plan/requirements siblings, parent-dir Feature_Name", () => {
+test("discovery built-ins: spec-kit row — specs/ + spec/ bases, conjunctive detection, spec/plan/requirements siblings, segment-under-base Feature_Name (031 A-031-2)", () => {
   const kit = builtInAdapters["spec-kit"];
   assert.deepEqual(kit.baseDirectories, ["specs/", "spec/"]);
   assert.deepEqual(kit.detection.pathPrefixes, ["specs/", "spec/"]);
   assert.deepEqual(kit.detection.siblingsAnyOf, ["spec.md", "plan.md"]);
   assert.equal(kit.detection.requirePathAndSiblings, true, "001 R7.2 conjunctive rule");
-  assert.deepEqual(kit.featureNameRule, { kind: "parent-dir" });
+  assert.deepEqual(kit.featureNameRule, { kind: "segment-under-base" }, "031 A-031-2: the mission folder beneath the specs root owns the identity (lane dirs never outrank it)");
   assert.deepEqual(kit.siblingDocuments, ["spec.md", "plan.md", "requirements.md"]);
   assert.equal(kit.featureName("specs/pay/tasks.md"), "pay");
   assert.equal(kit.featureName("spec/foo/tasks.md"), "foo");
