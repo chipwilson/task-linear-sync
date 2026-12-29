@@ -383,10 +383,12 @@ test("discovery spec-kitty (022): FR-011 opt-out — removing spec-kitty from fr
     disabledPool.every((a) => a.documentTaskRule === undefined),
     "no document-mode adapter remains — document parsing is unreachable (FR-013)",
   );
-  assert.ok(
-    disabledPool.every((a) => (a.frameworkSpecificExclusions ?? []).length === 0),
-    "the pool carries no framework exclusions (022 emptied the row's list)",
-  );
+  // 031 compatibility: the pool as a whole DOES carry exclusions now (kiro + open-spec
+  // built-ins). The spec-kitty-scoped assertion stands: removing the row changes the
+  // exclusion union NOT AT ALL — 022 emptied its list, so it contributes nothing.
+  const union = (pool: readonly { readonly frameworkSpecificExclusions?: readonly string[] }[]) =>
+    pool.flatMap((a) => a.frameworkSpecificExclusions ?? []);
+  assert.deepEqual(union(disabledPool), union(enabledPool), "disabling spec-kitty removes NO exclusion entry (the row never had one)");
 
   // 2. Claims: the roll-ups fall back to `generic` exactly as before the row existed —
   //    positional parsing (printed ids stay INSIDE the title, no local ids) and no mission

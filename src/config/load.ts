@@ -11,6 +11,7 @@ import { deepMerge } from "./merge.js";
 import { ConfigFileError } from "./schema.js";
 import type { ConfigOverrides, LoadConfigOptions, ResolvedConfig } from "./schema.js";
 import { validateIssueTitlePreset } from "./title-preset.js";
+import { validateHeadingTaskPolicy } from "./heading-task-policy.js";
 
 /** R4 category decision order: stat-miss → missing; read throw → unreadable; parse/root → invalid-json. */
 function readConfigFileObject(configFilePath: string): Record<string, unknown> {
@@ -180,5 +181,10 @@ export function loadConfig(o: LoadConfigOptions = {}): ResolvedConfig {
   // only, so a load-time gate is safe and the refusal can be earliest). No silent
   // fallback: the throw aborts the whole load.
   merged.issueTitlePreset = validateIssueTitlePreset(merged.issueTitlePreset);
+  // 031 (contract heading-task-policy.md C1.2): the policy gate runs at load, exactly
+  // like the 026 preset gate — an invalid value (including the nonexistent `"legacy"`)
+  // is refused BEFORE any parse or mutation with `HeadingTaskPolicyConfigError`; no
+  // silent fallback.
+  merged.headingTaskPolicy = validateHeadingTaskPolicy(merged.headingTaskPolicy);
   return merged as unknown as ResolvedConfig;
 }

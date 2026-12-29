@@ -86,7 +86,7 @@ interface DuplicateTitleCensus {
     readonly groups: Array<{
       readonly normalizedTitle: string;            // normalizeTitle(presented) — gate parity
       readonly count: number;                      // contributing tasks/issues
-      readonly featureNames: readonly string[];    // ≥2 distinct — the counting rule
+      readonly featureNames: readonly string[];    // ≥2 distinct — the counting rule (featureless repeats: the sole `(no feature)` sentinel, C2.4)
     }>;
   }>;
 }

@@ -14,6 +14,7 @@
     "LOCAL_ID_SPAN_RE",
     "escapeRegExp",
     "headingLevelOf",
+    "isPlaceholderSpan",
     "lineIsFenced",
     "markerWithState",
     "matchCheckbox",
@@ -51,6 +52,7 @@
     "ExclusionRecord",
     "ExtractOutput",
     "ResolvedConventions",
+    "SYNTHESIZED_ROLLUP_TITLE",
     "TaskDraft",
     "detectDocumentTitleHeading",
     "detectFlatDocument",
@@ -86,6 +88,7 @@
     "lineIsFenced",
     "parseTaskFile",
     "renderTaskLines",
+    "rollupTitleQualifiers",
     "scanConflictBlocks",
     "splitLines"
   ],
@@ -100,7 +103,8 @@
   ],
   "parsing/taskfile": [
     "ParseResult",
-    "parseTaskFile"
+    "parseTaskFile",
+    "rollupTitleQualifiers"
   ],
   "parsing/title": [
     "CleanTitleOptions",

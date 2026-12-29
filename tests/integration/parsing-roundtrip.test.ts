@@ -10,10 +10,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { parseTaskFile, renderTaskLines, cleanTitle, LineRenderError, scanConflictBlocks, splitLines } from "task-linear-sync/parsing";
+import { parseTaskFile, renderTaskLines, cleanTitle, rollupTitleQualifiers, LineRenderError, scanConflictBlocks, splitLines } from "task-linear-sync/parsing";
 import type { LineAssignment, TaskFileAdapter } from "task-linear-sync/parsing";
 
-import { genericFixtureAdapter, specKittyFixtureAdapter, readFrameworkFixture, readFixture, makeTestConfig } from "../helpers/parsing-fixtures.js";
+import { genericFixtureAdapter, kiroFixtureAdapter, specKittyFixtureAdapter, readFrameworkFixture, readFixture, makeTestConfig } from "../helpers/parsing-fixtures.js";
 
 const cfg = makeTestConfig({ maxTaskIssueDepth: 64 }); // 020: pin pre-feature cap — generated/framework fixtures contain nested checklist lines
 const VIRTUAL_PATH = "specs/generated/tasks.md";
@@ -259,3 +259,98 @@ test("parsing round-trip (property, SC-003) — every corrupted generated file h
 function expectContentOf(before: ReturnType<typeof lines>, lineNumber: number, replacement: string): string {
   return before.map((l) => (l.number === lineNumber ? replacement + l.terminator : l.text + l.terminator)).join("");
 }
+
+// ── 031 T021 [US2] — structural multi-file feature (structural-issue-tree C4; R9) ──
+// Ten-cycle parse → derive → render → re-parse over `tests/fixtures/repos/plan/
+// multi-file-feature/` (`tasks.md` + `follow-ups.md`, same list-title heading) under
+// BOTH policy values, including a synthesized-rollup pair: files reproduce
+// byte-identically after the first render, rollup qualification ` (<basename>)` is
+// stable across runs and never double-prefixed (FR-007), and container lines carry only
+// the `[KEY-N]` refs — the qualifier NEVER enters repository bytes (renders write the
+// raw task title, exactly like the engine).
+
+const structuralFixtureAdapter: TaskFileAdapter = { ...kiroFixtureAdapter, structuralHeadings: true };
+const FEATURE_DIR = ".kiro/specs/auth";
+
+function renderCycle031(contents: Map<string, string>, policy: "container" | "structure"): Map<string, string> {
+  const cfgP = makeTestConfig({ headingTaskPolicy: policy });
+  const entries = [...contents.entries()];
+  const parsed = entries.map(([name, content]) => ({
+    name,
+    parsed: parseTaskFile(`${FEATURE_DIR}/${name}`, content, structuralFixtureAdapter, cfgP),
+  }));
+  const next = new Map<string, string>();
+  parsed.forEach(({ name, parsed: p }, fileIndex) => {
+    const assignments: LineAssignment[] = p.file.tasks
+      .filter((task) => task.lineNumber >= 1) // synthesized rollups have no line — the engine skips them too
+      .map((task, index) => ({
+        task,
+        // The engine renders the RAW base title (017 C3.8): the file keeps its own text.
+        desiredTitle: cleanTitle(task.title, {
+          confirmationKey: cfgP.confirmationKey,
+          ...(task.localTaskId !== undefined ? { localTaskId: task.localTaskId } : {}),
+          titleStripPrefixes: cfgP.titleStripPrefixes,
+        }),
+        issueRef: { key: cfgP.confirmationKey, number: 100 + fileIndex * 50 + index },
+      }));
+    next.set(name, renderTaskLines(`${FEATURE_DIR}/${name}`, contents.get(name) as string, assignments, cfgP).content);
+  });
+  return next;
+}
+
+test("031 T021 ten-cycle — titled multi-file feature is byte-stable under both policies", () => {
+  for (const policy of ["container", "structure"] as const) {
+    let contents = new Map<string, string>([
+      ["tasks.md", readFixture("repos/plan/multi-file-feature/tasks.md")],
+      ["follow-ups.md", readFixture("repos/plan/multi-file-feature/follow-ups.md")],
+    ]);
+    let first: Map<string, string> | undefined;
+    for (let cycle = 1; cycle <= 10; cycle++) {
+      contents = renderCycle031(contents, policy);
+      if (cycle === 1) {
+        first = contents;
+        for (const [, body] of contents) assert.match(body, /\[SYNC-\d+\]/u, "first render carries the refs");
+        continue;
+      }
+      for (const [name, body] of contents) {
+        assert.equal(body, first?.get(name), `${policy} cycle ${cycle}: '${name}' byte-identical since the first render`);
+      }
+    }
+    for (const [, body] of contents) {
+      assert.ok(!/\(follow-ups\)/u.test(body), "the qualification never enters repository bytes");
+    }
+  }
+});
+
+test("031 T021 ten-cycle — synthesized-rollup pair is byte-stable and qualifies 'Tasks (follow-ups)' stably", () => {
+  for (const policy of ["container", "structure"] as const) {
+    const cfgP = makeTestConfig({ headingTaskPolicy: policy });
+    let contents = new Map<string, string>([
+      ["a-primary.md", "## 1. One\n\n- [ ] Alpha\n"],
+      ["follow-ups.md", "## 2. Two\n\n- [ ] Beta\n"],
+    ]);
+    let qualifierSeen: string | undefined;
+    let first: Map<string, string> | undefined;
+    for (let cycle = 1; cycle <= 10; cycle++) {
+      contents = renderCycle031(contents, policy);
+      const tasks = [...contents.entries()].map(([name, content]) =>
+        parseTaskFile(`${FEATURE_DIR}/${name}`, content, structuralFixtureAdapter, cfgP),
+      ).flatMap((p) => p.file.tasks);
+      const rollups = tasks.filter((t) => t.structuralRole === "rollup");
+      assert.equal(rollups.length, 2, "one synthesized rollup per file");
+      const qualifiers = rollupTitleQualifiers(tasks);
+      const followUp = rollups.find((t) => t.filePath.endsWith("follow-ups.md"));
+      qualifierSeen = qualifiers.get(followUp?.stableUuid as string);
+      assert.equal(qualifierSeen, " (follow-ups)", `cycle ${cycle}: the second file qualifies — the contract's 'Tasks (follow-ups)' case`);
+      assert.equal(qualifiers.has(rollups.find((t) => t.filePath.endsWith("a-primary.md"))?.stableUuid as string), false, "the first file keeps the plain title");
+      if (cycle === 1) first = contents;
+      else for (const [name, body] of contents) assert.equal(body, first?.get(name), `${policy} cycle ${cycle}: '${name}' stable`);
+    }
+    // FR-007 — an already-qualified rollup title is never double-prefixed: BOTH files
+    // read "# Plan (tasks)" and `tasks.md` sorts AFTER `a-first.md`, so its would-be
+    // qualifier ` (tasks)` equals its existing suffix — the guard skips it.
+    const already = parseTaskFile(`${FEATURE_DIR}/a-first.md`, "# Plan (tasks)\n\n- [ ] Beta\n", structuralFixtureAdapter, cfgP);
+    const twin = parseTaskFile(`${FEATURE_DIR}/tasks.md`, "# Plan (tasks)\n\n- [ ] Alpha\n", structuralFixtureAdapter, cfgP);
+    assert.equal(rollupTitleQualifiers([...already.file.tasks, ...twin.file.tasks]).size, 0, "already-prefixed rollup title — never double-prefixed (FR-007)");
+  }
+});

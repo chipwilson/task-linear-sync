@@ -4,3 +4,5 @@ export * from "./defaults.js";
 export * from "./merge.js";
 export * from "./load.js";
 export * from "./validate.js";
+export * from "./title-preset.js";
+export * from "./heading-task-policy.js";

@@ -65,6 +65,42 @@ function composeSeedLocalTaskId(
 }
 
 /**
+ * 031 T027 (structural-issue-tree C3.2/R9; data-model §5) — same-title rollup
+ * qualification: when ONE feature contains more than one task file whose rollup titles
+ * collide, EVERY same-title file after the first, in ascending path order, gets
+ * ` (<basename>)` appended to its rollup's BASE TITLE (e.g. `Tasks (follow-ups)`).
+ *
+ * The qualifier is part of the DERIVED base title only — it lands in checkpoints, plan
+ * `desiredTitle`, and reports, and never in a repository line (renders write the RAW
+ * task title, so heading text is never rewritten and re-parse re-derives the identical
+ * qualifier every run). An already-qualified heading text is never double-prefixed
+ * (FR-007). Keyed by rollup `stableUuid`.
+ */
+export function rollupTitleQualifiers(tasks: readonly Task[]): Map<string, string> {
+  const byKey = new Map<string, Task[]>();
+  for (const task of tasks) {
+    if (task.structuralRole !== "rollup") continue;
+    const key = `${task.featureName ?? ""}\u0000${task.title}`;
+    const bucket = byKey.get(key);
+    if (bucket === undefined) byKey.set(key, [task]);
+    else bucket.push(task);
+  }
+  const out = new Map<string, string>();
+  for (const bucket of byKey.values()) {
+    const files = [...new Set(bucket.map((task) => task.filePath))].sort((a, b) => a.localeCompare(b, "en"));
+    if (files.length < 2) continue; // unique title within the feature — no qualifier
+    for (const task of bucket) {
+      if (files.indexOf(task.filePath) === 0) continue; // the FIRST file keeps the plain title
+      const base = task.filePath.slice(task.filePath.lastIndexOf("/") + 1).replace(/\.[^.]+$/, "");
+      const qualifier = ` (${base})`;
+      if (task.title.endsWith(qualifier)) continue; // FR-007: never double-prefixed
+      out.set(task.stableUuid, qualifier);
+    }
+  }
+  return out;
+}
+
+/**
  * Parse one task file. Pure and total: malformed Markdown still parses; there is no I/O,
  * no clock, and no adapter internals — only the frozen config and the `TaskFileAdapter`
  * interface members (research R1/R2). Identical inputs produce structurally identical
@@ -232,6 +268,43 @@ export function parseTaskFile(
   const extents = deriveExtents(drafts, lines, frozen);
   const featureName = adapter.featureName(filePath);
 
+  // 031 T025 (contracts/structural-issue-tree.md C2; data-model §4): container seeds live
+  // in the colon-prefixed RESERVED namespace — `:rollup:<filePath>` for the file's single
+  // rollup, the heading's grammar id for an identified group, else
+  // `:group:<filePath>:<headingOrdinal>` (0-based ordinal over grammar-matched group
+  // headings in file order). A colon start is unreachable by grammar ids and by the
+  // `${ordinal}:${filePath}` fallback, so the frozen seed layout stays byte-untouched
+  // (R5) — only the identity STRING is composed here, at the existing composition point.
+  //
+  // Policy-invariance (heading-task-policy C3.3): under `structure`, group headings are
+  // NOT drafts, so the materialization ordinal — and with it the `${ordinal}:${filePath}`
+  // fallback — would shift for every leaf after the first group: the flip would embed the
+  // policy in leaf identities. Structural adapters therefore seed unidentified leaves from
+  // the line-anchored `:line:<filePath>:<lineNumber>` instead — headings never move, so
+  // the same task derives the same uuid under BOTH policies.
+  let headingOrdinal = -1;
+  const containerSeed = (draft: TaskDraft): string | undefined => {
+    if (draft.structuralRole === "rollup") return `:rollup:${filePath}`;
+    if (draft.structuralRole === "group") {
+      headingOrdinal += 1; // C2.1: every group heading counts, ascending, file order
+      return draft.localTaskId ?? `:group:${filePath}:${headingOrdinal}`;
+    }
+    if (adapter.structuralHeadings === true && draft.localTaskId === undefined) {
+      return `:line:${filePath}:${draft.lineNumber}`;
+    }
+    return undefined;
+  };
+  const seedIds = drafts.map((draft) => containerSeed(draft) ?? composeSeedLocalTaskId(adapter, filePath, draft.localTaskId));
+  // C2.1 distinct-seed validation — container identities are unique by construction;
+  // a violation is an implementation defect, never a consumer state.
+  const containerSees = new Set<string>();
+  for (const [index, draft] of drafts.entries()) {
+    if (draft.structuralRole === undefined) continue;
+    const id = seedIds[index] as string;
+    if (containerSees.has(id)) throw new Error(`031 C2.1: structural container seed '${id}' is not distinct within ${filePath}`);
+    containerSees.add(id);
+  }
+
   // Stable_UUID: the seed comes ONLY from the frozen taskStableSeed (002 R11); the
   // ordinal is the 0-based position in ascending-line (tasks) order (parsing-api rule 11).
   // The identityFileScope seed composition is shared with the document lane (A-022-2).
@@ -241,7 +314,7 @@ export function parseTaskFile(
         {
           frameworkId: adapter.id,
           featureName,
-          localTaskId: composeSeedLocalTaskId(adapter, filePath, draft.localTaskId),
+          localTaskId: seedIds[ordinal],
         },
         { ordinal, filePath },
       ),

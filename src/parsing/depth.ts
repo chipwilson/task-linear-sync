@@ -73,6 +73,11 @@ export function validateTaskDepthCap(raw: unknown): number {
 /**
  * Depth per draft keyed by line number: heading = 1; checklist = 1 + depth(parent).
  * Iterative ancestor walk with memoization (no recursion limit on adversarial nesting).
+ *
+ * 031 R6/C4.2: 031 container drafts (`structuralRole` set) are TRANSPARENT to the walk —
+ * they neither consume a depth level nor appear in the result map, so "leaf depth =
+ * 1 + enclosing CHECKLIST parent chain only", and a draft missing from the map is never
+ * folded by `foldDraftsOverCap`. Non-container drafts walk byte-identically to 0.13.x.
  */
 export function computeDepthByLine(drafts: readonly TaskDraft[]): Map<number, number> {
   const byDraft = new Map<TaskDraft, number>();
@@ -81,6 +86,10 @@ export function computeDepthByLine(drafts: readonly TaskDraft[]): Map<number, nu
     const chain: TaskDraft[] = [];
     let cursor: TaskDraft | null = draft;
     while (cursor !== null && !byDraft.has(cursor)) {
+      if (cursor.structuralRole !== undefined) {
+        cursor = cursor.parent; // container: transparent — never folded, never counted
+        continue;
+      }
       chain.push(cursor);
       cursor = cursor.kind === "heading" ? null : cursor.parent;
     }
