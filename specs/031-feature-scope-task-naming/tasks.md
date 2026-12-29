@@ -19,8 +19,8 @@ description: "Task list for feature 031 — Feature-Scoped Task-List Naming (rel
 
 **Purpose**: Verified baseline on the feature branch
 
-- [ ] T001 Confirm branch `031-feature-scope-task-naming` is checked out from `main` (repo root) and commit the spec/plan artifacts under `specs/031-feature-scope-task-naming/`
-- [ ] T002 Run `npm run typecheck && npm test` and confirm a fully green baseline; record the pre-feature pins as starting evidence in the commit message body: the open-spec derivation cases in `tests/unit/discovery-adapters-builtin.test.ts` (~lines 56–57: `openspec/cart/tasks.md → "cart"`, `docs/changes/migrate/tasks.md → "migrate"`), the report additivity baselines under `tests/fixtures/reports/`, and `docs/framework-naming-conventions`-relevant adapter rows in `src/discovery/adapters/*.ts`
+- [X] T001 Confirm branch `031-feature-scope-task-naming` is checked out from `main` (repo root) and commit the spec/plan artifacts under `specs/031-feature-scope-task-naming/`
+- [X] T002 Run `npm run typecheck && npm test` and confirm a fully green baseline; record the pre-feature pins as starting evidence in the commit message body: the open-spec derivation cases in `tests/unit/discovery-adapters-builtin.test.ts` (~lines 56–57: `openspec/cart/tasks.md → "cart"`, `docs/changes/migrate/tasks.md → "migrate"`), the report additivity baselines under `tests/fixtures/reports/`, and `docs/framework-naming-conventions`-relevant adapter rows in `src/discovery/adapters/*.ts`
 
 ## Phase 2: Foundational (Blocking Prerequisites)
 

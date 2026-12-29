@@ -194,6 +194,41 @@
           }
         }
       }
+    },
+    "duplicateTitleCensus": {
+      "type": "object",
+      "description": "Feature-031 amendment A-031-5 (specs/031-feature-scope-task-naming/contracts/duplicate-title-census.md): read-only duplicate-title census over every planned entry's presented title, per team+project, grouped with the dispatch gate's own normalizeTitle. Counts only cross-feature duplicates (≥2 distinct featureNames). ALWAYS present on the plan and run report shapes — totalGroups: 0 is a result, absence is a defect. Nothing here is transmitted to the tracker.",
+      "required": ["totalGroups", "projects"],
+      "additionalProperties": false,
+      "properties": {
+        "totalGroups": { "type": "integer", "minimum": 0, "description": "Cross-feature duplicate-title groups across all planned projects." },
+        "projects": {
+          "type": "array",
+          "description": "One entry per planned project carrying at least one group; sorted for byte-stable output.",
+          "items": {
+            "type": "object",
+            "required": ["teamKey", "project", "groups"],
+            "additionalProperties": false,
+            "properties": {
+              "teamKey": { "type": "string" },
+              "project": { "type": "string" },
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["normalizedTitle", "count", "featureNames"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "normalizedTitle": { "type": "string", "description": "normalizeTitle(presented) — the dispatch gate's canonical form." },
+                    "count": { "type": "integer", "minimum": 1, "description": "Contributing planned entries." },
+                    "featureNames": { "type": "array", "minItems": 2, "items": { "type": "string" }, "description": "Distinct Feature_Names in the group (≥2 — the cross-feature counting rule)." }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "$defs": {

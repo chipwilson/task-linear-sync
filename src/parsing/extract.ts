@@ -19,8 +19,10 @@ export interface ExclusionRecord {
   readonly lineNumber: number;
   /** A-023-2 (023): `"subtask"` — document-mode roster/anchor records; extraction kinds unchanged. */
   readonly kind: "heading" | "checklist" | "subtask";
-  /** A-023-2 (023): `"subtask-no-anchor"` added; `"depth-folded"` (020) is REUSED for folded subtasks. */
-  readonly reason: "summary-section" | "rollup" | "depth-folded" | "subtask-no-anchor";
+  /** A-023-2 (023): `"subtask-no-anchor"` added; `"depth-folded"` (020) is REUSED for folded subtasks.
+   * A-031 (031) C4.3: `"placeholder"` — a heading title span or checkbox title empty after
+   * HTML-comment + whitespace removal (never a draft; the line still binds document structure). */
+  readonly reason: "summary-section" | "rollup" | "depth-folded" | "subtask-no-anchor" | "placeholder";
   readonly text: string;
 }
 
@@ -35,6 +37,10 @@ export interface TaskDraft {
   readonly issueRef?: IssueRef;
   readonly phase?: string;
   readonly headingLevel?: number;
+  /** 031 A-031-4: container tag on structural heading drafts (see `Task.structuralRole`). */
+  readonly structuralRole?: "rollup" | "group";
+  /** 031 A-031-4: policy `structure` — enclosing group heading's title span (see `Task.groupHeading`). */
+  readonly groupHeading?: string;
   readonly indentWidth: number;
   parent: TaskDraft | null;
   readonly children: TaskDraft[];

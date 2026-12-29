@@ -66,6 +66,9 @@ export interface ResolvedConventions {
   readonly frameworkSpecificExclusions: readonly string[];
   /** 018 A-018-2: file-scoped seed composition (carried to the adapter by `defineFrameworkAdapter`). */
   readonly identityFileScope?: boolean;
+  /** 031 A-031-3: structural-heading flag (carried to the adapter by `defineFrameworkAdapter`;
+   * absent/false ⇒ 0.13.x heading treatment regardless of `headingTaskPolicy`). */
+  readonly structuralHeadings?: boolean;
   /** Programmatic Feature_Name override (research R9) beats the declarative rule. */
   readonly featureNameOverride?: (relPath: string) => string | undefined;
 }
@@ -255,6 +258,7 @@ export function defineFrameworkAdapter(c: ResolvedConventions): FrameworkAdapter
     agentHookTemplate: c.agentHookTemplate,
     frameworkSpecificExclusions: [...c.frameworkSpecificExclusions],
     ...(c.identityFileScope !== undefined ? { identityFileScope: c.identityFileScope } : {}),
+    ...(c.structuralHeadings !== undefined ? { structuralHeadings: c.structuralHeadings } : {}),
     detect,
     featureName,
   });
@@ -312,6 +316,9 @@ export function customDescriptorConventions(descriptor: CustomAdapterDescriptor,
     ...(descriptor.agentHookTemplate !== undefined ? { agentHookTemplate: descriptor.agentHookTemplate } : {}),
     // A-023-1 (023): the status-event file name passes through like every other scalar member.
     ...(descriptor.statusEventFileName !== undefined ? { statusEventFileName: descriptor.statusEventFileName } : {}),
+    // A-031-3 (033): the structural-heading flag passes through like every other scalar member;
+    // absent ⇒ false ⇒ 0.13.x heading treatment (contract heading-task-policy.md C2.2).
+    ...(descriptor.structuralHeadings !== undefined ? { structuralHeadings: descriptor.structuralHeadings } : {}),
   };
   const merged = deepMerge(base as unknown, declared as unknown) as ResolvedConventions;
   return merged;

@@ -262,6 +262,10 @@ export function parseTaskFile(
       ...(featureName !== undefined ? { featureName } : {}),
       ...(draft.localTaskId !== undefined ? { localTaskId: draft.localTaskId } : {}),
       ...(draft.phase !== undefined ? { phase: draft.phase } : {}),
+      // 031 A-031-4: container tags ride draft→task verbatim (never populated for
+      // adapters without `structuralHeadings` — the 0.13.x posture is absence).
+      ...(draft.structuralRole !== undefined ? { structuralRole: draft.structuralRole } : {}),
+      ...(draft.groupHeading !== undefined ? { groupHeading: draft.groupHeading } : {}),
       title: draft.title,
       ...(draft.checked !== undefined ? { checked: draft.checked } : {}), // present iff checklist
       ...(parentIndex !== undefined ? { parentUuid: uuids[parentIndex] } : {}),

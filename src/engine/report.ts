@@ -144,6 +144,32 @@ export interface PlanReportJson {
    * (not empty) otherwise (byte-identity for converged states, FR-011).
    */
   readonly containments?: RunContainments;
+  /**
+   * 031 T006 (A-031-5, contract duplicate-title-census.md C1/C3.1) — read-only
+   * duplicate-title census over every planned entry's presented title, per team+project.
+   * ALWAYS present: `totalGroups: 0` is a result, absence is a defect. Nothing here
+   * reaches the tracker.
+   */
+  readonly duplicateTitleCensus: DuplicateTitleCensus;
+}
+
+/** Census of cross-feature duplicate presented titles (031 data-model §6). */
+export interface DuplicateTitleCensus {
+  /** Cross-feature duplicate groups across all planned projects (0 is a result). */
+  readonly totalGroups: number;
+  /** One entry per planned project carrying ≥1 group; sorted for byte-stable output. */
+  readonly projects: ReadonlyArray<{
+    readonly teamKey: string;
+    readonly project: string;
+    readonly groups: ReadonlyArray<{
+      /** `normalizeTitle(presented)` — the dispatch gate's canonical form (C2.2 parity). */
+      readonly normalizedTitle: string;
+      /** Contributing planned entries. */
+      readonly count: number;
+      /** Distinct Feature_Names (≥2 — cross-feature counting rule; C2.3). */
+      readonly featureNames: readonly string[];
+    }>;
+  }>;
 }
 
 /** Written artifact pair (absolute state-directory paths; ApplyResult.reportPaths shape). */
@@ -365,6 +391,9 @@ export interface PlanReportBuildOptions {
   readonly reconciliations?: RunReconciliations;
   /** 029 T026 — apply AND plan/check lanes: the containments projection; omitted ⇒ ABSENT. */
   readonly containments?: RunContainments;
+  /** 031 T006/T015 — the duplicate-title census; OMITTED ⇒ the assembler computes it from
+   *  the plan's entries (the projection is ALWAYS present; C3.1). */
+  readonly duplicateTitleCensus?: DuplicateTitleCensus;
 }
 
 /**
@@ -418,6 +447,8 @@ export function buildPlanReportJson(plan: Plan, options?: PlanReportBuildOptions
     // 029 T026 — containment escalation/accounting; ABSENT (not empty) when nothing is
     // observable (converged runs stay byte-identical, FR-011).
     ...(options?.containments !== undefined ? { containments: options.containments } : {}),
+    // 031 T006/T015 — census projection; ALWAYS present (contract C3.1: zero is a result).
+    duplicateTitleCensus: options?.duplicateTitleCensus ?? { totalGroups: 0, projects: [] },
   };
 }
 

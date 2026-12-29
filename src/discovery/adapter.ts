@@ -142,6 +142,15 @@ export interface FrameworkAdapter {
    * pairwise-distinct identities. Absent/false ⇒ seed inputs byte-identical (SC-005).
    */
   readonly identityFileScope?: boolean;
+  /**
+   * 031 amendment A-031-3 (contract heading-task-policy.md C2): when true, `parseTaskFile`
+   * applies the `headingTaskPolicy` treatment to this adapter's headings — policy
+   * `"container"` (default): document-title heading = the file's single rollup draft, other
+   * grammar-matching headings = group container drafts; `"structure"`: same single rollup,
+   * group headings recorded as `groupHeading` metadata on their section's checkbox drafts.
+   * Absent/false ⇒ 0.13.x heading treatment regardless of the policy value (C2.2).
+   */
+  readonly structuralHeadings?: boolean;
 
   /** Pure predicate. Returns the best match for this adapter, or null. Deterministic; no I/O (ctx is pre-supplied). */
   detect(candidatePath: string, ctx: DetectionContext): DetectionMatch | null;
@@ -218,6 +227,8 @@ export interface CustomAdapterDescriptor {
   readonly siblingDocuments?: readonly string[];
   readonly agentHooksDirectory?: string;
   readonly agentHookTemplate?: "kiro-json" | "command-json" | "none";
+  /** 031 A-031-3: structural-heading flag — carried verbatim onto the custom row when declared. */
+  readonly structuralHeadings?: boolean;
   /** Explicit opt-in to register an id shadowing a built-in (data-model §5); rejected without it. */
   readonly shadowBuiltInId?: boolean;
 }
@@ -247,6 +258,8 @@ export interface AdapterConventions {
   readonly agentHookTemplate?: "kiro-json" | "command-json" | "none";
   /** 018 A-018-2: per-adapter file-scoped identity toggle (see `FrameworkAdapter.identityFileScope`). */
   readonly identityFileScope?: boolean;
+  /** 031 A-031-3: structural-heading flag (see `FrameworkAdapter.structuralHeadings`). */
+  readonly structuralHeadings?: boolean;
   /** Programmatic Feature_Name extraction override (research R9); beats `featureNameRule`. */
   readonly featureName?: (relPath: string) => string | undefined;
 }

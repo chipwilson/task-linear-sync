@@ -143,11 +143,12 @@ void depthOverride;
 const badDepthOverride: ConfigOverrides = { maxTaskIssueDepth: "2" };
 void badDepthOverride;
 
-// (c/d) ExclusionRecord["reason"] is EXACTLY the four-member union after A-023-2 (023):
-// 020's three members plus `"subtask-no-anchor"` — assignability both ways, no fifth
-// reason may join, none may vanish. (020 pin updated as part of the A-023-2 amendment.)
-type ReasonUnionIsExact = [ExclusionRecord["reason"]] extends ["summary-section" | "rollup" | "depth-folded" | "subtask-no-anchor"]
-  ? ["summary-section" | "rollup" | "depth-folded" | "subtask-no-anchor"] extends [ExclusionRecord["reason"]]
+// (c/d) ExclusionRecord["reason"] is EXACTLY the five-member union after A-031 (031):
+// 020's three members, A-023-2's `"subtask-no-anchor"`, and 031's `"placeholder"` —
+// assignability both ways, no sixth reason may join, none may vanish. (023 pin updated
+// as part of the A-031 amendment.)
+type ReasonUnionIsExact = [ExclusionRecord["reason"]] extends ["summary-section" | "rollup" | "depth-folded" | "subtask-no-anchor" | "placeholder"]
+  ? ["summary-section" | "rollup" | "depth-folded" | "subtask-no-anchor" | "placeholder"] extends [ExclusionRecord["reason"]]
     ? true
     : false
   : false;
