@@ -125,7 +125,7 @@ test("runtime-support-policy: every workflow node-version pin is an even-major L
     const text = readFileSync(join(wfDir, file), "utf8");
     for (const line of text.split("\n")) {
       if (!line.includes("node-version:")) continue;
-      // Quoted scalars and array entries ("22.x"); bare scalars (node-version: 20);
+      // Quoted scalars and array entries ("22.x"); bare scalars (unquoted pins);
       // matrix expressions (${{ ... }}) are indirect and checked via RC-003.
       const quoted = [...line.matchAll(/"(\d+\.x)"/g)].map((m) => m[1]);
       const bare = [...line.matchAll(/node-version:\s*(\d+)(?=\s|#|$)/g)].map((m) => `${m[1]}.x`);
@@ -145,7 +145,7 @@ test("runtime-support-policy: every workflow node-version pin is an even-major L
 //     only — historical validation records, prior CHANGELOG entries, frozen
 //     fixtures, and archived specs are out of scope by construction (and MUST
 //     NOT be edited to satisfy this rule). T014.
-test("runtime-support-policy: no active-declaration file still asserts the retired Node 20 floor (RC-005/SC-003)", () => {
+test("runtime-support-policy: no active-declaration file still asserts the retired pre-22 floor (RC-005/SC-003)", () => {
   const activeFiles = [
     "package.json",
     "package-lock.json",
@@ -170,7 +170,7 @@ test("runtime-support-policy: README (repo and packed) states \"Requires Node 22
   const readme = readFileSync(join(pkgRoot, "README.md"), "utf8");
   // The house convention bolds the lead-in ("**Requires**"); allow the markers.
   assert.ok(/Requires\*{0,2} Node 22 or newer/.test(readme), "README prerequisite wording (FR-006)");
-  assert.ok(!/Requires\*{0,2} Node 20/i.test(readme), "README must not claim Node 20 support");
+  assert.ok(!/Requires\*{0,2} Node 20/i.test(readme), "README must not claim pre-22 Node support");
   const packedReadme = sh("tar", ["-xzOf", npmPackTarball(), "package/README.md"]).stdout;
   assert.ok(/Requires\*{0,2} Node 22 or newer/.test(packedReadme), "tarball README carries identical wording");
 });
@@ -180,7 +180,7 @@ test("runtime-support-policy: README (repo and packed) states \"Requires Node 22
 test("runtime-support-policy: docs/ci-enforcement.md example demonstrates the 22/24/26 matrix (RC-007/FR-007)", () => {
   const doc = readFileSync(join(pkgRoot, "docs", "ci-enforcement.md"), "utf8");
   assert.match(doc, /node-version:\s*\[\s*"22\.x",\s*"24\.x",\s*"26\.x"\s*\]/, "example shows the supported matrix");
-  assert.ok(!/node-version:\s*20\b/.test(doc), "no retired node-version: 20 pin in the example");
+  assert.ok(!/node-version:\s*20\b/.test(doc), "no retired pre-22 pin in the example");
 });
 
 // --- RC-008 (US4): docs/versioning.md states the runtime support policy: all
