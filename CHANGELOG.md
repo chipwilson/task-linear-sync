@@ -7,7 +7,9 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
-Feature 031 — **feature-scoped task-list naming** (0.14.0, minor). Task-file identity now
+## [0.14.0] - 2026-12-29
+
+Feature 031 — **feature-scoped task-list naming** (minor). Task-file identity now
 binds the framework's *feature folder*, and generic-heading frameworks stop producing
 colliding issue titles. This changes default behavior **with no automatic migration and no
 compatibility mode provided** (explicit direction, specs/031 Clarifications 2026-12-29).
