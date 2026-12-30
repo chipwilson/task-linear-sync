@@ -22,7 +22,7 @@ hermetic). Write each story's tests BEFORE its implementation and watch them fai
 
 **Purpose**: Baseline before any edit
 
-- [ ] T001 Confirm baseline is green before edits: on Node 22.x run `npm ci && npm run lint && npm run build && npm run typecheck && npm test` at repo root; record any pre-existing failure (must be none — main is broken only by the deprecated Node 20 runner leg in CI, not by local gates).
+- [X] T001 Confirm baseline is green before edits: on Node 22.x run `npm ci && npm run lint && npm run build && npm run typecheck && npm test` at repo root; record any pre-existing failure (must be none — main is broken only by the deprecated Node 20 runner leg in CI, not by local gates).
 
 ---
 
@@ -33,9 +33,9 @@ with it — until these land together the contract suite is red, blocking every 
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete.
 
-- [ ] T002 [P] Set `"engines": { "node": ">=22.0.0" }` in package.json (replace `">=20.0.0"` at ~line 12; EXACT string — open floor, no ceiling, no union range `"^22 || ^24 || ^26"` per spec FR-001/research R2; data-model E3: field must be exactly `">=22.0.0"`)
-- [ ] T003 Regenerate lockfile agreement: run `npm install --package-lock-only` at repo root; verify `package-lock.json` root `packages[""].engines.node` now reads `">=22.0.0"` and no other entry drifted (RC-002, research R7; depends on T002)
-- [ ] T004 [P] Update packed-manifest self-checks to the new floor: `scripts/verify-package.mjs` line ~93 drift check `packed.engines?.node !== ">=20.0.0"` → `">=22.0.0"`; `tests/contract/archive-verification.test.ts` line ~159 `assert.equal(packed.engines.node, ">=20.0.0")` → `">=22.0.0"` and line ~220 synthetic `fake-pkg` manifest `engines: { node: ">=20.0.0" }` → `">=22.0.0"` (FR-010, research R8; these fixture strings are hand-authored and self-consistent — safe to bump)
+- [X] T002 [P] Set `"engines": { "node": ">=22.0.0" }` in package.json (replace `">=20.0.0"` at ~line 12; EXACT string — open floor, no ceiling, no union range `"^22 || ^24 || ^26"` per spec FR-001/research R2; data-model E3: field must be exactly `">=22.0.0"`)
+- [X] T003 Regenerate lockfile agreement: run `npm install --package-lock-only` at repo root; verify `package-lock.json` root `packages[""].engines.node` now reads `">=22.0.0"` and no other entry drifted (RC-002, research R7; depends on T002)
+- [X] T004 [P] Update packed-manifest self-checks to the new floor: `scripts/verify-package.mjs` line ~93 drift check `packed.engines?.node !== ">=20.0.0"` → `">=22.0.0"`; `tests/contract/archive-verification.test.ts` line ~159 `assert.equal(packed.engines.node, ">=20.0.0")` → `">=22.0.0"` and line ~220 synthetic `fake-pkg` manifest `engines: { node: ">=20.0.0" }` → `">=22.0.0"` (FR-010, research R8; these fixture strings are hand-authored and self-consistent — safe to bump)
 
 **Checkpoint**: `npm test` contract tier green again with the new floor declared.
 

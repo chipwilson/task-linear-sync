@@ -90,7 +90,7 @@ function main() {
   }
   const drift = [];
   if (packed.type !== "module") drift.push(`type=${packed.type} (want module)`);
-  if (packed.engines?.node !== ">=20.0.0") drift.push(`engines.node=${packed.engines?.node}`);
+  if (packed.engines?.node !== ">=22.0.0") drift.push(`engines.node=${packed.engines?.node}`);
   if (packed.license !== "MIT") drift.push(`license=${packed.license}`);
   if (!packed.bin || !Object.values(packed.bin).some((p) => typeof p === "string" && p.startsWith("./dist/"))) drift.push("bin missing/misplaced");
   const depNames = Object.keys(packed.dependencies ?? {});
