@@ -132,10 +132,10 @@ constitution amended (spec US4, FR-006..FR-009/FR-011/FR-013).
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T021 Run the full quickstart.md validation (§1 gates on 22/24/26, §2 refusal if Node 20 available, §3 grep guard, §4 `node scripts/run-tests.mjs --tier contract`, §5 surface smoke, §6 release-free record, §7 governance) and record outcomes under `## Validation evidence` in specs/033-node-22-runtime-floor/quickstart.md
-- [ ] T022 [P] Full suite three times: `npm test` on Node 22.x, 24.x, 26.x at repo root — all green, coverage thresholds enforced on EVERY leg (no fallback message; FR-012/SC-006)
-- [ ] T023 [P] Whole-repo acceptance grep audit: `grep -rniE "node ?20|>=20|node-version: ?20" --exclude-dir=node_modules --exclude-dir=.git .` — classify EVERY hit as historical record / frozen fixture / prior CHANGELOG entry; list any active-declaration hit as a defect to fix (SC-003)
-- [ ] T024 Commit hygiene: logical commits on `033-node-22-runtime-floor` per the repo convention (no Co-Authored-By / self-attribution trailers per AGENTS.md); PR body carries the constitution Sync Impact Report (T019) and the quickstart validation evidence
+- [X] T021 Run the full quickstart.md validation (§1 gates on 22/24/26, §2 refusal if Node 20 available, §3 grep guard, §4 `node scripts/run-tests.mjs --tier contract`, §5 surface smoke, §6 release-free record, §7 governance) and record outcomes under `## Validation evidence` in specs/033-node-22-runtime-floor/quickstart.md
+- [X] T022 [P] Full suite three times: `npm test` on Node 22.x, 24.x, 26.x at repo root — all green, coverage thresholds enforced on EVERY leg (no fallback message; FR-012/SC-006)
+- [X] T023 [P] Whole-repo acceptance grep audit: `grep -rniE "node ?20|>=20|node-version: ?20" --exclude-dir=node_modules --exclude-dir=.git .` — classify EVERY hit as historical record / frozen fixture / prior CHANGELOG entry; list any active-declaration hit as a defect to fix (SC-003)
+- [X] T024 Commit hygiene: logical commits on `033-node-22-runtime-floor` per the repo convention (no Co-Authored-By / self-attribution trailers per AGENTS.md); PR body carries the constitution Sync Impact Report (T019) and the quickstart validation evidence
 
 ---
 

@@ -72,14 +72,17 @@ section / CHANGELOG `[Unreleased]` entry / self-check floor assertions) and the 
 ```bash
 for v in 22 24 26; do
   nvm use $v
-  node dist/cli/main.js --version          # CLI surface
-  node dist/cli/main.js inventory --help   # read-only command surface
-  node dist/ci/main.js --help              # CI-mode surface
-done
+  node dist/cli/main.js --version                                        # CLI surface: exits 0, prints version
+  node -e "import('./dist/index.js').then(m=>{if(!Object.keys(m).length)process.exit(1)})"  # engine boots, exports present
+  node dist/ci/main.js; echo "ci-mode exit: $?"                          # CI wrapper boots in a config-less dir and
+done                                                                    # exits with the documented configuration-problem diagnostic
 ```
 
-**Expected**: identical behavior on all three lines (the matrix already runs the full suite per
-leg; this is the quick human smoke of every published entry point).
+**Expected**: identical behavior on all three lines. Note: neither the CLI's subcommands nor the
+CI-mode entry accept `--help` (strict argument validation — an unknown flag is a configuration
+problem, per the published exit-code maps); the smoke proves startup + gating, not help text.
+The CI matrix already runs the full suite per leg; this is the quick human smoke of every
+published entry point.
 
 ## 6. Release-free record (SC-005 — RC-009)
 
@@ -129,3 +132,17 @@ Report (per the amendment procedure the SIR is scratch and does not remain in th
   `[Unreleased]` entry with the new `[0.14.0]` release section below it; README kept main's 0.14.0
   wording + this feature's "Node 22 or newer" line. `package-lock.json` refreshed to the 0.14.0
   version (was stale at 0.6.0) while keeping engines `">=22.0.0"`.
+- **Renumber 032 → 033 (2026-12-30)**: number 032 is claimed by the in-flight
+  `032-accepted-create-receipts` (worktree `eager-panda`); branch, spec dir, and all live
+  references renumbered; PR #54 closed in favor of PR #55.
+- **CI on PR #55 (head `b8c6eec`, run 52818116661, 2026-12-30)**: ALL FOUR CHECKS PASS —
+  `Lint, typecheck, build, test (22.x)` 7m25s · `(24.x)` 7m1s · `(26.x)` 7m42s ·
+  `Release gate rehearsal (publishes nothing)` 7m48s. SC-001 on the PR: three supported lines
+  green, zero EOL runners, no deprecated-runner warning. ✅
+- **T022 / §1+§5 local three-line run (2026-12-30, merged+renumbered tree)**: `npm test` on
+  **v22.14.0, v24.24.0, v26.15.1** — all exit 0 with coverage thresholds enforced; identical
+  suite shape (2308 top-level / 2355 incl. nested subtests, **0 fail** each; Node ≥ 24 reports in
+  the spec reporter, Node 22 in TAP — format difference only); coverage-fallback message count 0
+  on every runtime (gate enforced everywhere, FR-012). Surface smoke on all three: CLI
+  `--version` → `task-linear-sync 0.14.0` exit 0; engine import → 69 exports; CI-mode entry boots
+  and emits the documented configuration-problem diagnostic without a config file. ✅ SC-001/SC-006
