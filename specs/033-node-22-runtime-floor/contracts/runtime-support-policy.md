@@ -1,6 +1,6 @@
 # Contract: Runtime Support Policy (machine-checked)
 
-**Feature**: 032 | **Enforced by**: `tests/contract/runtime-support-policy.test.ts` | **Data model**: [../data-model.md](../data-model.md)
+**Feature**: 033 | **Enforced by**: `tests/contract/runtime-support-policy.test.ts` | **Data model**: [../data-model.md](../data-model.md)
 
 The package's install-time compatibility contract and the repository's self-consistency
 contract for its runtime support floor. Violating any rule fails `npm test` (contract tier),
@@ -21,7 +21,7 @@ which is merge-blocking. Terms: *active-declaration file set* = `package.json`,
 | RC-006 | `README.md` contains the exact prerequisite statement "Requires Node 22 or newer" and no "Node 20" support claim; the packed tarball's `package/README.md` (via `npm pack`) contains the same statement. | FR-006, SC-004 |
 | RC-007 | The `docs/ci-enforcement.md` example workflow demonstrates `node-version: ["22.x", "24.x", "26.x"]` (matrix) and contains no `node-version: 20` pin. | FR-007 |
 | RC-008 | `docs/versioning.md` contains a `## Runtime support policy` section stating all three clauses: (a) support equals all non-EOL Node.js LTS lines, (b) a line is dropped in a regular feature change once it reaches end of life, (c) raising the floor is not treated as a breaking change for consumers on supported runtimes; the section names floor 22. | FR-008 |
-| RC-009 | The CHANGELOG `## [Unreleased]` section carries a support-policy entry naming the engines floor 22; `package.json.version` is a version with its own released CHANGELOG heading (feature 032 cut no release — the no-bump fact is proven by the feature's PR diff; this guard keeps manifest and CHANGELOG consistent). | FR-009, SC-005 |
+| RC-009 | The CHANGELOG `## [Unreleased]` section carries a support-policy entry naming the engines floor 22; `package.json.version` is a version with its own released CHANGELOG heading (feature 033 cut no release — the no-bump fact is proven by the feature's PR diff; this guard keeps manifest and CHANGELOG consistent). | FR-009, SC-005 |
 | RC-010 | The self-check layer asserts the new floor: `scripts/verify-package.mjs` expects `">=22.0.0"`; `archive-verification.test.ts` asserts packed `engines.node === ">=22.0.0"`; `release-pipeline.test.ts` asserts the `release-dry-run` leg is pinned to the publisher runtime (`"24.x"`), mirroring `release.yml`. | FR-010 |
 | RC-011 | Install-compatibility behavior (not repo-checkable on a single runtime; verified per quickstart): `npm install` succeeds on 22.x/24.x/26.x; on Node 20 with engine enforcement it refuses with `EBADENGINE` naming `>=22.0.0`, and without enforcement it surfaces the same EBADENGINE warning. Every published surface (CLI, engine, CI mode) runs on each supported leg — implicitly proven by the full merge-blocking suite executing per leg. | FR-002, FR-003, SC-002 |
 

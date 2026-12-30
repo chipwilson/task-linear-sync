@@ -10,9 +10,9 @@ Sync Impact Report
   breaking change for consumers on supported runtimes.
 - Added sections: none
 - Removed sections: none
-- Follow-up TODOs: none — feature 032 lands the engines declaration, CI matrix (22.x/24.x/26.x),
+- Follow-up TODOs: none — feature 033 lands the engines declaration, CI matrix (22.x/24.x/26.x),
   documentation mirrors, and the machine-checked contract
-  (specs/032-node-22-runtime-floor/contracts/runtime-support-policy.md) in the same change.
+  (specs/033-node-22-runtime-floor/contracts/runtime-support-policy.md) in the same change.
 -->
 
 <!--
@@ -189,7 +189,7 @@ only enforced, repeatable tests can keep true as the surface count grows.
 - **Technology stack:** THE System ships as a standalone publishable npm package: ECMAScript
   Module output with a generated TypeScript declaration per exported module, a declared `exports`
   and `types` field, Node.js engine constraint ≥ 22.0.0 (all non-EOL Node.js LTS lines supported,
-  per the runtime support policy in docs/versioning.md — feature 032), runtime dependencies
+  per the runtime support policy in docs/versioning.md — feature 033), runtime dependencies
   limited to Node
   built-ins plus exactly one platform transport dependency (the MCP SDK MAY be scoped to the
   `<pkg>/mcp` subpath), and zero organization-internal packages or peer dependencies.

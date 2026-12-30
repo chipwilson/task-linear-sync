@@ -1,6 +1,6 @@
 /**
- * Feature 032 — runtime-support-policy contract
- * (specs/032-node-22-runtime-floor/contracts/runtime-support-policy.md;
+ * Feature 033 — runtime-support-policy contract
+ * (specs/033-node-22-runtime-floor/contracts/runtime-support-policy.md;
  * FR-001..FR-010, SC-002..SC-005). Machine checks over checked-in files that
  * the runtime support floor is 22 and that every declaration, workflow, and
  * document agrees. Static, deterministic, hermetic — no network, no runtime.
@@ -25,7 +25,7 @@ const pkgRoot = fileURLToPath(new URL("../../../", import.meta.url));
 
 const SUPPORTED = ["22.x", "24.x", "26.x"];
 
-const SCRATCH = mkdtempSync(join(tmpdir(), "runtime-policy-032-"));
+const SCRATCH = mkdtempSync(join(tmpdir(), "runtime-policy-033-"));
 
 /** Evaluate a strict `>=major.minor.patch` range against a `major.minor.patch` candidate. */
 function floorAccepts(range: string, version: string): boolean {
@@ -198,7 +198,7 @@ test("runtime-support-policy: docs/versioning.md carries the runtime support pol
 });
 
 // --- RC-009 (US4): CHANGELOG records the change under [Unreleased] and the
-//     package version stays a released version (feature 032 itself cuts no
+//     package version stays a released version (feature 033 itself cuts no
 //     release — the no-bump fact is proven by the feature's PR diff; this
 //     guard keeps the two records consistent forever). T014.
 test("runtime-support-policy: CHANGELOG [Unreleased] records the support-policy change; version is a released heading (RC-009/FR-009/SC-005)", () => {

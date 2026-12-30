@@ -33,7 +33,7 @@ field gives them an install-time EBADENGINE signal naming the floor instead of
 a late runtime failure). The floor is an open lower bound, never a union of
 line ranges, so every future line ≥ floor works without a change. Current
 floor: **22** (lines 22 "Jod", 24 "Krypton", 26 "Lithium" — set 2026-12-30 by
-feature 032; `docs/versioning.md` is the policy of record, and the engines
+feature 033; `docs/versioning.md` is the policy of record, and the engines
 declaration, CI matrix, and README are its mirrors).
 
 ## Surface-stability mapping

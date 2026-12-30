@@ -9,7 +9,7 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
 
 ### Support policy
 
-- **Runtime floor: Node.js 20 → 22 (feature 032).** `engines.node` is now
+- **Runtime floor: Node.js 20 → 22 (feature 033).** `engines.node` is now
   `">=22.0.0"` — an open floor, not a ceiling: installs on 22.x ("Jod"), 24.x
   ("Krypton"), 26.x ("Lithium"), and every future line ≥ 22 keep working; Node
   < 22 is refused at install time with `EBADENGINE` naming `">=22.0.0"` (Node

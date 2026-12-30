@@ -687,7 +687,7 @@ test("release.yml: workflow_dispatch-only, permissions exactly contents:read + i
   assert.match(ry, /allow_unattested:/);
   assert.match(ry, /tag:/);
   // Publisher runner must carry npm CLI >= 11.5.1 (Trusted Publishing); Node
-  // 22.14+ ships it, so the release leg rides the 22+ engines floor (feature 032) —
+  // 22.14+ ships it, so the release leg rides the 22+ engines floor (feature 033) —
   // and release.yml's 24.x pin is what the ci.yml dry-run rehearsal mirrors.
   assert.match(ry, /node-version: "(?:2[2-9]|[3-9][0-9])\.x"/, "runner npm supports OIDC publishing");
   // npm verifies repository.url against the GitHub repo on OIDC publishes.

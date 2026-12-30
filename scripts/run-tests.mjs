@@ -2,7 +2,7 @@
 /**
  * Version-robust test runner for `npm test` and the per-tier commands.
  * Node's coverage threshold/exclude options are NOT guaranteed uniform across every
- * future runtime (all supported lines — >= 22 per feature 032 — accept the full
+ * future runtime (all supported lines — >= 22 per feature 033 — accept the full
  * --test-coverage-* set; older EOL runners knew none of them). Passing an unknown
  * option kills Node fatally ("bad option", exit 9), so every optional flag is probed
  * against the actual runtime binary before use. The probe is defensive: no supported
@@ -66,7 +66,7 @@ const flags = ["--test", ...passthrough];
 if (all) {
   // Coverage gate (constitution: test-first with a threshold). Coverage instrumentation
   // is enabled on runtimes that can enforce thresholds. Every supported line (>= 22 per
-  // feature 032) accepts the full --test-coverage-* set, so all CI legs enforce the gate;
+  // feature 033) accepts the full --test-coverage-* set, so all CI legs enforce the gate;
   // older EOL runners (e.g. the retired v20) knew none of these options and their
   // experimental reporter was buggy, which is why the probe exists. It stays purely
   // defensive — no supported runtime takes the fallback branch.

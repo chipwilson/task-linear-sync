@@ -1,6 +1,6 @@
 # Tasks: Node.js Runtime Support Floor Moves from 20 to 22
 
-**Input**: Design documents from `specs/032-node-22-runtime-floor/`
+**Input**: Design documents from `specs/033-node-22-runtime-floor/`
 
 **Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/runtime-support-policy.md, quickstart.md
 
@@ -8,7 +8,7 @@
 enforced by at least one automated test. Contract tests are static file checks (deterministic,
 hermetic). Write each story's tests BEFORE its implementation and watch them fail.
 
-**Branch**: `032-node-22-runtime-floor` — all work commits here. RC-nnn references are
+**Branch**: `033-node-22-runtime-floor` — all work commits here. RC-nnn references are
 [contracts/runtime-support-policy.md](contracts/runtime-support-policy.md).
 
 ## Format: `[ID] [P?] [Story] Description`
@@ -74,7 +74,7 @@ or warns with the same details (off) before any tool code runs (spec US2, FR-002
 
 ### Implementation for User Story 2
 
-- [X] T008 [US2] Execute and record quickstart.md §2 on an available Node 20 runtime (npm ≥ 7 `--engine-strict`): capture the EBADENGINE refusal text proving it names `>=22.0.0` and the running version; if no Node 20 is available locally, record the scenario as CI-deferred (the matrix legs prove the positive half on 22/24/26 via `npm ci` succeeding per leg) in specs/032-node-22-runtime-floor/quickstart.md under a `## Validation evidence` heading (SC-002) — DONE with a real Node 20.19.0 binary: refusal + warning halves both recorded
+- [X] T008 [US2] Execute and record quickstart.md §2 on an available Node 20 runtime (npm ≥ 7 `--engine-strict`): capture the EBADENGINE refusal text proving it names `>=22.0.0` and the running version; if no Node 20 is available locally, record the scenario as CI-deferred (the matrix legs prove the positive half on 22/24/26 via `npm ci` succeeding per leg) in specs/033-node-22-runtime-floor/quickstart.md under a `## Validation evidence` heading (SC-002) — DONE with a real Node 20.19.0 binary: refusal + warning halves both recorded
 
 **Checkpoint**: Supported users install clean; EOL users get an early, actionable refusal.
 
@@ -97,7 +97,7 @@ leg (spec US3, FR-004/FR-005/FR-012, research R4/R5/R6).
 
 - [X] T011 [US3] Rewrite .github/workflows/ci.yml: matrix `node-version: ["22.x", "24.x", "26.x"]`; add `fail-fast: false` under `strategy`; update the support-range-guard comment (was "engines floor (20) and current LTS (24)") to describe the three supported lines; move the `release-dry-run` job pin `"20.x"` → `"24.x"` (mirrors release.yml publisher leg — do NOT edit release.yml, it is already 24.x and contract-enforced ≥ 22); update the run-tests comment block (no leg runs without coverage instrumentation anymore) — FR-004/FR-005
 - [X] T012 [US3] Update scripts/run-tests.mjs wording only, no logic change: header comment ("empirically: the v20 runner knows no --test-coverage-*…") and the in-block comment ("CI matrix: 20.x + 24.x") → describe floor 22 with all legs enforcing thresholds; adjust the fallback console message so it no longer claims the gate lives only on a "modern-runner CI leg"; KEEP the capability probe verbatim (defensive, research R6) — FR-012
-- [X] T013 [US3] Record the one-time maintainer step (outside repo): GitHub branch protection must mark `validate (22.x)`, `validate (24.x)`, `validate (26.x)` and `release-dry-run` as required status checks — append as a dated note under `## Validation evidence` in specs/032-node-22-runtime-floor/quickstart.md (SC-001, research R4)
+- [X] T013 [US3] Record the one-time maintainer step (outside repo): GitHub branch protection must mark `validate (22.x)`, `validate (24.x)`, `validate (26.x)` and `release-dry-run` as required status checks — append as a dated note under `## Validation evidence` in specs/033-node-22-runtime-floor/quickstart.md (SC-001, research R4)
 
 **Checkpoint**: CI red means something a real user can hit; the deprecated-runner failure mode is
 structurally impossible.
@@ -124,7 +124,7 @@ constitution amended (spec US4, FR-006..FR-009/FR-011/FR-013).
 - [X] T017 [P] [US4] docs/versioning.md: add `## Runtime support policy` section (one paragraph, per FR-008 verbatim scope): support equals all non-EOL Node.js LTS lines; a line is dropped in a regular feature change once it reaches end of life; raising the floor is not treated as a breaking change for consumers on supported runtimes; current floor 22 (lines 22 "Jod", 24 "Krypton", 26 "Lithium"). New `## ` sections are safe: tests/contract/versioning-policy.test.ts extracts sections by heading name (research R9)
 - [X] T018 [P] [US4] CHANGELOG.md: add a **Support policy** section under the existing `## [Unreleased]` heading (currently empty, ~line 8): engines floor 20 → 22 (Node < 22 refused at install with EBADENGINE naming ">=22"), CI validated on 22.x/24.x/26.x, docs aligned to one policy; NO version heading, NO version bump (package stays 0.13.1; FR-009/SC-005; historical entries below stay byte-identical)
 - [X] T019 [US4] Amend .specify/memory/constitution.md via its amendment procedure: "Technology stack" bullet "Node.js engine constraint ≥ 20.0.0" → "≥ 22.0.0"; version line 1.1.0 → 1.1.1 (PATCH per research R11), Last Amended → 2026-12-30; prepend the Sync Impact Report comment block per the procedure (removed before commit; carry it in the PR body); depends on T015–T018 so the amended text matches shipped reality — FR-013
-- [X] T020 [US4] History-fidelity check: `git diff --name-only main -- docs/validation-002.md tests/fixtures action.yml .github/workflows/release.yml` must be EMPTY (frozen fixtures + historical record + untouched release.yml stay verbatim, FR-011); append the result to `## Validation evidence` in specs/032-node-22-runtime-floor/quickstart.md
+- [X] T020 [US4] History-fidelity check: `git diff --name-only main -- docs/validation-002.md tests/fixtures action.yml .github/workflows/release.yml` must be EMPTY (frozen fixtures + historical record + untouched release.yml stay verbatim, FR-011); append the result to `## Validation evidence` in specs/033-node-22-runtime-floor/quickstart.md
 
 **Checkpoint**: Four doc surfaces + CHANGELOG + constitution state one policy; history provably untouched.
 
@@ -132,10 +132,10 @@ constitution amended (spec US4, FR-006..FR-009/FR-011/FR-013).
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T021 Run the full quickstart.md validation (§1 gates on 22/24/26, §2 refusal if Node 20 available, §3 grep guard, §4 `node scripts/run-tests.mjs --tier contract`, §5 surface smoke, §6 release-free record, §7 governance) and record outcomes under `## Validation evidence` in specs/032-node-22-runtime-floor/quickstart.md
+- [ ] T021 Run the full quickstart.md validation (§1 gates on 22/24/26, §2 refusal if Node 20 available, §3 grep guard, §4 `node scripts/run-tests.mjs --tier contract`, §5 surface smoke, §6 release-free record, §7 governance) and record outcomes under `## Validation evidence` in specs/033-node-22-runtime-floor/quickstart.md
 - [ ] T022 [P] Full suite three times: `npm test` on Node 22.x, 24.x, 26.x at repo root — all green, coverage thresholds enforced on EVERY leg (no fallback message; FR-012/SC-006)
 - [ ] T023 [P] Whole-repo acceptance grep audit: `grep -rniE "node ?20|>=20|node-version: ?20" --exclude-dir=node_modules --exclude-dir=.git .` — classify EVERY hit as historical record / frozen fixture / prior CHANGELOG entry; list any active-declaration hit as a defect to fix (SC-003)
-- [ ] T024 Commit hygiene: logical commits on `032-node-22-runtime-floor` per the repo convention (no Co-Authored-By / self-attribution trailers per AGENTS.md); PR body carries the constitution Sync Impact Report (T019) and the quickstart validation evidence
+- [ ] T024 Commit hygiene: logical commits on `033-node-22-runtime-floor` per the repo convention (no Co-Authored-By / self-attribution trailers per AGENTS.md); PR body carries the constitution Sync Impact Report (T019) and the quickstart validation evidence
 
 ---
 
@@ -201,4 +201,4 @@ disjoint files from US4's docs work.
   T005→T006→T007→T009→T014 sequentially (no [P] among them).
 - `tests/fixtures/**`, `docs/validation-002.md`, CHANGELOG history, `action.yml`,
   `release.yml`, `ci-action-shape.test.ts` are MUST-NOT-TOUCH (research R8, FR-011).
-- Commit after each task or logical group; branch: `032-node-22-runtime-floor`.
+- Commit after each task or logical group; branch: `033-node-22-runtime-floor`.

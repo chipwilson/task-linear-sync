@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         # Support-range guard: every non-EOL Node.js LTS line runs identical gates —
-        # floor 22 (feature 032); all three verdicts are merge-blocking (fail-fast off
+        # floor 22 (feature 033); all three verdicts are merge-blocking (fail-fast off
         # so every leg reports, not just the first red).
         node-version: ["22.x", "24.x", "26.x"]
     steps:

@@ -1,8 +1,8 @@
 # Implementation Plan: Node.js Runtime Support Floor Moves from 20 to 22
 
-**Branch**: `032-node-22-runtime-floor` | **Date**: 2026-12-30 | **Spec**: [spec.md](spec.md)
+**Branch**: `033-node-22-runtime-floor` | **Date**: 2026-12-30 | **Spec**: [spec.md](spec.md)
 
-**Input**: Feature specification from `/specs/032-node-22-runtime-floor/spec.md`
+**Input**: Feature specification from `/specs/033-node-22-runtime-floor/spec.md`
 
 ## Summary
 
@@ -91,7 +91,7 @@ introduce no further violations.
 ### Documentation (this feature)
 
 ```text
-specs/032-node-22-runtime-floor/
+specs/033-node-22-runtime-floor/
 ├── plan.md                          # This file
 ├── research.md                      # Phase 0 output
 ├── data-model.md                    # Phase 1 output
