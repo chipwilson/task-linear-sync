@@ -1,6 +1,23 @@
 <!--
 Sync Impact Report
 ==================
+- Version change: 1.1.0 → 1.1.1 (PATCH: floor-value wording in one Additional Constraint
+  aligned to the shipped policy; no principle added, removed, redefined, or narrowed)
+- Modified principles: none; Additional Constraints "Technology stack" — "Node.js engine
+  constraint ≥ 20.0.0" → "≥ 22.0.0" with the runtime support policy pointer
+  (docs/versioning.md ## Runtime support policy): support equals all non-EOL Node.js LTS
+  lines; a line is dropped in a regular feature change at EOL; raising the floor is not a
+  breaking change for consumers on supported runtimes.
+- Added sections: none
+- Removed sections: none
+- Follow-up TODOs: none — feature 033 lands the engines declaration, CI matrix (22.x/24.x/26.x),
+  documentation mirrors, and the machine-checked contract
+  (specs/033-node-22-runtime-floor/contracts/runtime-support-policy.md) in the same change.
+-->
+
+<!--
+Sync Impact Report
+==================
 - Version change: 1.0.0 → 1.1.0 (MINOR: added a narrowly-scoped exception to Principle III;
   no principle removed, no existing MUST relaxed beyond the exception's own terms)
 - Modified principles:
@@ -171,7 +188,9 @@ only enforced, repeatable tests can keep true as the surface count grows.
   manifest without returning plaintext.
 - **Technology stack:** THE System ships as a standalone publishable npm package: ECMAScript
   Module output with a generated TypeScript declaration per exported module, a declared `exports`
-  and `types` field, Node.js engine constraint ≥ 20.0.0, runtime dependencies limited to Node
+  and `types` field, Node.js engine constraint ≥ 22.0.0 (all non-EOL Node.js LTS lines supported,
+  per the runtime support policy in docs/versioning.md — feature 033), runtime dependencies
+  limited to Node
   built-ins plus exactly one platform transport dependency (the MCP SDK MAY be scoped to the
   `<pkg>/mcp` subpath), and zero organization-internal packages or peer dependencies.
   The `CI_Enforcement_Action` ships as `action.yml` plus a wrapper that invokes the published CLI.
@@ -232,4 +251,4 @@ permitted.
   constitution governs and the conflict MUST be resolved by amendment or by correcting the
   requirement.
 
-**Version**: 1.1.0 | **Ratified**: 2026-10-20 | **Last Amended**: 2026-11-25
+**Version**: 1.1.1 | **Ratified**: 2026-10-20 | **Last Amended**: 2026-12-30

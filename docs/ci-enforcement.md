@@ -111,10 +111,14 @@ the wrapper never leaks CLI exit codes.
 jobs:
   enforcement:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ["22.x", "24.x", "26.x"]   # every non-EOL Node.js LTS line
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 20 }
+        with: { node-version: ${{ matrix.node-version }} }
       - uses: ./                       # or the published action repo
         id: enforce
         with:

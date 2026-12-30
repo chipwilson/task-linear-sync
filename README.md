@@ -46,7 +46,7 @@ a file and never echoing it into any output.
   breaking default change with no automatic migration and no compatibility mode,
   re-keying affected stable UUIDs under the existing re-bootstrap posture; every
   release ships its own section in [CHANGELOG.md](CHANGELOG.md).
-- **Requires** Node 20 or newer wherever the tool runs; nothing else to install.
+- **Requires** Node 22 or newer wherever the tool runs; nothing else to install.
 
 > **Consumers, start here.** Install the CLI, install its git hooks, and read
 > the SDD-framework guide below — no library code required.
