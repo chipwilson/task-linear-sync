@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
  * Version-robust test runner for `npm test` and the per-tier commands.
- * Node's coverage threshold/exclude options are NOT uniformly available across the
- * supported range (empirically: the v20 runner knows no --test-coverage-* threshold or
- * ignore/exclude options at all; modern runners know all of them). Passing an unknown
+ * Node's coverage threshold/exclude options are NOT guaranteed uniform across every
+ * future runtime (all supported lines — >= 22 per feature 032 — accept the full
+ * --test-coverage-* set; older EOL runners knew none of them). Passing an unknown
  * option kills Node fatally ("bad option", exit 9), so every optional flag is probed
- * against the actual runtime binary before use.
+ * against the actual runtime binary before use. The probe is defensive: no supported
+ * CI leg depends on the fallback.
  *
  * Usage: node scripts/run-tests.mjs [--tier <unit|contract|integration|e2e|property>] [--all] [extra node --test args…]
  * Extra args (e.g. --test-name-pattern "config") are forwarded to node --test.
@@ -64,12 +65,11 @@ function supportsFlag(flag) {
 const flags = ["--test", ...passthrough];
 if (all) {
   // Coverage gate (constitution: test-first with a threshold). Coverage instrumentation
-  // is enabled ONLY on runtimes that can enforce thresholds: the v20 runner accepts no
-  // --test-coverage-* options, and its experimental coverage REPORTER is itself buggy
-  // (crashes with "Could not report code coverage" when merging child-process coverage,
-  // exiting 1 despite all tests passing). On the engines-floor leg the suite therefore
-  // runs WITHOUT coverage instrumentation; the threshold gate is enforced on modern
-  // runners (CI matrix: 20.x + 24.x).
+  // is enabled on runtimes that can enforce thresholds. Every supported line (>= 22 per
+  // feature 032) accepts the full --test-coverage-* set, so all CI legs enforce the gate;
+  // older EOL runners (e.g. the retired v20) knew none of these options and their
+  // experimental reporter was buggy, which is why the probe exists. It stays purely
+  // defensive — no supported runtime takes the fallback branch.
   const thresholdFlags = [
     "--test-coverage-lines=80",
     "--test-coverage-branches=70",
@@ -87,7 +87,7 @@ if (all) {
     }
   } else {
     console.log(
-      `run-tests: this runtime (v${process.versions.node}) supports no coverage thresholds — suite runs without coverage instrumentation; the gate is enforced on the modern-runner CI leg.`,
+      `run-tests: this runtime (v${process.versions.node}) supports no coverage thresholds — suite runs WITHOUT coverage instrumentation; upgrade to a supported Node.js LTS line (>= 22) so the coverage gate is enforced.`,
     );
   }
 }

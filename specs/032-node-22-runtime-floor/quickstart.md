@@ -102,6 +102,10 @@ Report (per the amendment procedure the SIR is scratch and does not remain in th
 
 - **T001 (2026-12-30, Node v22.14.0 / npm 10.9.2)**: baseline before any edit — lint, build,
   typecheck green; `npm test` **2286/2286 pass**, coverage 81.31/82.69/81.90 (thresholds enforced).
+- **T013 (maintainer step, outside the repo)**: on merge of PR → main, branch protection for
+  `main` must require status checks `validate (22.x)`, `validate (24.x)`, `validate (26.x)` and
+  `release-dry-run` (the validate job was previously a 2-leg matrix, so the old required checks —
+  if pinned per-leg — go stale when the matrix changes; verify the list after the first PR run).
 - **T008 / §2 (2026-12-30, real Node v20.19.0 / npm 10.8.2 binary from nodejs.org)**:
   `npm pack` → `task-linear-sync-0.13.1.tgz`;
   - `npm install --engine-strict <tgz>` → **exit 1** with
