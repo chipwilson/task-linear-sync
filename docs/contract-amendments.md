@@ -927,3 +927,37 @@ Per explicit direction (spec Clarifications 2026-12-29) every amendment below ca
   `tests/integration/report-duplicate-census.test.ts`,
   `tests/contract/engine-plan-report-schema.test.ts` · migration: nothing to migrate —
   additive report surface, pre-031 readers round-trip
+
+- 2026-12-30 · **A-032-1** — `acceptedCreateLosses` report projection + `receipts/`
+  ledger (amends the 002 plan-report + run-state contracts;
+  `specs/032-accepted-create-receipts/contracts/`) · `report.json` gains the top-level
+  `acceptedCreateLosses` projection — APPLY RUNS ONLY, present iff the run observed
+  ≥1 accepted-then-absent pairing OR ≥1 unverified receipt, ABSENT (never empty)
+  otherwise (untouched scenarios byte-identical, FR-015) · each entry pairs BOTH
+  evidence halves: the durable acceptance receipt (`issueId`/`issueKey` honest-optional,
+  `acceptedAt`, `stepIndex`, `attempt`) and every absence attestation
+  (`attestedAbsentAt`, oldest first, `minItems: 1`) — the ONLY surface permitted to
+  attribute loss to the server (FR-016) · `count` = loss entries and is EXACTLY what CI
+  condition (f) `accepted-create-loss` counts (`fail-on-accepted-create-loss` default
+  `true`, threshold `0`, strict-exceed); `unverifiedCount` is the honest unknown —
+  never a loss, never a (f) input, never degrades the verdict · no new exit code: a
+  loss degrades through the existing `RUN_DEGRADED` (9) mapping · state layout gains
+  `receipts/<intentId>.json` (commit-gated acceptance rows written BEFORE
+  `confirmed-created` — "no record, no claim"; append-only attestations with
+  replay-stable `idempotencyKey`; rows NEVER deleted, permanent retention) · a receipt
+  that cannot be written leaves the intent `indeterminate` UNCLASSIFIED (permanent
+  containment, never re-dispatched) and a receipted `confirmed-created` task is never
+  re-created even when the tracker lost the issue (FR-004) · artifacts:
+  `src/domain/run-records.ts`, `src/state/{paths,receipts}.ts`,
+  `src/engine/{apply,report}.ts`, `src/ci/{evaluate,settings,main,report-input,summary}.ts`,
+  `action.yml`, `specs/002-core-domain-contracts/contracts/plan-report.schema.json` ·
+  gate: `tests/unit/state-receipts.test.ts`,
+  `tests/unit/create-receipt-commit-gate.test.ts`,
+  `tests/integration/accepted-create-loss.test.ts`,
+  `tests/integration/{delayed-visibility,persistent-absent-repeat,read-outage-readback,interrupted-receipt-recovery}.test.ts`,
+  `tests/unit/{ci-accepted-create-loss-condition,lane-state-dispatch-answer,state-receipts-redaction,engine-report-accepted-losses}.test.ts`,
+  `tests/contract/report-032-additivity.test.ts` · snapshot:
+  `tests/contract/snapshots/frozen-surface.json` regenerated — four genuinely new
+  `domain/run-records` names (`CreateReceipt`, `ReceiptAttestation`, `ReceiptOutcome`,
+  `UNRESOLVED_RECEIPT_OUTCOMES`) · migration: none — pre-032 states have no ledger and
+  pre-032 report readers round-trip the absent key

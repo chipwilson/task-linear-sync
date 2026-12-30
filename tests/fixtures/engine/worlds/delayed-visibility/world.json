@@ -1,0 +1,81 @@
+{
+  "$comment": "Schema authority: tests/helpers/engine-harness.ts header docblock. Placeholders only (Principle III).",
+  "name": "delayed-visibility",
+  "clock": "2026-01-01T00:00:00.000Z",
+  "teams": [
+    {
+      "key": "TEAM-A",
+      "id": "ac000000-0000-4000-8000-000000000101",
+      "projects": [
+        {
+          "id": "proj-alpha",
+          "name": "Project Alpha"
+        }
+      ],
+      "workflowStates": [
+        {
+          "id": "ac000000-0000-4000-8000-000000000201",
+          "name": "Backlog",
+          "type": "backlog"
+        },
+        {
+          "id": "ac000000-0000-4000-8000-000000000202",
+          "name": "Todo",
+          "type": "todo"
+        },
+        {
+          "id": "ac000000-0000-4000-8000-000000000203",
+          "name": "Done",
+          "type": "completed"
+        },
+        {
+          "id": "ac000000-0000-4000-8000-000000000204",
+          "name": "In Progress",
+          "type": "started"
+        },
+        {
+          "id": "ac000000-0000-4000-8000-000000000205",
+          "name": "Canceled",
+          "type": "canceled"
+        }
+      ]
+    }
+  ],
+  "issues": [],
+  "config": {
+    "teams": {
+      "TEAM-A": {
+        "projects": [
+          "proj-alpha"
+        ],
+        "workflowStates": {
+          "backlog": "Backlog",
+          "todo": "Todo",
+          "done": "Done",
+          "completedTypes": [
+            "completed"
+          ],
+          "ignoredTypes": [
+            "canceled",
+            "duplicate"
+          ]
+        }
+      }
+    },
+    "projectByPath": [
+      {
+        "prefix": "specs/sync-demo",
+        "teamKey": "TEAM-A",
+        "project": "proj-alpha"
+      }
+    ],
+    "defaultTeamKey": "TEAM-A",
+    "defaultProject": "proj-alpha",
+    "confirmationKey": "ACME",
+    "descriptionNormalizationProfile": "default",
+    "maxTaskIssueDepth": 64
+  },
+  "metadata": {
+    "scenario": "Run 1: create accepted, the issue is hidden before the post-apply read-back (same injection as accepted-create-lost) \u21d2 absent attestation + loss finding. The test re-adds the SAME issue id before run 2 \u21d2 the pre-apply re-read pass CLOSES the receipt with a delayedVisibility attestation; run 2 reports no loss entry for it; run 3 appends NO attestation (the ledger observes nothing) and creates nothing \u2014 exactly one issue exists for the task across the whole history (032 US2, quickstart Scenario 2)."
+  }
+}

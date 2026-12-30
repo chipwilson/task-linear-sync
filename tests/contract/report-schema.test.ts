@@ -159,3 +159,95 @@ test("assertions block shape is fixed (guarantee + status enum pass|fail, closed
   assert.equal(items.additionalProperties, false);
   assert.deepEqual(items.properties?.["status"]?.enum, ["pass", "fail"]);
 });
+
+// ── T009 (feature 032, amendment A-032-1) — acceptedCreateLosses shape ──────────────
+
+function baseReport(): Record<string, unknown> {
+  return JSON.parse(
+    readFileSync(new URL("tests/fixtures/reports/report-valid.json", `file://${pkgRoot}`), "utf8"),
+  ) as Record<string, unknown>;
+}
+
+function validateDoc(doc: unknown): string[] {
+  const errors: string[] = [];
+  validate(doc, schema, schema, "$", errors);
+  return errors;
+}
+
+test("032 A-032-1: acceptedCreateLosses VALID-present shape conforms (both evidence halves)", () => {
+  const doc = baseReport();
+  doc["acceptedCreateLosses"] = {
+    count: 1,
+    unverifiedCount: 1,
+    entries: [
+      {
+        intentId: "i".repeat(64),
+        taskUuid: "0a0b0c0d-0000-4000-8000-000000000032",
+        issueId: "issue-abc",
+        issueKey: "ACME-123",
+        stepIndex: 2,
+        attempt: 1,
+        acceptedAt: "2026-12-30T10:00:01.000Z",
+        attestedAbsentAt: ["2026-12-30T10:00:02.000Z"],
+      },
+    ],
+  };
+  assert.deepEqual(validateDoc(doc), []);
+});
+
+test("032 A-032-1: count 0 + unverifiedCount > 0 with empty entries is LEGAL (unknown is never loss)", () => {
+  const doc = baseReport();
+  doc["acceptedCreateLosses"] = { count: 0, unverifiedCount: 3, entries: [] };
+  assert.deepEqual(validateDoc(doc), []);
+});
+
+test("032 A-032-1: the ABSENT field still validates — untouched reports are unaffected", () => {
+  const base = baseReport();
+  const without = validateDoc(base);
+  assert.deepEqual(without, [], "the base fixture is valid");
+  delete base["acceptedCreateLosses"];
+  assert.deepEqual(validateDoc(base), [], "ABSENT (not empty) is the untouched-report posture");
+});
+
+test("032 A-032-1: unknown ENTRY keys are REJECTED (closed entry object)", () => {
+  const doc = baseReport();
+  doc["acceptedCreateLosses"] = {
+    count: 1,
+    unverifiedCount: 0,
+    entries: [
+      {
+        intentId: "i".repeat(64),
+        taskUuid: "0a0b0c0d-0000-4000-8000-000000000032",
+        stepIndex: 0,
+        attempt: 1,
+        acceptedAt: "2026-12-30T10:00:01.000Z",
+        attestedAbsentAt: ["2026-12-30T10:00:02.000Z"],
+        blame: "the tracker",
+      },
+    ],
+  };
+  const errors = validateDoc(doc);
+  assert.ok(errors.some((e) => e.includes("additional property 'blame'")), errors.join("\n"));
+});
+
+test("032 A-032-1: unknown PROJECTION keys are REJECTED and an empty attestation trail is illegal", () => {
+  const doc = baseReport();
+  doc["acceptedCreateLosses"] = { count: 1, unverifiedCount: 0, entries: [], suspicion: true };
+  assert.ok(validateDoc(doc).some((e) => e.includes("additional property 'suspicion'")));
+  const doc2 = baseReport();
+  doc2["acceptedCreateLosses"] = {
+    count: 1,
+    unverifiedCount: 0,
+    entries: [
+      {
+        intentId: "i".repeat(64),
+        taskUuid: "0a0b0c0d-0000-4000-8000-000000000032",
+        stepIndex: 0,
+        attempt: 1,
+        acceptedAt: "2026-12-30T10:00:01.000Z",
+        attestedAbsentAt: [],
+      },
+    ],
+  };
+  assert.ok(validateDoc(doc2).some((e) => e.includes("attestedAbsentAt") && e.includes("fewer than 1 items")));
+});

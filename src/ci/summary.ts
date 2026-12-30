@@ -26,6 +26,8 @@ const COUNT_KEYS = [
   "specDrift",
   "containedZeroCarrier",
   "containedMultiCarrier",
+  // 032 C4.2 — the (f) row renders in the per-condition summary line.
+  "acceptedCreateLoss",
 ] as const;
 
 function screen(screener: SecurityScreener, line: string): string {

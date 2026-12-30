@@ -10,9 +10,9 @@ mutation, zero repository writing, and no apply or mutate mode anywhere in
 the layer — the apply path is not reachable from this code by construction
 (and `tests/contract/ci-hygiene.test.ts` scans to keep it that way).
 
-## The five conditions
+## The six conditions
 
-Every run computes all five counts from the report JSON, even when a
+Every run computes all six counts from the report JSON, even when a
 condition is toggled off (the counts are always reported as outputs). The
 predicates are pure functions of the report entries:
 
@@ -22,7 +22,8 @@ predicates are pure functions of the report entries:
 | b | `unresolved-conflict-block` | entry carrying the unresolved-conflict marker | `fail-on-conflicts` (`true`) | — (any targeted marker block triggers) |
 | c | `spec-drift` | MATCHED entry (mapped issue) whose reasons include a spec-change/both-changed conflict, or whose `changedFields` / `expectedMarkdownChanges` are non-empty | `fail-on-drift` (`true`) | `drift-threshold` (`0`) — the count must EXCEED it to trigger |
 | d | `contained-zero-carrier` | intents contained by the zero-carrier re-ambiguity ladder — read purely from the report's `containments` projection (`byClass["zero-carrier"]`; absent projection ⇒ 0, feature 029) | `fail-on-contained` (`true`) | `contained-threshold` (`0`) — the count must EXCEED it to trigger |
-| e | `contained-multi-carrier` | intents contained by multi-carrier containment — read purely from the report's `containments` projection (`byClass["multi-carrier"]`; absent projection ⇒ 0, feature 030 C18.3.1). This is the ONLY addition to the table: purely multi-carrier-scoped, counted ALWAYS, triggered by its own toggle + threshold — conditions (a)–(d) and the exit map are unchanged | `fail-on-contained-multi` (`true`) | `contained-multi-threshold` (`0`) — the count must EXCEED it to trigger |
+| e | `contained-multi-carrier` | intents contained by multi-carrier containment — read purely from the report's `containments` projection (`byClass["multi-carrier"]`; absent projection ⇒ 0, feature 030 C18.3.1). The 030 addition to the original table: purely multi-carrier-scoped, counted ALWAYS, triggered by its own toggle + threshold — conditions (a)–(d) and the exit map were unchanged | `fail-on-contained-multi` (`true`) | `contained-multi-threshold` (`0`) — the count must EXCEED it to trigger |
+| f | `accepted-create-loss` | creates the tracker ACCEPTED and a successful read later proved ABSENT — read purely from the run report's `acceptedCreateLosses` projection (`count`; absent projection ⇒ 0, feature 032 C4.1). The 032 addition and the only ENVIRONMENT-INTEGRITY class here: a tracker dropping accepted writes fails on its own toggle, never masquerading as a sync-behavior condition. `unverifiedCount` (read outage, missing accepted id) is NEVER counted — unknown ≠ loss, and the condition never fires on unknowns | `fail-on-accepted-create-loss` (`true`) | `accepted-create-loss-threshold` (`0`) — the count must EXCEED it to trigger |
 
 A disabled condition NEVER fails the step (FR-002). On failure the step exits
 non-zero and prints a one-line, screened summary naming each triggered
@@ -35,7 +36,7 @@ task-linear-sync enforcement failed — unmapped-high-confidence: 1; spec-drift:
 On success:
 
 ```
-task-linear-sync enforcement passed (unmapped-high-confidence: 0, unresolved-conflict-block: 0, spec-drift: 0, contained-zero-carrier: 0, contained-multi-carrier: 0)
+task-linear-sync enforcement passed (unmapped-high-confidence: 0, unresolved-conflict-block: 0, spec-drift: 0, contained-zero-carrier: 0, contained-multi-carrier: 0, accepted-create-loss: 0)
 ```
 
 ## Protected-branch resolution (condition b)
@@ -70,6 +71,8 @@ and belongs to the protected set.
 | `contained-threshold` | `"0"` | condition (d) threshold (count exceeds) |
 | `fail-on-contained-multi` | `"true"` | condition (e) toggle — contained multi-carrier intents gate merges by default; explicit `"false"` opts out (030 C18.3.1) |
 | `contained-multi-threshold` | `"0"` | condition (e) threshold (count exceeds) |
+| `fail-on-accepted-create-loss` | `"true"` | condition (f) toggle — tracker-accepted creates later proven absent gate merges by default (environment integrity); explicit `"false"` opts out (032 C4.1) |
+| `accepted-create-loss-threshold` | `"0"` | condition (f) threshold (count exceeds) |
 | `protected-branches` | `""` | CSV protected set; empty ⇒ `GITHUB_BASE_REF` fallback |
 | `branch` | `""` | target-branch override; empty ⇒ `GITHUB_BASE_REF` → `GITHUB_REF_NAME` |
 | `auto-build` | `"true"` | run `npm ci && npm run build` in the action dir when `dist/ci/main.js` is absent |
@@ -160,7 +163,7 @@ wrapper invokes only `check` and `plan` — there is no other command surface.
 | `GITHUB_BASE_REF` / `GITHUB_REF_NAME` | branch resolution for condition (b) |
 | `GITHUB_OUTPUT` | the wrapper's ONLY write target (step outputs) |
 | `GITHUB_WORKSPACE` | default workspace |
-| `TLS_CI_WORKSPACE`, `TLS_CI_CONFIG`, `TLS_CI_COMMAND`, `TLS_CI_REPORT`, `TLS_CI_CLI_ENTRY`, `TLS_CI_FAIL_ON_UNMAPPED`, `TLS_CI_UNMAPPED_THRESHOLD`, `TLS_CI_FAIL_ON_CONFLICTS`, `TLS_CI_FAIL_ON_DRIFT`, `TLS_CI_DRIFT_THRESHOLD`, `TLS_CI_FAIL_ON_CONTAINED`, `TLS_CI_CONTAINED_THRESHOLD`, `TLS_CI_FAIL_ON_CONTAINED_MULTI`, `TLS_CI_CONTAINED_MULTI_THRESHOLD`, `TLS_CI_PROTECTED_BRANCHES`, `TLS_CI_BRANCH` | flag fallbacks (flags win) |
+| `TLS_CI_WORKSPACE`, `TLS_CI_CONFIG`, `TLS_CI_COMMAND`, `TLS_CI_REPORT`, `TLS_CI_CLI_ENTRY`, `TLS_CI_FAIL_ON_UNMAPPED`, `TLS_CI_UNMAPPED_THRESHOLD`, `TLS_CI_FAIL_ON_CONFLICTS`, `TLS_CI_FAIL_ON_DRIFT`, `TLS_CI_DRIFT_THRESHOLD`, `TLS_CI_FAIL_ON_CONTAINED`, `TLS_CI_CONTAINED_THRESHOLD`, `TLS_CI_FAIL_ON_CONTAINED_MULTI`, `TLS_CI_CONTAINED_MULTI_THRESHOLD`, `TLS_CI_FAIL_ON_ACCEPTED_CREATE_LOSS`, `TLS_CI_ACCEPTED_CREATE_LOSS_THRESHOLD`, `TLS_CI_PROTECTED_BRANCHES`, `TLS_CI_BRANCH` | flag fallbacks (flags win) |
 
 ## Embedding
 

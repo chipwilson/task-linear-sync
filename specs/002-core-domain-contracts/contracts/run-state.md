@@ -119,6 +119,42 @@ export function writeRunReports(s: StateStore, runId: string,
 export function readLastRunMarker(s: StateStore): Promise<LastRunMarker | null>;
 ```
 
+## Receipt ledger — accepted-create receipts (amendment, feature 032)
+
+`src/state/receipts.ts` joins the lifecycle over the SAME store, placement, and
+owner-only atomic-write posture as every other state artifact. Path entry:
+`paths.receipts` → `receipts/` (rows `receipts/<intentId>.json`, one per ACCEPTED
+create response; `CreateReceipt`/`ReceiptAttestation` shapes in
+`specs/032-accepted-create-receipts/data-model.md` §1–§2).
+
+```ts
+/** Commit-gated durability: writes the acceptance row ONCE (re-writing identical
+ *  acceptance content is a no-op that NEVER clobbers `attestations`); resolves only
+ *  after the atomic rename. The commit path writes BEFORE the intent may reach
+ *  `confirmed-created` ("no record, no claim", FR-002). */
+export function writeCreateReceipt(s: StateStore, receipt: NewCreateReceipt): Promise<CreateReceipt>;
+/** Append ONE verification observation: deduped by `idempotencyKey` =
+ *  `intentId|runId|trigger` (at most once per row — a replayed run observes without
+ *  double-counting), 1-based `seq`, `updatedAt` from the injected clock. `failureDetail`
+ *  arrives ALREADY screened (the engine screens at the source). */
+export function appendReceiptAttestation(s: StateStore, intentId: string,
+  attestation: ReceiptAttestationInput): Promise<CreateReceipt>;
+export function readReceipt(s: StateStore, intentId: string): Promise<CreateReceipt | null>;
+/** Deterministic scan order `(createdAt, intentId)` — the `listAllIntents` precedent. */
+export function listAllReceipts(s: StateStore): Promise<CreateReceipt[]>;
+/** Latest attestation outcome; empty history ⇒ `unobserved` (accepted, receipted,
+ *  never read — the crash-window posture). */
+export function latestReceiptOutcome(r: CreateReceipt): "present" | "absent" | "read-failed" | "unobserved";
+/** The pre-apply re-read set: latest outcome ∈ {absent, read-failed, unobserved}. */
+export function unresolvedReceipts(rows: readonly CreateReceipt[]): CreateReceipt[];
+```
+
+Lifecycle: rows are **NEVER deleted** by any writer, prune, or maintenance pass —
+permanent retention (research R2): the ledger is the durable evidence half of any
+loss attribution, and lane-state inspection (C1.4) must keep answering for the whole
+history. Attestation arrays only ever grow. Receipts pair 1:1 with create intents and
+join to tasks by `taskUuid` through the store alone.
+
 ## Test obligations (mapped in quickstart)
 
 - Placement across two repo fixtures (default + configured dirs): exact paths, hash naming,

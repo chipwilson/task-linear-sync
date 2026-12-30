@@ -7,6 +7,29 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+### Added
+
+- **Accepted-create receipts with absence attribution (feature 032).** A create the
+  tracker ACCEPTS is now receipted durably **before** the run may claim
+  `confirmed-created` ("no record, no claim"), and the run reads the accepted id back
+  immediately (≤ 1 targeted read per receipt; a later run's pre-apply pass re-reads
+  only unresolved receipts). Three honest outcomes: `present` (closed — an
+  absent ⇒ present turn records the informational `create-delayed-visibility`
+  marker), `absent` (the server accepted the write and the tracker lost it — a
+  LOSS, reported once per run with the full growing attestation trail), and
+  `read-failed` (unknown — `create-unverified`: never counted as loss, never
+  blamed, never degrades). New run-report projection `acceptedCreateLosses`
+  (amendment A-032-1; ABSENT, never empty, on untouched runs) pairs BOTH evidence
+  halves; CI gains condition (f) `accepted-create-loss` counting exactly the loss
+  entries (default on, threshold 0). A run that cannot write its receipt leaves the
+  intent `indeterminate` UNCLASSIFIED — permanent containment; a receipted accepted
+  create is NEVER re-created or re-dispatched, even when the tracker lost the
+  issue. Losses degrade through the existing exit 9 — **no new exit code**. The
+  durable ledger lives at `receipts/<intentId>.json` and its rows are never
+  deleted. Details: [docs/engine.md](docs/engine.md),
+  [docs/ci-enforcement.md](docs/ci-enforcement.md), and
+  [docs/contract-amendments.md](docs/contract-amendments.md) (A-032-1).
+
 ### Support policy
 
 - **Runtime floor: Node.js 20 → 22 (feature 033).** `engines.node` is now

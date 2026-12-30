@@ -5,4 +5,5 @@ export * from "./paths.js";
 export * from "./lock.js";
 export * from "./manifest.js";
 export * from "./intent.js";
+export * from "./receipts.js";
 export * from "./marker.js";

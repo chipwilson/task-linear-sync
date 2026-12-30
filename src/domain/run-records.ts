@@ -395,6 +395,89 @@ export interface CreateIntent {
   readonly containment?: ContainmentEvidence;
 }
 
+/**
+ * 032 (contracts/create-receipt-ledger.md C1, data-model §1) — the durable acceptance
+ * evidence for ONE accepted create response. Written by the create-success commit path
+ * ONLY (adoption paths have no create response, so no receipt — C1.3): the receipt is
+ * part of the commit gate, an intent reaches `confirmed-created` through the create path
+ * only AFTER this row is durable ("no record, no claim", C1.2). Rows live at
+ * `receipts/<intentId>.json` in the same lane-state root as the intent ledger, are
+ * NEVER deleted, and the acceptance block is written once and never re-pointed.
+ */
+export interface CreateReceipt {
+  /** Receipt-row version (rows are new in 032). */
+  readonly schemaVersion: 1;
+  /** Row key; pairs 1:1 with the create intent that rode the dispatch. */
+  readonly intentId: string;
+  /** Run that received the accepted response (per-run attribution). */
+  readonly runId: string;
+  /** Durable task identity (lane-state inspection index, C1.4). */
+  readonly taskUuid: string;
+  readonly planId: string;
+  // --- server-returned acceptance evidence (exactly what the response carried) ---
+  /** view.id; ABSENT only when the response lacked it (→ the receipt resolves unverified, C1.3.2). */
+  readonly issueId?: string;
+  /** view.key — the human identifier (e.g. "ABC-123"); honest-optional like `issueId`. */
+  readonly issueKey?: string;
+  /** ISO-8601 server timestamp from the response (`view.updatedAt`) — never a fabricated createdAt (research R7). */
+  readonly serverObservedAt?: string;
+  // --- local commit-path observations (injected clock) ---
+  /** ISO-8601, injected clock — immediately before the create dispatch. */
+  readonly requestedAt: string;
+  /** ISO-8601, injected clock — immediately after the success return. */
+  readonly respondedAt: string;
+  // --- dispatch coordinates ---
+  /** Position in the run's mutation emission order. */
+  readonly stepIndex: number;
+  /** Intent-chain dispatch ordinal: 1 fresh, 2 guarded (027), retry-cycle n+1 (029/030). */
+  readonly attempt: number;
+  readonly targetTeamKey: string;
+  readonly targetProject: string;
+  /** Append-only verification history: arrays only grow (C1.1.3); `seq` is 1-based append order. */
+  readonly attestations: readonly ReceiptAttestation[];
+  /** ISO-8601, injected clock (row written; scan sort key). */
+  readonly createdAt: string;
+  /** ISO-8601, injected clock (last attestation append). */
+  readonly updatedAt: string;
+}
+
+/**
+ * 032 (data-model §2) — one dated verification observation of a receipt's accepted id.
+ * The evidence pairing (`absent` attestation + durable receipt) is the ONLY surface
+ * permitted to attribute loss to the server (C2.2.1); a failed read is `read-failed`,
+ * never recorded as absence (C2.1.2). `idempotencyKey`
+ * (`<intentId>|<runId>|<trigger>`) appears at most once per row, so a resumed or
+ * replayed run observes without double-counting (C1.1.3).
+ */
+export interface ReceiptAttestation {
+  /** 1-based append order within `attestations`. */
+  readonly seq: number;
+  /** ISO-8601, injected clock — the read timestamp. */
+  readonly observedAt: string;
+  /** Observing run (per-run attribution). */
+  readonly runId: string;
+  readonly trigger: "same-run-readback" | "later-run-reread";
+  readonly outcome: "present" | "absent" | "read-failed";
+  /** Absence attestation (successful read, no issue for the accepted id); present ⇔ outcome === "absent". */
+  readonly notFound?: true;
+  /** READ FAILED only: sanitized + screened transport/query detail; present ⇔ outcome === "read-failed". */
+  readonly failureDetail?: string;
+  /** Informational reclassification marker (C2.2.3, data-model §2); present ⇔ this observation turned a PREVIOUS latest-outcome "absent" into "present" (eventual-consistency class, `create-delayed-visibility`). */
+  readonly delayedVisibility?: true;
+  /** `${intentId}|${runId}|${trigger}` — replay-stable, at most once per row. */
+  readonly idempotencyKey: string;
+}
+
+/** The latest recorded verification outcome of a receipt (data-model §2); empty history ⇒ `unobserved` (accepted, receipted, never read back). */
+export type ReceiptOutcome = "present" | "absent" | "read-failed" | "unobserved";
+
+/** Receipts whose latest outcome is one of these join every later run's pre-apply re-read set (C2.3.1). */
+export const UNRESOLVED_RECEIPT_OUTCOMES: readonly Exclude<ReceiptOutcome, "present">[] = [
+  "absent",
+  "read-failed",
+  "unobserved",
+];
+
 /** Dedup-queue record (behavior 010; single deduplicated record, 001 R13 thresholds). */
 export interface PendingJob {
   /** ISO-8601, injected clock. */

@@ -118,13 +118,14 @@ test("(d) payload BYTE-STABLE on existing lanes: legacy settings objects and (d)
   );
 });
 
-test("(e) stable order: (a)(b)(c)(d)(e) — CONDITION_IDS and triggered agree", () => {
+test("(e) stable order: (a)(b)(c)(d)(e)(f) — CONDITION_IDS and triggered agree", () => {
   assert.deepEqual(CONDITION_IDS, [
     "unmapped-high-confidence",
     "unresolved-conflict-block",
     "spec-drift",
     "contained-zero-carrier",
     "contained-multi-carrier",
+    "accepted-create-loss",
   ]);
   const all: ParsedReport = {
     planId: "a".repeat(64),

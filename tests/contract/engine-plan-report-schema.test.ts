@@ -393,3 +393,43 @@ test("engine-plan-report-schema — a contained multi-carrier report validates w
     await w.dispose();
   }
 });
+
+// ── T009 (feature 032, amendment A-032-1) — an engine-run LOSS report validates ──────
+
+test("engine-plan-report-schema — 032: an accepted-create-loss run report validates against the amended schema (present shape)", async () => {
+  const w = await buildWorld("accepted-create-lost");
+  try {
+    let acceptedId: string | null = null;
+    let hidden = false;
+    const base = w.port;
+    const port = {
+      ...base,
+      async createIssue(input: import("task-linear-sync/ports").CreateIssueInput) {
+        const v = await base.createIssue(input);
+        acceptedId = v.id;
+        return v;
+      },
+      async getIssue(id: string) {
+        if (!hidden && acceptedId !== null && id === acceptedId) {
+          hidden = true;
+          w.fake.world.issues.delete(id);
+        }
+        return base.getIssue(id);
+      },
+    };
+    const engine = createSyncEngine({ ...w.deps, port }, { keyProvider: w.keyProvider });
+    const plan = await engine.buildSyncPlan({ repositoryRoot: w.repositoryRoot });
+    await engine.applySyncPlan(plan, {
+      applyFlag: true,
+      confirmationKey: w.config.confirmationKey,
+      acceptLowConfidence: plan.lowConfidencePresent,
+    });
+    const docs = validateAllReports(w, "accepted-create-loss");
+    const withLoss = docs.filter((d) => d["acceptedCreateLosses"] !== undefined);
+    assert.equal(withLoss.length, 1, "the loss run's report carries the amended projection");
+    const projection = withLoss[0]!["acceptedCreateLosses"] as { count: number; entries: unknown[] };
+    assert.equal(projection.count, 1, "and it validated WITH entries — the A-032-1 present shape is engine-produced");
+  } finally {
+    await w.dispose();
+  }
+});

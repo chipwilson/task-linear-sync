@@ -38,6 +38,8 @@ const FLAG_NAMES: readonly string[] = [
   "contained-threshold",
   "fail-on-contained-multi",
   "contained-multi-threshold",
+  "fail-on-accepted-create-loss",
+  "accepted-create-loss-threshold",
   "protected-branches",
   "branch",
 ];

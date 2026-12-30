@@ -140,3 +140,63 @@ test("read-only lanes never emit 9 — plan succeeds, check keeps its own findin
     await w.dispose();
   }
 });
+
+// ── T035 (feature 032) — the accepted-create loss lane exits 9; the unknown lane does not ──
+
+test("exit 9 (032) — an accepted-then-absent create exits RUN_DEGRADED with counters and report paths intact", async () => {
+  const w = await buildCliWorld(engineWorldDir("accepted-create-lost"));
+  try {
+    let acceptedId: string | null = null;
+    let hidden = false;
+    const lossPort: LinearPort = {
+      ...w.port,
+      async createIssue(input: CreateIssueInput) {
+        const v = await w.port.createIssue(input);
+        acceptedId = v.id;
+        return v;
+      },
+      async getIssue(id: string) {
+        if (!hidden && acceptedId !== null && id === acceptedId) {
+          hidden = true;
+          w.world.fake.world.issues.delete(id);
+        }
+        return w.port.getIssue(id);
+      },
+    };
+    const planId = await planOrThrow(w);
+    const { cliContext, stdout, stderr } = w.createContext({ makePort: () => lossPort });
+    const outcome = await runCli(
+      ["sync", w.repositoryRoot, "--plan", planId, "--apply", "--confirm", "ACME", "--accept-low-confidence"],
+      cliContext,
+    );
+    assert.equal(outcome.exitCode, ExitCode.RUN_DEGRADED, stderr.join("\n"));
+    assert.ok(stdout.some((l) => l.startsWith("applied run")), "the run line still prints");
+    assert.ok(stdout.filter((l) => l.startsWith("report ")).length >= 2, "report paths still print");
+  } finally {
+    await w.dispose();
+  }
+});
+
+test("exit 0 (032) — a total read outage leaves the creates applied and the run UNDEGRADED (unknown ≠ loss)", async () => {
+  const w = await buildCliWorld(engineWorldDir("read-outage-readback"));
+  try {
+    let reads = 0;
+    const outagePort: LinearPort = {
+      ...w.port,
+      async getIssue(id: string) {
+        reads += 1;
+        throw new Error(`injected total outage on read ${String(reads)} for ${id}`);
+      },
+    };
+    const planId = await planOrThrow(w);
+    const { cliContext, stdout, stderr } = w.createContext({ makePort: () => outagePort });
+    const outcome = await runCli(
+      ["sync", w.repositoryRoot, "--plan", planId, "--apply", "--confirm", "ACME", "--accept-low-confidence"],
+      cliContext,
+    );
+    assert.equal(outcome.exitCode, ExitCode.SUCCESS, stderr.join("\n"));
+    assert.ok(stdout.some((l) => l.startsWith("applied run")), "the accepted creates landed");
+  } finally {
+    await w.dispose();
+  }
+});
