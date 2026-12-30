@@ -7,6 +7,19 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+### Support policy
+
+- **Runtime floor: Node.js 20 → 22 (feature 032).** `engines.node` is now
+  `">=22.0.0"` — an open floor, not a ceiling: installs on 22.x ("Jod"), 24.x
+  ("Krypton"), 26.x ("Lithium"), and every future line ≥ 22 keep working; Node
+  < 22 is refused at install time with `EBADENGINE` naming `">=22.0.0"` (Node
+  20 "Iron" reached end of life on 2026-03-24). CI validates on exactly the
+  three non-EOL LTS lines (22.x / 24.x / 26.x), all merge-blocking; the
+  release rehearsal mirrors the publisher runtime. Per
+  [docs/versioning.md](docs/versioning.md#runtime-support-policy), raising the
+  floor is not a breaking change for consumers on supported runtimes. This is
+  a support-policy change, not a release: no version bump accompanies it.
+
 ## [0.13.1] - 2026-12-05
 
 Feature 030 — **match honesty: identity-gated pairing and honest multi-carrier

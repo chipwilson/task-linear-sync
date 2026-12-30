@@ -45,7 +45,7 @@ a file and never echoing it into any output.
   zero-carrier creates (029), healing (027), and bounded re-ambiguity
   containment (028); every release ships its own section in
   [CHANGELOG.md](CHANGELOG.md).
-- **Requires** Node 20 or newer wherever the tool runs; nothing else to install.
+- **Requires** Node 22 or newer wherever the tool runs; nothing else to install.
 
 > **Consumers, start here.** Install the CLI, install its git hooks, and read
 > the SDD-framework guide below — no library code required.

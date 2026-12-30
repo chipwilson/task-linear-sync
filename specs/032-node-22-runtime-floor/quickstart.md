@@ -116,3 +116,6 @@ Report (per the amendment procedure the SIR is scratch and does not remain in th
     consumer's choice, research R3). ✅ US2 scenario 2
 - **Matrix-leg acceptance (positive half)**: automated by CI — `npm ci` + full gates on each of
   22.x/24.x/26.x (§1); local leg 22.x additionally proven by T001/T022 runs.
+- **T020 (2026-12-30)**: `git diff --name-only main -- docs/validation-002.md tests/fixtures
+  action.yml .github/workflows/release.yml` → **empty**; historical records, frozen fixtures,
+  `action.yml`, and `release.yml` are byte-identical to `main` (FR-011). ✅

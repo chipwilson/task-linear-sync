@@ -140,3 +140,71 @@ test("runtime-support-policy: every workflow node-version pin is an even-major L
     assert.ok(major >= 22 && major % 2 === 0, `${file}: pin "${pin}" must be an even-major line >= 22 (no EOL, no Current)`);
   }
 });
+
+// --- RC-005 (US4): the scoped stale-floor grep guard. ACTIVE-declaration files
+//     only — historical validation records, prior CHANGELOG entries, frozen
+//     fixtures, and archived specs are out of scope by construction (and MUST
+//     NOT be edited to satisfy this rule). T014.
+test("runtime-support-policy: no active-declaration file still asserts the retired Node 20 floor (RC-005/SC-003)", () => {
+  const activeFiles = [
+    "package.json",
+    "package-lock.json",
+    "README.md",
+    "action.yml",
+    join(".github", "workflows", "ci.yml"),
+    join(".github", "workflows", "release.yml"),
+    join("docs", "ci-enforcement.md"),
+    join("scripts", "verify-package.mjs"),
+  ];
+  const stale = /node ?20|>=20|node-version: ?20/i;
+  for (const rel of activeFiles) {
+    const text = readFileSync(join(pkgRoot, rel), "utf8");
+    const hits = text.split("\n").map((l, i): [number, string] => [i + 1, l]).filter(([, l]) => stale.test(l));
+    assert.deepEqual(hits, [], `${rel} must contain no retired-floor token (RC-005): ${JSON.stringify(hits)}`);
+  }
+});
+
+// --- RC-006 (US4): README + the README shipped in the tarball carry the
+//     identical prerequisite statement. T014.
+test("runtime-support-policy: README (repo and packed) states \"Requires Node 22 or newer\" (RC-006/FR-006)", () => {
+  const readme = readFileSync(join(pkgRoot, "README.md"), "utf8");
+  // The house convention bolds the lead-in ("**Requires**"); allow the markers.
+  assert.ok(/Requires\*{0,2} Node 22 or newer/.test(readme), "README prerequisite wording (FR-006)");
+  assert.ok(!/Requires\*{0,2} Node 20/i.test(readme), "README must not claim Node 20 support");
+  const packedReadme = sh("tar", ["-xzOf", npmPackTarball(), "package/README.md"]).stdout;
+  assert.ok(/Requires\*{0,2} Node 22 or newer/.test(packedReadme), "tarball README carries identical wording");
+});
+
+// --- RC-007 (US4): the CI-enforcement guide's example workflow demonstrates the
+//     supported matrix, not a retired single pin. T014.
+test("runtime-support-policy: docs/ci-enforcement.md example demonstrates the 22/24/26 matrix (RC-007/FR-007)", () => {
+  const doc = readFileSync(join(pkgRoot, "docs", "ci-enforcement.md"), "utf8");
+  assert.match(doc, /node-version:\s*\[\s*"22\.x",\s*"24\.x",\s*"26\.x"\s*\]/, "example shows the supported matrix");
+  assert.ok(!/node-version:\s*20\b/.test(doc), "no retired node-version: 20 pin in the example");
+});
+
+// --- RC-008 (US4): docs/versioning.md states the runtime support policy: all
+//     three clauses + the floor. T014.
+test("runtime-support-policy: docs/versioning.md carries the runtime support policy (RC-008/FR-008)", () => {
+  const doc = readFileSync(join(pkgRoot, "docs", "versioning.md"), "utf8");
+  const start = doc.indexOf("\n## Runtime support policy\n");
+  assert.ok(start >= 0, "docs/versioning.md must contain a '## Runtime support policy' section");
+  const body = doc.slice(start + 1).split("\n## ")[0] ?? "";
+  const flat = body.replace(/\s+/g, " ");
+  assert.match(flat, /all non-EOL Node\.?j?s? LTS lines/i, "clause (a): support equals all non-EOL LTS lines");
+  assert.match(flat, /regular feature change/i, "clause (b): drop at EOL via a regular feature change");
+  assert.match(flat, /not.{0,40}breaking change/i, "clause (c): raising the floor is not a breaking change");
+  assert.match(flat, /22/, "the section names floor 22");
+});
+
+// --- RC-009 (US4): CHANGELOG records the change under [Unreleased]; no release
+//     ceremony — package version stays 0.13.1. T014.
+test("runtime-support-policy: CHANGELOG [Unreleased] records the support-policy change, version unmoved (RC-009/FR-009/SC-005)", () => {
+  const changelog = readFileSync(join(pkgRoot, "CHANGELOG.md"), "utf8");
+  const start = changelog.indexOf("## [Unreleased]");
+  assert.ok(start >= 0, "[Unreleased] heading exists");
+  const body = changelog.slice(start + "## [Unreleased]".length).split("\n## [")[0] ?? "";
+  assert.match(body.replace(/\s+/g, " "), /floor.{0,40}22/, "the [Unreleased] entry names the engines floor 22");
+  const version = (JSON.parse(readFileSync(join(pkgRoot, "package.json"), "utf8")) as { version: string }).version;
+  assert.equal(version, "0.13.1", "this feature triggers no version bump (SC-005)");
+});
