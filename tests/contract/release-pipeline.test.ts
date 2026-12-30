@@ -530,7 +530,7 @@ function buildFaultTarball(label: string, world: FaultWorld = {}): string {
         name: "fake-pkg",
         version: FAKE_VERSION,
         type: "module",
-        engines: { node: ">=20.0.0" },
+        engines: { node: ">=22.0.0" },
         license: "MIT",
         bin: { "fake-pkg": "./dist/cli.js" },
         exports: { ".": { types: "./dist/index.d.ts", default: "./dist/index.js" } },

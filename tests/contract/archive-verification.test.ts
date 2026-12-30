@@ -156,7 +156,7 @@ test("T013: published-manifest posture (FR-011) on the REAL packed manifest", ()
     exports: Record<string, Record<string, string>>;
   };
   assert.equal(packed.type, "module");
-  assert.equal(packed.engines.node, ">=20.0.0");
+  assert.equal(packed.engines.node, ">=22.0.0");
   assert.equal(packed.license, "MIT");
   assert.ok(Object.values(packed.bin).every((p) => p.startsWith("./dist/")), "bin points into dist");
   const deps = Object.keys(packed.dependencies ?? {});
@@ -217,7 +217,7 @@ function buildFakeTarball(label: string, world: FakeWorld = {}): string {
     name: "fake-pkg",
     version,
     type: "module",
-    engines: { node: ">=20.0.0" },
+    engines: { node: ">=22.0.0" },
     license: "MIT",
     bin: { "fake-pkg": "./dist/cli.js" },
     exports: { ".": { types: "./dist/index.d.ts", default: "./dist/index.js" } },
