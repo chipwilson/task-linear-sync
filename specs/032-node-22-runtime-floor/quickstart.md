@@ -1,0 +1,99 @@
+# Quickstart: Validating the Node 22 Runtime Support Floor
+
+**Plan**: [plan.md](plan.md) | **Contract**: [contracts/runtime-support-policy.md](contracts/runtime-support-policy.md)
+
+Runnable validation scenarios that exercise every success criterion (SC-001..SC-006). Rules RC-nnn
+referenced below are defined in the contract document.
+
+## Prerequisites
+
+- Node.js 22.x, 24.x, and 26.x available locally (e.g. via `nvm install 22 24 26`); Node 20.x
+  additionally for the refusal scenario (SC-002).
+- npm as bundled with each runtime (npm ≥ 7 supports `--engine-strict`).
+- One-time maintainer step (SC-001, outside the repo): in GitHub branch protection, mark the three
+  `validate (22.x / 24.x / 26.x)` matrix checks + `release-dry-run` as required.
+
+## 1. Full gate suite on each supported line (SC-001, SC-006 — RC-011)
+
+```bash
+for v in 22 24 26; do
+  nvm use $v
+  npm ci
+  npm run lint && npm run build && npm run typecheck
+  npm test          # coverage thresholds 80/70/80 enforce on EVERY leg now
+done
+```
+
+**Expected**: install + gates green on all three lines; no "supports no coverage thresholds"
+fallback message anywhere (every ≥22 runtime enforces the gate — FR-012).
+
+## 2. Install-time refusal on the EOL runtime (SC-002 — RC-001, RC-011)
+
+```bash
+nvm use 20
+npm pack                                    # produces task-linear-sync-0.13.1.tgz
+cd "$(mktemp -d)" && npm init -y >/dev/null
+npm install --engine-strict /path/to/task-linear-sync-0.13.1.tgz   # expected: FAIL
+npm install /path/to/task-linear-sync-0.13.1.tgz                   # expected: WARN
+```
+
+**Expected**: with `--engine-strict`, nonzero exit and an `EBADENGINE` error naming
+`">=22.0.0"` and the running v20 version, before any tool code runs; without it, the same
+EBADENGINE details surface as a warning and the install completes (enforcement posture is the
+consumer's choice — research R3).
+
+## 3. Stale-floor grep guard (SC-003 — RC-005)
+
+```bash
+grep -rniE "node ?20|>=20|node-version: ?20" \
+  package.json package-lock.json README.md action.yml \
+  .github/workflows/*.yml docs/ci-enforcement.md scripts/verify-package.mjs
+# must print nothing; then show the exempt historical trail is untouched:
+git diff --name-only HEAD -- docs/validation-002.md tests/fixtures | grep . && echo "VIOLATION" || echo "history untouched"
+```
+
+**Expected**: zero matches in active-declaration files; remaining repo-wide mentions live only in
+historical validation records, prior CHANGELOG entries, frozen fixtures, and archived specs.
+
+## 4. Contract suite (SC-004, SC-005 — RC-001..RC-010)
+
+```bash
+nvm use 22
+node scripts/run-tests.mjs --tier contract
+```
+
+**Expected**: green, including the new `runtime-support-policy.test.ts` (policy agreement across
+manifest / lockfile / workflows / README / packed README / ci-enforcement example / versioning
+section / CHANGELOG `[Unreleased]` entry / self-check floor assertions) and the updated
+`archive-verification` and `release-pipeline` assertions (dry-run leg pinned `"24.x"`).
+
+## 5. Published surfaces smoke on each line (SC-001 — RC-011)
+
+```bash
+for v in 22 24 26; do
+  nvm use $v
+  node dist/cli/main.js --version          # CLI surface
+  node dist/cli/main.js inventory --help   # read-only command surface
+  node dist/ci/main.js --help              # CI-mode surface
+done
+```
+
+**Expected**: identical behavior on all three lines (the matrix already runs the full suite per
+leg; this is the quick human smoke of every published entry point).
+
+## 6. Release-free record (SC-005 — RC-009)
+
+```bash
+node -p "require('./package.json').version"   # expect 0.13.1 (unchanged)
+sed -n '/## \[Unreleased\]/,/## \[0.13.1\]/p' CHANGELOG.md | grep -i "floor 22"
+```
+
+**Expected**: version byte-unchanged; the support-policy entry sits under `[Unreleased]` only —
+no new version heading, no tag, no publish (the release rehearsal job still publishes nothing,
+now on the 24.x publisher-mirror leg).
+
+## 7. Governance alignment (FR-013)
+
+Confirm `.specify/memory/constitution.md` "Technology stack" reads "Node.js engine constraint
+≥ 22.0.0", its version line shows the PATCH amendment, and the PR body carries the Sync Impact
+Report (per the amendment procedure the SIR is scratch and does not remain in the committed file).
