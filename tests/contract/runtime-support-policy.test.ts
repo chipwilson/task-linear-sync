@@ -102,3 +102,41 @@ function sh(cmd: string, args: string[]): { stdout: string; status: number } {
   assert.equal(r.status, 0, `${cmd} ${args.join(" ")} failed: ${r.stderr}`);
   return { stdout: r.stdout, status: r.status ?? 0 };
 }
+
+// --- RC-003 (US3): the validate job's matrix is exactly the supported LTS legs
+//     with fail-fast disabled so every leg reports a verdict. T009.
+test("runtime-support-policy: ci.yml validate matrix is exactly 22.x/24.x/26.x with fail-fast false (RC-003/FR-004)", () => {
+  const ci = readFileSync(join(pkgRoot, ".github", "workflows", "ci.yml"), "utf8");
+  const validate = ci.slice(ci.indexOf("  validate:"), ci.indexOf("  release-dry-run:"));
+  assert.ok(validate.length > 0, "validate job exists");
+  const m = /node-version:\s*\[([^\]]*)\]/.exec(validate);
+  assert.ok(m, "validate job declares a node-version matrix array");
+  const legs = m[1].split(",").map((s) => s.trim().replace(/^["']|["']$/g, ""));
+  assert.deepEqual([...legs].sort(), [...SUPPORTED].sort(), "matrix legs must equal the supported LTS lines");
+  assert.match(validate, /fail-fast:\s*false/, "fail-fast: false so every leg reports its verdict");
+});
+
+// --- RC-004 (US3): every node-version pin in every workflow names an even-major
+//     LTS line >= 22 — no EOL runtime, no Current/odd line, no alpha. T009.
+test("runtime-support-policy: every workflow node-version pin is an even-major LTS line >= 22 (RC-004/FR-005)", () => {
+  const wfDir = join(pkgRoot, ".github", "workflows");
+  const pins: Array<{ file: string; pin: string }> = [];
+  for (const file of ["ci.yml", "release.yml"]) {
+    const text = readFileSync(join(wfDir, file), "utf8");
+    for (const line of text.split("\n")) {
+      if (!line.includes("node-version:")) continue;
+      // Quoted scalars and array entries ("22.x"); bare scalars (node-version: 20);
+      // matrix expressions (${{ ... }}) are indirect and checked via RC-003.
+      const quoted = [...line.matchAll(/"(\d+\.x)"/g)].map((m) => m[1]);
+      const bare = [...line.matchAll(/node-version:\s*(\d+)(?=\s|#|$)/g)].map((m) => `${m[1]}.x`);
+      for (const pin of [...quoted, ...bare]) pins.push({ file, pin });
+    }
+  }
+  assert.ok(pins.length >= 4, `expected matrix legs + job pins to be discovered, found: ${JSON.stringify(pins)}`);
+  for (const { file, pin } of pins) {
+    const m = /^(\d+)\.x$/.exec(pin);
+    assert.ok(m, `${file}: pin "${pin}" must be a "<major>.x" LTS line (no alpha, no exact pin)`);
+    const major = Number(m[1]);
+    assert.ok(major >= 22 && major % 2 === 0, `${file}: pin "${pin}" must be an even-major line >= 22 (no EOL, no Current)`);
+  }
+});
