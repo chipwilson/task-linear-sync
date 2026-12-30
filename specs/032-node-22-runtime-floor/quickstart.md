@@ -97,3 +97,18 @@ now on the 24.x publisher-mirror leg).
 Confirm `.specify/memory/constitution.md` "Technology stack" reads "Node.js engine constraint
 ≥ 22.0.0", its version line shows the PATCH amendment, and the PR body carries the Sync Impact
 Report (per the amendment procedure the SIR is scratch and does not remain in the committed file).
+
+## Validation evidence
+
+- **T001 (2026-12-30, Node v22.14.0 / npm 10.9.2)**: baseline before any edit — lint, build,
+  typecheck green; `npm test` **2286/2286 pass**, coverage 81.31/82.69/81.90 (thresholds enforced).
+- **T008 / §2 (2026-12-30, real Node v20.19.0 / npm 10.8.2 binary from nodejs.org)**:
+  `npm pack` → `task-linear-sync-0.13.1.tgz`;
+  - `npm install --engine-strict <tgz>` → **exit 1** with
+    `npm error code EBADENGINE … Required: {"node":">=22.0.0"} … Actual: {"npm":"10.8.2","node":"v20.19.0"}`
+    — refusal names the floor and the running version before any tool code runs. ✅ SC-002
+  - plain `npm install <tgz>` → exit 0 with `npm warn EBADENGINE … required: { node: '>=22.0.0' },
+    current: { node: 'v20.19.0' }` — warning carries the same details (enforcement posture is the
+    consumer's choice, research R3). ✅ US2 scenario 2
+- **Matrix-leg acceptance (positive half)**: automated by CI — `npm ci` + full gates on each of
+  22.x/24.x/26.x (§1); local leg 22.x additionally proven by T001/T022 runs.
