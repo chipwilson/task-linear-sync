@@ -51,11 +51,11 @@ smoke per line); plus the new contract tests below proving range form and agreem
 
 ### Tests for User Story 1 ⚠️ (write first, ensure they FAIL)
 
-- [ ] T005 [US1] Create `tests/contract/runtime-support-policy.test.ts` (node:test, static checks; mirrors the file style of tests/contract/versioning-policy.test.ts) implementing RC-001 — `package.json` `engines.node` is exactly the string `">=22.0.0"`, is NOT a union/ceiling form (assert no `||`, no `<`), and satisfies floor semantics for the representative set {20.19.0 → reject, 21.7.3 → reject, 22.0.0 → accept, 23.0.0 → accept, 26.4.0 → accept, 28.0.0 → accept} using a dep-free range evaluation (inline semver-major comparison, no new dependencies) — RC-001, FR-001/FR-002, data-model I3
+- [X] T005 [US1] Create `tests/contract/runtime-support-policy.test.ts` (node:test, static checks; mirrors the file style of tests/contract/versioning-policy.test.ts) implementing RC-001 — `package.json` `engines.node` is exactly the string `">=22.0.0"`, is NOT a union/ceiling form (assert no `||`, no `<`), and satisfies floor semantics for the representative set {20.19.0 → reject, 21.7.3 → reject, 22.0.0 → accept, 23.0.0 → accept, 26.4.0 → accept, 28.0.0 → accept} using a dep-free range evaluation (inline semver-major comparison, no new dependencies) — RC-001, FR-001/FR-002, data-model I3
 
 ### Implementation for User Story 1
 
-- [ ] T006 [US1] Add RC-002 lockfile-agreement test to tests/contract/runtime-support-policy.test.ts: root `packages[""].engines.node` in package-lock.json equals package.json's value (verifies T003's regeneration stays consistent)
+- [X] T006 [US1] Add RC-002 lockfile-agreement test to tests/contract/runtime-support-policy.test.ts: root `packages[""].engines.node` in package-lock.json equals package.json's value (verifies T003's regeneration stays consistent) — RC-002
 
 **Checkpoint**: Declaration + its machine guards are complete; quickstart §1 passes on all three lines.
 
@@ -70,11 +70,11 @@ or warns with the same details (off) before any tool code runs (spec US2, FR-002
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T007 [US2] Append the refusal-contract test to tests/contract/runtime-support-policy.test.ts: assert the declaration is machine-readable by npm's engines machinery by evaluating `engines.node` against the running binary's own version (spawn `npm view . engines`-free approach: read package.json and confirm the floor rejects every semver major < 22 in the RC-001 table) — the Node-20 live refusal itself is RC-011 and is verified by T008 where an EOL runtime exists
+- [X] T007 [US2] Append the refusal-contract test to tests/contract/runtime-support-policy.test.ts: assert the declaration is machine-readable by npm's engines machinery by evaluating `engines.node` against the running binary's own version (spawn `npm view . engines`-free approach: read package.json and confirm the floor rejects every semver major < 22 in the RC-001 table) — the Node-20 live refusal itself is RC-011 and is verified by T008 where an EOL runtime exists
 
 ### Implementation for User Story 2
 
-- [ ] T008 [US2] Execute and record quickstart.md §2 on an available Node 20 runtime (npm ≥ 7 `--engine-strict`): capture the EBADENGINE refusal text proving it names `>=22.0.0` and the running version; if no Node 20 is available locally, record the scenario as CI-deferred (the matrix legs prove the positive half on 22/24/26 via `npm ci` succeeding per leg) in specs/032-node-22-runtime-floor/quickstart.md under a `## Validation evidence` heading (SC-002)
+- [X] T008 [US2] Execute and record quickstart.md §2 on an available Node 20 runtime (npm ≥ 7 `--engine-strict`): capture the EBADENGINE refusal text proving it names `>=22.0.0` and the running version; if no Node 20 is available locally, record the scenario as CI-deferred (the matrix legs prove the positive half on 22/24/26 via `npm ci` succeeding per leg) in specs/032-node-22-runtime-floor/quickstart.md under a `## Validation evidence` heading (SC-002) — DONE with a real Node 20.19.0 binary: refusal + warning halves both recorded
 
 **Checkpoint**: Supported users install clean; EOL users get an early, actionable refusal.
 
