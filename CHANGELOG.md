@@ -7,8 +7,6 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
-## [Unreleased]
-
 ### Support policy
 
 - **Runtime floor: Node.js 20 → 22 (feature 032).** `engines.node` is now

@@ -120,3 +120,12 @@ Report (per the amendment procedure the SIR is scratch and does not remain in th
 - **T020 (2026-12-30)**: `git diff --name-only main -- docs/validation-002.md tests/fixtures
   action.yml .github/workflows/release.yml` → **empty**; historical records, frozen fixtures,
   `action.yml`, and `release.yml` are byte-identical to `main` (FR-011). ✅
+- **Merged-red reproduction (2026-12-30)**: `main` run 52642035620 — job `Lint, typecheck, build,
+  test (20.x)` **failure** with annotation *"Node.js 20 is deprecated … forced to run on Node.js
+  24"* (Actions runner deprecation), and `fail-fast` cancelled the healthy `24.x` leg. Confirms
+  SC-001's "deprecated-runner failure gone": this PR drops the EOL leg and sets `fail-fast: false`.
+- **Branch rebase (2026-12-30)**: `origin/main` advanced to 0.14.0 (PR #53) mid-feature; the
+  branch merged it. `package.json` auto-merged (version 0.14.0 + floor 22.0.0); CHANGELOG kept the
+  `[Unreleased]` entry with the new `[0.14.0]` release section below it; README kept main's 0.14.0
+  wording + this feature's "Node 22 or newer" line. `package-lock.json` refreshed to the 0.14.0
+  version (was stale at 0.6.0) while keeping engines `">=22.0.0"`.
