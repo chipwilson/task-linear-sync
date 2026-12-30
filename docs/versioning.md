@@ -20,6 +20,22 @@ The single version source is `package.json.version`; every embedded version
 (`SERVER_VERSION`, the CLI `--version` line) is derived from it at build time —
 see [release-process.md](release-process.md#publishing-steps-maintainer).
 
+## Runtime support policy
+
+Support equals all non-EOL Node.js LTS lines — and only LTS: odd-numbered
+Current lines get six months of support and are never production targets. A
+line is dropped in a regular feature change once it reaches its end of life —
+no deprecation minor, no release ceremony — and raising the engines floor is
+therefore not treated as a breaking change for consumers on supported
+runtimes (semver governs API surface, not the runtime floor; a consumer pinned
+to an EOL runtime is already outside the support envelope, and the engines
+field gives them an install-time EBADENGINE signal naming the floor instead of
+a late runtime failure). The floor is an open lower bound, never a union of
+line ranges, so every future line ≥ floor works without a change. Current
+floor: **22** (lines 22 "Jod", 24 "Krypton", 26 "Lithium" — set 2026-12-30 by
+feature 032; `docs/versioning.md` is the policy of record, and the engines
+declaration, CI matrix, and README are its mirrors).
+
 ## Surface-stability mapping
 
 Every public surface and what its `stable` status pins. The pinned scope is
