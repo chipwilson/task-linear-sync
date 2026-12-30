@@ -433,3 +433,72 @@ test("engine-plan-report-schema — 032: an accepted-create-loss run report vali
     await w.dispose();
   }
 });
+
+// ── 032 amendment A-032-2 — a receipted-duplicate run report validates ──────────────
+
+test("engine-plan-report-schema — 032 amendment: a receipted-duplicate run report validates with duplicateCarriers present (C3.7)", async () => {
+  const w = await buildWorld("carrier-attribution");
+  try {
+    const engine0 = attachEngine(w, createSyncEngine, { keyProvider: w.keyProvider });
+    const plan0 = await engine0.buildSyncPlan({ repositoryRoot: w.repositoryRoot });
+    await engine0.applySyncPlan(plan0, {
+      applyFlag: true,
+      confirmationKey: w.config.confirmationKey,
+      acceptLowConfidence: plan0.lowConfidencePresent,
+    });
+
+    const planEngine = attachEngine(w, createSyncEngine, { keyProvider: w.keyProvider });
+    const plan = await planEngine.buildSyncPlan({ repositoryRoot: w.repositoryRoot });
+    for (const n of [5, 6]) {
+      w.fake.world.issues.set(`ac000000-0000-4000-8000-0000000003${n}`, {
+        id: `ac000000-0000-4000-8000-0000000003${n}`,
+        key: `ACME-${n}`,
+        teamKey: "TEAM-A",
+        projectId: "proj-alpha",
+        title: "sync-demo: Attribute the colliding ledger",
+        description: n === 5 ? "Imported copy one — predates engine management of the project.\n" : "Imported copy two — the imported-collision twin.\n",
+        stateType: "todo",
+        updatedAt: "2026-01-01T00:00:01.000Z",
+        archived: false,
+      } as import("task-linear-sync/ports").IssueView);
+    }
+    w.clock.advanceMs(60_000);
+
+    let aliased = false;
+    const base = w.port;
+    const port: import("task-linear-sync/ports").LinearPort = {
+      ...base,
+      async createIssue(input: import("task-linear-sync/ports").CreateIssueInput) {
+        if (!aliased && String(input.title).includes("Wire intake harness")) {
+          aliased = true;
+          return { ...w.fake.world.issues.get("ac000000-0000-4000-8000-00000000035")! };
+        }
+        return base.createIssue(input);
+      },
+    };
+    const engine = createSyncEngine({ ...w.deps, port }, { keyProvider: w.keyProvider });
+    const run = await engine.applySyncPlan(plan, {
+      applyFlag: true,
+      confirmationKey: w.config.confirmationKey,
+      acceptLowConfidence: plan.lowConfidencePresent,
+    });
+    assert.equal(aliased, true, "precondition: the storm injection dispatched");
+    assert.equal(run.status, "degraded");
+
+    const docs = validateAllReports(w, "carrier-attribution");
+    const withBreakdown = docs.filter(
+      (d) => (d["acceptedCreateLosses"] as { duplicateCarriers?: unknown } | undefined)?.duplicateCarriers !== undefined,
+    );
+    assert.equal(withBreakdown.length, 1, "exactly the containment run carries the breakdown — and it VALIDATED");
+    const projection = withBreakdown[0]!["acceptedCreateLosses"] as {
+      count: number;
+      unverifiedCount: number;
+      duplicateCarriers: { count: number; receiptedCount: number; entries: Array<{ carriers: Array<{ receipted: boolean }> }> };
+    };
+    assert.equal(projection.count, 0, "the legal breakdown-only projection shape is engine-produced");
+    assert.equal(projection.duplicateCarriers.count, 2);
+    assert.equal(projection.duplicateCarriers.receiptedCount, 1, "both attributions rode the validated document");
+  } finally {
+    await w.dispose();
+  }
+});

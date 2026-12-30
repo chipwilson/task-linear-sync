@@ -50,3 +50,20 @@ condition matrix with a loss-bearing fixture report fails (f) and passes a–e;
 with `fail-on-accepted-create-loss: false` passes; default fails on the loss fixture.
 Contract: `ci-action-shape` (six conditions documented), `ci-defaults-scan` (no
 organization literals in the new input descriptions).
+
+## C4.5 Amendment (2026-12-30) — receipted-duplicate consumption
+
+1. The (f) count becomes `acceptedCreateLosses.count +
+   (acceptedCreateLosses.duplicateCarriers?.receiptedCount ?? 0)` — the report-input extractor
+   is the single reader; C4.1's "ALWAYS computed, report-driven, zero tracker calls" is
+   unchanged, and a missing projection or missing breakdown ⇒ contribution 0.
+2. Toggle / threshold / strict-exceed / summary-line postures unchanged (C4.2); the `COUNT_KEYS`
+   label stays `accepted-create-loss`.
+3. Unreceipted duplicate carriers (`count − receiptedCount`) NEVER contribute: they are the
+   environment-condition signal carried by the breakdown for report visibility and alerting, not
+   a gating input — gating on them would blame the sync for rows it provably did not create.
+4. Receipted duplicates DO gate because the durable receipt proves this run created the row
+   (duplicate-storm responsibility with the dispatch path, R12/R14). The honesty rule is intact:
+   no receipt ⇒ no breakdown ⇒ (f) input unchanged.
+5. Condition (e) is untouched: intent-level containment accounting remains orthogonal to this
+   run-level carrier attribution.

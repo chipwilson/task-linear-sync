@@ -218,3 +218,76 @@ All NEEDS CLARIFICATION resolved — none remain. Decisions cite verified code f
 - **Alternatives considered**: reusing condition (d) with a new reason class — rejected,
   conflates environment-integrity loss with containment accounting; separate action —
   rejected, one action, additive condition (constitution V).
+
+## R12 (amendment 2026-12-30) — Carrier attribution: the `receipted` join and its timing
+
+**Amended specify block (mechanism part 5)**: where the dispatch gate's carrier-uniqueness
+check observes multiple carriers for one identity, each stored carrier entry gains a derived
+field `receipted` — true when the carrier's issue id matches an accepted-create receipt of the
+CURRENT run, false otherwise; non-receipted rows are reported as external/leftover (identifier +
+observed title), never repaired and never touched.
+
+- **Decision**: `receipted` is derived AT OBSERVATION TIME from the run's own durable ledger: a
+  carrier entry gains `receipted: true` ⇔ it carries an `issueId` and a receipt row exists with
+  `runId === this run` and `issueId === carrier.issueId`. The derived value is persisted into
+  the multi-carrier containment snapshot written at that moment (`ContainmentCarrier` gains
+  `receipted?: boolean`); pre-amendment snapshots lack the key (era marker, byte-identical).
+  Both dispatch-path carrier observations are attribution sites — the pre-dispatch
+  identity-uniqueness gate (`carriersFor`) and the post-dispatch carrier-search ladder
+  (`recordMultiCarrierEvidence`) — since both are "the carrier-uniqueness check."
+- **Rationale**: "CURRENT run" scopes the join by `runId`, which receipt rows already carry
+  (R1). "The carrier's issue id" makes the durable `issueId` the join key; a carrier without an
+  `issueId` (honest-optional, 030 C17.1.1) cannot prove this run created it and falls to the
+  non-receipted side — the honest default. Persisting at observation time freezes attribution
+  while the run's receipt set is exactly this run's; re-deriving on later runs would flip
+  `true ⇒ false` (later runs carry different receipts) and rewrite frozen history (C12.1.1).
+- **Alternatives considered**: join by `issueKey` — rejected (the amendment names the issue id,
+  and a human identifier is not a durable identity); join against ALL runs' receipts — rejected
+  (the amendment says CURRENT; older-run receipts would misattribute this run's storm to a
+  predecessor, or vice versa); report-time-only derivation — rejected (later runs' reports would
+  silently re-attribute responsibility; snapshot persistence matches 030's newest-snapshot
+  governance).
+
+## R13 (amendment 2026-12-30) — The `duplicateCarriers` breakdown rides `acceptedCreateLosses`
+
+- **Decision**: the projection gains the optional key `duplicateCarriers` —
+  `{ count, receiptedCount, entries[] }`; each entry mirrors one identity observed multi-carrier
+  THIS run at the dispatch gate: `{ taskUuid, carriers: [{ issueId?, issueKey, title,
+  receipted }] }` (stable-sorted by `issueKey`). `receiptedCount ≤ count`; the unreceipted count
+  is derived (`count − receiptedCount`), never stored. Projection presence widens: present ⇔
+  ≥ 1 loss entry OR ≥ 1 unverified OR `duplicateCarriers` present; `duplicateCarriers` present ⇔
+  this run observed ≥ 1 multi-carrier identity. The `## Accepted-Create Losses` markdown section
+  renders the breakdown, naming every carrier's identifier, observed title, and attribution.
+- **Rationale**: the amendment puts the breakdown "on the same acceptedCreateLosses projection";
+  an optional key on the closed objects keeps the schema additive (A-032-1 re-amended in the
+  same governance steps). Scoping presence to THIS-run observations keeps every run that
+  observes no multi-carrier identity byte-identical (FR-015 intact); contained multi-carrier
+  runs are the scenarios the amendment deliberately touches — their reports gain the breakdown
+  (a `count: 0` + `unverifiedCount: 0` + breakdown-only projection is legal and is the ONLY new
+  presence reason).
+- **Alternatives considered**: a new top-level projection — rejected (the amendment says the
+  same projection; a second key grows the surface for nothing); the breakdown inside the 030
+  `containments` projection — rejected (intent-scoped and byte-frozen display surface, C18.1.1;
+  carrier-level attribution there breaks retained additivity for the wrong reason); storing the
+  breakdown durably — rejected (the snapshot IS the durable evidence; the breakdown is derived).
+
+## R14 (amendment 2026-12-30) — Condition (f) consumes losses + receipted duplicates
+
+- **Decision**: the (f) count becomes `acceptedCreateLosses.count +
+  (acceptedCreateLosses.duplicateCarriers?.receiptedCount ?? 0)`; toggle, threshold,
+  strict-exceed, and summary-line postures unchanged. Unreceipted duplicates NEVER enter (f) —
+  environment-condition signal carried by the breakdown for report visibility, not a gating
+  input. Condition (e) is unchanged: it counts contained multi-carrier INTENTS — orthogonal
+  units (carrier-level vs intent-level). Verdict/exit unchanged: the breakdown is not a
+  degradation source; a multi-carrier containment is already honestly degraded (030).
+- **Rationale**: "(f) consumes the receipted duplicates only" reads additively against the base
+  contract — losses remain consumed (SC-001/US1 unchanged); "only" scopes the DUPLICATE
+  contribution to the receipted side. Receipted duplicates are this run's duplicate-storm
+  responsibility (dispatch path) — a provable write-path harm belonging on the gating surface —
+  while external rows are environment noise the run must not be punished for. The honesty rule
+  carries: no proof, no consumption (no receipt ⇒ no breakdown ⇒ unchanged (f) input).
+- **Alternatives considered**: REPLACE the loss count with receipted duplicates — rejected
+  (contradicts FR-011/SC-006: a tracker dropping accepted writes MUST fail (f)); gate on ALL
+  duplicates — rejected (the amendment makes unreceipted carriers explicitly non-gating); a new
+  condition (g) — rejected (the amendment names (f); condition multiplication widens the action
+  surface with no semantic gain).

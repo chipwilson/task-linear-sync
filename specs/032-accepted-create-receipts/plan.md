@@ -119,3 +119,47 @@ tests/fixtures/engine/worlds/    # new worlds: accepted-create-lost/, delayed-vi
 ## Complexity Tracking
 
 > No violations — section unused.
+
+## Amendment (2026-12-30) — Carrier attribution (specify block, mechanism part 5)
+
+**Input**: the specify block was amended with a fifth mechanism part — carrier attribution:
+where the dispatch gate's carrier-uniqueness check observes multiple carriers for one identity,
+each stored carrier entry gains a derived `receipted` flag (matches a CURRENT-run accepted-create
+receipt ⇒ this run created it, dispatch-path responsibility; no match ⇒ external/leftover row,
+reported as such with identifier and observed title, never repaired, never touched). The
+receipted-vs-not breakdown rides the same `acceptedCreateLosses` projection, and CI condition (f)
+consumes the receipted duplicates only. This plan amendment is scoped to exactly that delta;
+everything above stands unchanged except where re-amended.
+
+**Design delta**: research R12–R14 · data-model §9 · contracts C3.7 + C4.5 · quickstart
+Scenario 8 (incl. the widened exit/(f) map).
+
+**What changes from the baseline plan**:
+
+1. `ContainmentCarrier` gains `receipted?: boolean` — derived at observation time (carrier
+   `issueId` joined against this run's receipt rows) and persisted in the multi-carrier
+   containment snapshot written then; pre-amendment snapshots are the era marker (no key,
+   byte-identical). Both carrier-observation points attribute: the pre-dispatch identity gate
+   (`carriersFor`) and the post-dispatch carrier-search ladder (`recordMultiCarrierEvidence`).
+2. `acceptedCreateLosses` gains the optional `duplicateCarriers` breakdown (counts + per-carrier
+   entries with attribution); the projection's presence rule widens — a breakdown-only
+   projection is legal (research R13).
+3. CI condition (f) counts `acceptedCreateLosses.count + duplicateCarriers.receiptedCount`;
+   unreceipted carriers are report-only environment signal (research R14).
+4. Governance: schema A-032-1 surface re-amended additively at implementation; a follow-up
+   `contract-amendments.md` ledger entry; retained contained-multi-carrier additivity fixtures
+   regenerate as a deliberate amendment act (those runs are now touched — attribution is their
+   point); every other scenario stays byte-identical.
+
+**Constitution re-check**: all gates still pass — zero new tracker mutations (attribution is a
+read-only join over durable rows; carriers are never written/repaired/touched, C3.2 frozen);
+single-action, additive-surface discipline (V); hermetic fake-port validation (VI); honesty
+discipline preserved (no proof ⇒ no attribution ⇒ no gating); no new exit code; the
+`DegradationFinding.kind` enum stays frozen; the 030 containment vocabulary and intent-level
+condition (e) are untouched.
+
+**Complexity tracking**: still no violations — no new store, exit code, condition, or port
+surface; attribution is derived data riding the existing ledger and the existing projection.
+
+**Tasks**: the implementation-task delta is deferred to `/speckit.tasks` (T037+); `tasks.md`
+remains the completed 36-task ledger for the base feature until then.

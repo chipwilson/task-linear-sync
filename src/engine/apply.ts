@@ -185,6 +185,7 @@ import {
   writeRunReportWithMarker,
   type AcceptedCreateLossEntry,
   type AcceptedCreateLosses,
+  type DuplicateCarriers,
   type PlanReportAssertion,
   type ReconciliationEntry,
   type RunDegradations,
@@ -311,6 +312,13 @@ interface RunContext {
    * persisted as a run structure — the durable copy is the receipt ledger itself.
    */
   receiptsWritten: CreateReceipt[];
+  /**
+   * 032 amendment (C3.7, research R13) — identities this run's dispatch-gate
+   * carrier-uniqueness check observed multi-carrier, with each carrier's attribution
+   * derived AT OBSERVATION time (R12) and mirrored by the persisted snapshot. Drives the
+   * `duplicateCarriers` breakdown on the run report; empty on every untouched lane.
+   */
+  duplicateCarrierObservations: Array<{ taskUuid: string; carriers: ContainmentCarrier[] }>;
   /**
    * 032 data-model §1 — taskUuid → position in this run's mutation emission order, the
    * receipt's `stepIndex` (batch position). Never persisted as a run structure.
@@ -522,6 +530,7 @@ async function runUnderLock(
     retryCycles: new Map(),
     gate,
     receiptsWritten: [],
+    duplicateCarrierObservations: [],
     emissionIndexOf,
   };
   const ledger = buildLedger(planned.ops);
@@ -550,9 +559,22 @@ async function runUnderLock(
   // single source of truth, the `collectRunContainments` posture): observations that
   // carry THIS run's id. ABSENT (not empty) when this run observed neither loss nor
   // unknown — untouched scenarios stay byte-identical (FR-015).
-  const acceptedCreateLosses = context.aborted
+  let acceptedCreateLosses = context.aborted
     ? undefined
     : await acceptedCreateLossesProjection(deps.state, runId);
+  // 032 amendment (C3.7/R13) — the `duplicateCarriers` breakdown rides the SAME
+  // projection; its presence widens the projection-presence rule (a breakdown-only
+  // projection is legal). The verdict stays untouched by it (C3.7.5) — a multi-carrier
+  // containment already degrades the run honestly (030), and the breakdown adds no count.
+  if (!context.aborted) {
+    const duplicateCarriers = deriveDuplicateCarriers(context);
+    if (duplicateCarriers !== undefined) {
+      acceptedCreateLosses = {
+        ...(acceptedCreateLosses ?? { count: 0, unverifiedCount: 0, entries: [] }),
+        duplicateCarriers,
+      };
+    }
+  }
 
   const reportPaths = await writeRunReport(context, acceptedCreateLosses);
   // 025 T024 (data-model §4; contracts/run-verdict-and-exit.md C1) — the engine owns the
@@ -1180,7 +1202,23 @@ async function recordMultiCarrierEvidence(
   observed: readonly ObservedCarrier[],
 ): Promise<void> {
   if (observed.length === 0) return;
-  const evidence = buildContainmentBlock(context, flow, row, "multi-carrier", sortCarriers(observed));
+  // 032 amendment (C3.7, research R12) — carrier attribution derived AT OBSERVATION TIME:
+  // a carrier whose durable `issueId` matches an accepted-create receipt THIS run wrote
+  // (up to this moment) is one this run created — duplicate-storm responsibility with the
+  // dispatch path. Everything else is external/leftover (no `issueId` ⇒ no proof ⇒ false,
+  // honest default). The derived value rides the persisted snapshot (frozen attribution —
+  // later runs never re-derive); carriers are NEVER repaired or touched (C3.2 stays frozen).
+  const receiptedIds = new Set(
+    context.receiptsWritten.flatMap((r) => (r.issueId !== undefined ? [r.issueId] : [])),
+  );
+  const carriers = sortCarriers(observed).map((c) => ({
+    ...c,
+    receipted: c.issueId !== undefined && receiptedIds.has(c.issueId),
+  }));
+  if (carriers.length >= 2) {
+    context.duplicateCarrierObservations.push({ taskUuid: flow.task.stableUuid, carriers });
+  }
+  const evidence = buildContainmentBlock(context, flow, row, "multi-carrier", carriers);
   await recordReAmbiguityObservation(context.deps.state, row.intentId, {
     runId: context.runId,
     observationKind: "multicarrier-terminal-evidence",
@@ -3648,6 +3686,33 @@ export async function acceptedCreateLossesProjection(
   return { count: entries.length, unverifiedCount, entries };
 }
 
+/**
+ * 032 amendment (C3.7, research R13) — assemble the carrier-attribution breakdown from
+ * THIS run's gate observations (values derived at observation time, R12 — never
+ * re-derived here). ABSENT (undefined) when the run observed no multi-carrier identity;
+ * `count` = total carrier rows, `receiptedCount` = receipted subset; the unreceipted
+ * count is derived downstream, never stored.
+ */
+function deriveDuplicateCarriers(context: RunContext): DuplicateCarriers | undefined {
+  const observations = context.duplicateCarrierObservations;
+  if (observations.length === 0) return undefined;
+  const entries = observations.map((o) => ({
+    taskUuid: o.taskUuid,
+    carriers: o.carriers.map((c) => ({
+      ...(c.issueId !== undefined ? { issueId: c.issueId } : {}),
+      issueKey: c.issueKey,
+      title: c.title,
+      receipted: c.receipted === true,
+    })),
+  }));
+  const count = entries.reduce((n, e) => n + e.carriers.length, 0);
+  const receiptedCount = entries.reduce(
+    (n, e) => n + e.carriers.filter((c) => c.receipted).length,
+    0,
+  );
+  return { count, receiptedCount, entries };
+}
+
 async function writeRunReport(
   context: RunContext,
   acceptedCreateLosses: AcceptedCreateLosses | undefined,
@@ -3880,6 +3945,25 @@ function renderRunMarkdown(
       lines.push(
         `- ${String(report.acceptedCreateLosses.unverifiedCount)} accepted create(s) could not be verified (read failure or missing accepted id) — unknown, no blame attributed (\`create-unverified\`)`,
       );
+    }
+    // 032 amendment C3.7.4 — the breakdown renders when present: every carrier named with
+    // its identifier, observed title, and attribution.
+    if (report.acceptedCreateLosses.duplicateCarriers !== undefined) {
+      const d = report.acceptedCreateLosses.duplicateCarriers;
+      lines.push(
+        `- duplicate-carrier attribution — ${String(d.receiptedCount)} of ${String(d.count)} carriers match THIS run's accepted-create receipts; receipted duplicates gate CI condition (f), unreceipted carriers are an environment-condition signal (\`duplicateCarriers\`)`,
+      );
+      for (const e of d.entries) {
+        for (const c of e.carriers) {
+          lines.push(
+            `  - \`${e.taskUuid}\` — \`${c.issueKey}\` (\`${c.issueId ?? "?"}\`) — "${c.title}" — ${
+              c.receipted
+                ? "created by this run — dispatch-path responsibility"
+                : "external or predates this run — reported as-is, never repaired"
+            }`,
+          );
+        }
+      }
     }
   }
   lines.push("", "## Security assertions", "");

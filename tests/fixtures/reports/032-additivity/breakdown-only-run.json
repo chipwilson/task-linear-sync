@@ -1,0 +1,179 @@
+{
+  "acceptedCreateLosses": {
+    "count": 0,
+    "duplicateCarriers": {
+      "count": 2,
+      "entries": [
+        {
+          "carriers": [
+            {
+              "issueId": "ac000000-0000-4000-8000-00000000035",
+              "issueKey": "ACME-5",
+              "receipted": false,
+              "title": "sync-demo: Attribute the colliding ledger"
+            },
+            {
+              "issueId": "ac000000-0000-4000-8000-00000000036",
+              "issueKey": "ACME-6",
+              "receipted": false,
+              "title": "sync-demo: Attribute the colliding ledger"
+            }
+          ],
+          "taskUuid": "dd837e71-fa46-5c11-8bff-31fb37eb5a8e"
+        }
+      ],
+      "receiptedCount": 0
+    },
+    "entries": [],
+    "unverifiedCount": 0
+  },
+  "degradations": {
+    "byKind": {
+      "create-indeterminate": 1
+    },
+    "count": 1,
+    "entries": [
+      {
+        "cause": "prior create outcome indeterminate (2 carriers share the canonical identity — integrity diagnostic) — subtree skipped, exactly-one-attempt honored, replay permanently prohibited (FR-012)",
+        "kind": "create-indeterminate",
+        "taskUuid": "dd837e71-fa46-5c11-8bff-31fb37eb5a8e"
+      }
+    ]
+  },
+  "duplicateTitleCensus": {
+    "projects": [],
+    "totalGroups": 0
+  },
+  "groups": [
+    {
+      "entries": [
+        {
+          "alternatives": [],
+          "changedFields": [],
+          "confidence": "unmatched",
+          "decision": "create",
+          "descriptionContentHash": "65766ecbf058c7c53c0a73c8f35622f7a62a64938b71d1de5be0d625cf871f64",
+          "desiredTitle": "storm-drill: Wire intake harness",
+          "expectedMarkdownChanges": [],
+          "featureName": "storm-drill",
+          "filePath": "specs/storm-drill/tasks.md",
+          "framework": "generic",
+          "issueId": null,
+          "lowConfidenceGateStatus": "failed",
+          "margin": 0,
+          "reasons": [
+            "mode:bootstrap",
+            "bootstrap-no-checkpoint",
+            "no-description-conflict",
+            "unmatched-create"
+          ],
+          "routing": {
+            "defaulted": true,
+            "matchedPrefix": null,
+            "project": "proj-alpha",
+            "teamKey": "TEAM-A"
+          },
+          "score": 0,
+          "taskUuid": "8fc046c8-6749-5100-853a-d38a8e3eeca4",
+          "unresolvedConflict": false
+        }
+      ],
+      "milestone": "storm-drill",
+      "project": "proj-alpha"
+    },
+    {
+      "entries": [
+        {
+          "alternatives": [],
+          "changedFields": [],
+          "confidence": "unmatched",
+          "decision": "create",
+          "descriptionContentHash": "ec50436fd022dc321a325fd410464c38886bf68a2b84718f34c695552f692555",
+          "desiredTitle": "sync-demo: Attribute the colliding ledger",
+          "expectedMarkdownChanges": [],
+          "featureName": "sync-demo",
+          "filePath": "specs/sync-demo/tasks.md",
+          "framework": "generic",
+          "issueId": null,
+          "lowConfidenceGateStatus": "failed",
+          "margin": 0,
+          "reasons": [
+            "mode:bootstrap",
+            "bootstrap-no-checkpoint",
+            "no-description-conflict",
+            "unmatched-create"
+          ],
+          "routing": {
+            "defaulted": false,
+            "matchedPrefix": "specs/sync-demo",
+            "project": "proj-alpha",
+            "teamKey": "TEAM-A"
+          },
+          "score": 0,
+          "taskUuid": "dd837e71-fa46-5c11-8bff-31fb37eb5a8e",
+          "unresolvedConflict": false
+        }
+      ],
+      "milestone": "sync-demo",
+      "project": "proj-alpha"
+    }
+  ],
+  "guards": {
+    "fileHashes": {
+      "specs/storm-drill/tasks.md": "2538a66a061a0ded621e731e60fa9a33e7e45cf7c2766069272fa69ce53b1423",
+      "specs/sync-demo/tasks.md": "0b63cbae9ab5faeeda2beb37f8cff1c3563ffbc4048960b730322735c1e9eed7"
+    },
+    "headCommit": null
+  },
+  "lowConfidencePresent": true,
+  "reconciliations": {
+    "count": 1,
+    "entries": [
+      {
+        "issueId": "ac000000-0000-4000-8000-000000001001",
+        "mode": "guarded-re-dispatch-landed",
+        "spawnedFromIntentId": "<run-volatile>",
+        "taskUuid": "8fc046c8-6749-5100-853a-d38a8e3eeca4"
+      }
+    ]
+  },
+  "schemaVersion": 1,
+  "securityAssertions": [
+    {
+      "detail": "no report property admits raw task-body or issue-description text; content appears only as hashes and screened summaries",
+      "guarantee": "no-raw-body-or-description-fields",
+      "status": "pass"
+    },
+    {
+      "detail": "every entry's descriptionContentHash is a sha256 hex digest (structural content exclusion)",
+      "guarantee": "description-material-hashed-only",
+      "status": "pass"
+    },
+    {
+      "detail": "the run executed only after the gate trio, the advisory lock and the stability read-back passed",
+      "guarantee": "gates-precede-mutation",
+      "status": "pass"
+    },
+    {
+      "detail": "every planned op was materialized with its before-snapshot before the first mutation",
+      "guarantee": "journal-complete-before-first-mutation",
+      "status": "pass"
+    },
+    {
+      "detail": "every create op attempted createIssue at most once; indeterminate outcomes are never replayed (FR-012)",
+      "guarantee": "exactly-one-create-attempt",
+      "status": "pass"
+    },
+    {
+      "detail": "the checkpoint store advanced once, atomically, after the last landed mutation",
+      "guarantee": "checkpoint-advance-atomic-last",
+      "status": "pass"
+    },
+    {
+      "detail": "the run did not converge — 1 degradation(s): create-indeterminate=1",
+      "guarantee": "convergence-honesty",
+      "status": "fail"
+    }
+  ],
+  "unmapped": []
+}

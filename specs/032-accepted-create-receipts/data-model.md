@@ -156,3 +156,45 @@ tooling: the same `StateStore` root the intent ledger already owns.
    that same receipt; nothing else ever produces `create-accepted-then-absent`.
 5. Receipt rows are never deleted; reports of untouched scenarios contain no
    `acceptedCreateLosses` key (byte-identical).
+
+## §9 Amendment (2026-12-30) — Carrier attribution (specify block, mechanism part 5)
+
+Derived field on stored carrier entries, plus the report breakdown:
+
+```jsonc
+// ContainmentCarrier (030 §2 shape; additive `receipted` on NEW snapshots only)
+{ "issueId": "…", "issueKey": "ABC-9", "title": "…", "receipted": true }
+
+// acceptedCreateLosses gains an optional key (research R13)
+"duplicateCarriers": {
+  "count": 3,           // carrier rows observed this run across its multi-carrier identities
+  "receiptedCount": 1,  // rows whose issueId matches a CURRENT-run receipt (research R12)
+  "entries": [
+    { "taskUuid": "…", "carriers": [
+        { "issueId": "…", "issueKey": "ABC-9",  "title": "…", "receipted": true  },
+        { "issueId": "…", "issueKey": "ABC-12", "title": "…", "receipted": false }
+    ] }
+  ]
+}
+```
+
+Rules:
+
+- `receipted` is derived at OBSERVATION time (carrier `issueId` joined against this run's
+  receipts, R12) and PERSISTED in the containment snapshot written at that moment. Pre-
+  amendment snapshots have no key — the era marker; they are never retro-filled and re-
+  serialize byte-identically.
+- Carriers without an `issueId` can never match ⇒ `receipted: false` (honest default: no
+  durable id, no proof this run created the row).
+- Non-receipted carriers are REPORTED, never repaired: identifier + observed title ride the
+  attribution ("external or predates this run"), and the engine's no-touch posture on carrier
+  rows is unchanged (zero carrier writes anywhere — C3.2 stays frozen).
+- `duplicateCarriers` present ⇔ this run's dispatch-gate carrier-uniqueness check observed
+  ≥ 1 multi-carrier identity; absent otherwise. Projection presence widens per R13: a
+  breakdown-only projection (`count: 0`, `unverifiedCount: 0`) is legal and is the only new
+  reason the projection appears.
+- CI condition (f) count = `acceptedCreateLosses.count + duplicateCarriers.receiptedCount`
+  (R14); unreceipted duplicates never enter (f) and never degrade a run.
+- Invariants (writer-enforced, test-verified): `receiptedCount ≤ count`; `entries` non-empty
+  when the key is present; `entries[].carriers` non-empty, stable-sorted by `issueKey`; the
+  breakdown mirrors snapshot-attributed observations — no additional tracker reads.

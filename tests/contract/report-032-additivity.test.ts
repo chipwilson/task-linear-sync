@@ -199,3 +199,55 @@ test("cross-baseline — stripping the 032 addition from the loss document equal
     await w.dispose();
   }
 });
+
+// ── 032 amendment (C3.7) — the breakdown-only projection is the registered addition ──
+
+test("breakdown-only run (amendment C3.7) — the ONLY delta is the registered duplicateCarriers addition; retained fixture", async () => {
+  const w = await buildWorld("carrier-attribution");
+  try {
+    // Run 1: both scripted create failures leave re-resolvable rows.
+    const engine1 = createSyncEngine({ ...w.deps }, { keyProvider: w.keyProvider });
+    const plan1 = await engine1.buildSyncPlan({ repositoryRoot: w.repositoryRoot });
+    await engine1.applySyncPlan(plan1, gates(w, plan1));
+
+    // Run 2: the plan freezes FIRST, then two imported carriers appear for the
+    // colliding title (external-only — nothing aliased, so receiptedCount is 0).
+    const engine2 = createSyncEngine({ ...w.deps }, { keyProvider: w.keyProvider });
+    const plan2 = await engine2.buildSyncPlan({ repositoryRoot: w.repositoryRoot });
+    for (const n of [5, 6]) {
+      w.fake.world.issues.set(`ac000000-0000-4000-8000-0000000003${n}`, {
+        id: `ac000000-0000-4000-8000-0000000003${n}`,
+        key: `ACME-${n}`,
+        teamKey: "TEAM-A",
+        projectId: "proj-alpha",
+        title: "sync-demo: Attribute the colliding ledger",
+        description: n === 5 ? "Imported copy one — predates engine management of the project.\n" : "Imported copy two — the imported-collision twin.\n",
+        stateType: "todo",
+        updatedAt: "2026-01-01T00:00:01.000Z",
+        archived: false,
+      });
+    }
+    w.clock.advanceMs(60_000);
+    const run = await engine2.applySyncPlan(plan2, gates(w, plan2));
+    assert.equal(run.status, "degraded", "precondition: the drive reached the multi-carrier containment");
+
+    // This lane's guarded re-dispatch leaves a per-run volatile `spawnedFromIntentId`
+    // in the lane state; neutralize it LOCALLY (the shared `stableReport` stays exactly
+    // as the retained clean/loss/unverified baselines were serialized with it).
+    const doc = stableReport(w, run.runId).replace(
+      /"spawnedFromIntentId": "[0-9a-f]{64}"/g,
+      '"spawnedFromIntentId": "<run-volatile>"',
+    );
+    const projection = (JSON.parse(doc) as {
+      acceptedCreateLosses?: { count: number; unverifiedCount: number; duplicateCarriers?: { count: number; receiptedCount: number } };
+    }).acceptedCreateLosses;
+    assert.ok(projection, "the breakdown-only projection is PRESENT (R13 presence widening)");
+    assert.equal(projection!.count, 0, "no loss pairing is claimed");
+    assert.equal(projection!.unverifiedCount, 0);
+    assert.equal(projection!.duplicateCarriers?.receiptedCount, 0, "external-only observation reports honestly");
+    assertFixture("breakdown-only-run.json", doc);
+    assert.ok(!strip032(doc).includes('"acceptedCreateLosses"'), "stripping the EXACT registered addition removes every 032 trace");
+  } finally {
+    await w.dispose();
+  }
+});

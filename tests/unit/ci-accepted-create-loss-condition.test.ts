@@ -9,6 +9,9 @@
  * `fail-on-accepted-create-loss` / `TLS_CI_FAIL_ON_ACCEPTED_CREATE_LOSS` (default
  * TRUE) and `accepted-create-loss-threshold` / `TLS_CI_ACCEPTED_CREATE_LOSS_THRESHOLD`
  * (default 0) via the standard deep-merge pattern (C4.1).
+ * AMENDMENT (2026-12-30, C4.5): the (f) count is `acceptedCreateLosses.count` PLUS
+ * `duplicateCarriers.receiptedCount` — receipted duplicates (this run created them)
+ * gate; unreceipted duplicate carriers never contribute (environment signal only).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -151,6 +154,74 @@ test("(f) report input: `acceptedCreateLosses.count` feeds the count; absent pro
   assert.equal(read({ acceptedCreateLosses: { count: 3, unverifiedCount: 5, entries: [] } }), 3, "count ONLY");
   assert.equal(read({ acceptedCreateLosses: { count: 0, unverifiedCount: 5, entries: [] } }), 0, "unverifiedCount never enters the read set");
   assert.equal(read({}), 0, "absent projection ⇒ default 0 (additive reader)");
+});
+
+// ── 032 amendment (C4.5) — (f) ALSO consumes receipted duplicate carriers ──────────
+
+test("(f) amendment C4.5 report input: count + duplicateCarriers.receiptedCount ADD; unreceipted carriers never contribute", () => {
+  const dir = mkdtempSync(join(tmpdir(), "tls-032-f-amend-"));
+  const read = (over: Record<string, unknown>): number => {
+    const file = join(dir, `${randomUUID()}.json`);
+    writeFileSync(file, JSON.stringify({ schemaVersion: 1, planId: "a".repeat(64), groups: [], unmapped: [], ...over }), "utf8");
+    return loadReportArtifact(file).acceptedCreateLoss ?? -1;
+  };
+  // Losses KEEP counting and receipted duplicates ADD (spec: duplicates contribute
+  // receipted only — the unreceipted `count − receiptedCount` remainder is environment
+  // signal, never a gating input).
+  assert.equal(
+    read({ acceptedCreateLosses: { count: 2, unverifiedCount: 0, entries: [], duplicateCarriers: { count: 3, receiptedCount: 1, entries: [] } } }),
+    3,
+    "2 losses + 1 receipted duplicate = 3",
+  );
+  assert.equal(
+    read({ acceptedCreateLosses: { count: 0, unverifiedCount: 0, entries: [], duplicateCarriers: { count: 2, receiptedCount: 0, entries: [] } } }),
+    0,
+    "external-only duplicates (receiptedCount 0) never move the (f) count",
+  );
+  assert.equal(
+    read({ acceptedCreateLosses: { count: 0, unverifiedCount: 5, entries: [], duplicateCarriers: { count: 2, receiptedCount: 2, entries: [] } } }),
+    2,
+    "breakdown-only projection is legal; unverifiedCount still never enters",
+  );
+  assert.equal(
+    read({ acceptedCreateLosses: { count: 1, unverifiedCount: 0, entries: [] } }),
+    1,
+    "pre-amendment artifact (no breakdown) ⇒ contribution 0",
+  );
+});
+
+test("(f) amendment C4.5 report input: malformed breakdown values are problems, never guesses", () => {
+  const dir = mkdtempSync(join(tmpdir(), "tls-032-f-amend-bad-"));
+  const problemsFor = (over: Record<string, unknown>): string => {
+    const file = join(dir, `${randomUUID()}.json`);
+    writeFileSync(file, JSON.stringify({ schemaVersion: 1, planId: "a".repeat(64), groups: [], unmapped: [], ...over }), "utf8");
+    try {
+      loadReportArtifact(file);
+      return "";
+    } catch (err) {
+      return (err as Error).message;
+    }
+  };
+  assert.match(
+    problemsFor({ acceptedCreateLosses: { count: 0, unverifiedCount: 0, entries: [], duplicateCarriers: { count: 2, receiptedCount: "1", entries: [] } } }),
+    /acceptedCreateLosses\.duplicateCarriers\.receiptedCount: expected non-negative integer/,
+    "a non-integer receiptedCount is a structural problem — (f) never guesses",
+  );
+  assert.match(
+    problemsFor({ acceptedCreateLosses: { count: 0, unverifiedCount: 0, entries: [], duplicateCarriers: "storm" } }),
+    /acceptedCreateLosses\.duplicateCarriers: expected object when present/,
+  );
+});
+
+test("(f) amendment C4.5 evaluation: the additive count gates exactly like a loss count", () => {
+  // 1 loss + 1 receipted duplicate = 2 ⇒ (f) reports 2 and triggers at threshold 0.
+  const additive = evaluateConditions(lossReport(2), condSettings());
+  assert.equal(additive.counts.acceptedCreateLoss, 2);
+  assert.deepEqual(additive.triggered.at(-1), { condition: "accepted-create-loss", count: 2 });
+  // receiptedCount alone (breakdown-only projection) trips (f) too — this run created
+  // duplicates; that is dispatch-path responsibility, gate-worthy.
+  const breakdownOnly = evaluateConditions(lossReport(1), condSettings());
+  assert.ok(breakdownOnly.triggered.some((t) => t.condition === "accepted-create-loss" && t.count === 1));
 });
 
 // ── settings parse (C4.1 — standard deep-merge, zero organization literals) ─────────

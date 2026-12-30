@@ -79,3 +79,33 @@ Contract: schema conformance for loss/unverified/clean shapes; additivity fixtur
 test (untouched reports byte-identical). Integration: projection present/absent per C3.1
 rules incl. the read-outage shape. E2E: loss lane exits 9 with the projection; clean lane
 byte-identical to the retained golden world output.
+
+## C3.7 Amendment (2026-12-30) — `duplicateCarriers` breakdown (carrier attribution)
+
+C3.1 and C3.3 are amended; C3.2's frozen surfaces STAY FROZEN (no carrier is ever written,
+repaired, or touched by this attribution — report and snapshot fields only):
+
+1. `acceptedCreateLosses` gains the optional `duplicateCarriers` key:
+   `{ count ≥ 1, receiptedCount ≥ 0 (≤ count), entries [1..*]: { taskUuid, carriers [1..*]:
+   { issueId?, issueKey, title, receipted } } }` — closed objects throughout
+   (`additionalProperties: false`); carriers stable-sorted by `issueKey` (030 C18.4.2).
+2. `duplicateCarriers` is present ⇔ this run's dispatch-path carrier-uniqueness check
+   (pre-dispatch identity gate and post-dispatch carrier-search ladder alike, research R12)
+   observed ≥ 1 multi-carrier identity; ABSENT otherwise. Projection presence widens to:
+   present ⇔ ≥ 1 loss entry OR `unverifiedCount ≥ 1` OR `duplicateCarriers` present — a
+   breakdown-only projection is legal (the contained-multi-carrier run shape).
+3. `receipted` mirrors the persisted snapshot value (derived at observation time against the
+   CURRENT run's receipts, R12); report assembly performs zero re-derivation and zero tracker
+   reads beyond the existing ones.
+4. Markdown: the `## Accepted-Create Losses` section renders the breakdown when present — one
+   line per carrier naming the identifier, the observed title, and the attribution: "created by
+   this run — dispatch-path responsibility" / "external or predates this run — reported as-is,
+   never repaired".
+5. Verdict posture unchanged (C3.4): the breakdown is NOT a degradation source — a multi-carrier
+   containment already degrades the run honestly (030); no exit-code change.
+6. Governance (extends the C3.5 steps): the A-032-1 schema surface is re-amended at
+   implementation with the same additive-key procedure (new optional keys, closed objects), the
+   `contract-amendments.md` ledger gains the follow-up entry, and untouched-scenario byte-identity
+   stays enforced for every scenario that observes no multi-carrier identity (FR-015); retained
+   contained-multi-carrier additivity fixtures drift deliberately and are regenerated as an
+   amendment act.

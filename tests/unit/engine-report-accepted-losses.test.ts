@@ -113,3 +113,68 @@ test("the projection rides VERBATIM — assembly never mutates evidence", () => 
   };
   assert.deepEqual(report.acceptedCreateLosses, projection, "the engine's evidence reaches the report untouched");
 });
+
+// ── 032 amendment C3.7 — the duplicateCarriers breakdown rides VERBATIM ─────────────
+
+test("032 C3.7: the breakdown rides VERBATIM — assembly adds nothing to count/entries (C3.7.5: no degradation, no re-counting)", () => {
+  const breakdown = {
+    count: 2,
+    receiptedCount: 1,
+    entries: [
+      {
+        taskUuid: "0a0b0c0d-0000-4000-8000-000000000032",
+        carriers: [
+          { issueId: "issue-x", issueKey: "ACME-9", title: "Demo carrier", receipted: true },
+          { issueKey: "ACME-10", title: "Demo carrier", receipted: false },
+        ],
+      },
+    ],
+  } as const;
+  const projection: AcceptedCreateLosses = {
+    count: 1,
+    unverifiedCount: 0,
+    entries: [
+      {
+        intentId: "int-c",
+        taskUuid: "0a0b0c0d-0000-4000-8000-000000000032",
+        stepIndex: 0,
+        attempt: 1,
+        acceptedAt: "2026-12-30T10:00:01.000Z",
+        attestedAbsentAt: ["2026-12-30T10:00:02.000Z"],
+      },
+    ],
+    duplicateCarriers: breakdown,
+  };
+  const report = buildPlanReportJson(makePlan(), { acceptedCreateLosses: projection }) as {
+    acceptedCreateLosses?: AcceptedCreateLosses;
+  };
+  assert.equal(report.acceptedCreateLosses!.count, 1, "receipted duplicates never inflate the LOSS count");
+  assert.equal(report.acceptedCreateLosses!.entries.length, 1, "entries stay the loss pairings only");
+  assert.deepEqual(report.acceptedCreateLosses!.duplicateCarriers, breakdown, "the breakdown is the observation's mirror, byte-verbatim");
+});
+
+test("032 C3.7/R13: a breakdown-only projection ({count 0, unverifiedCount 0, entries [], duplicateCarriers}) is a LEGAL present shape", () => {
+  const projection: AcceptedCreateLosses = {
+    count: 0,
+    unverifiedCount: 0,
+    entries: [],
+    duplicateCarriers: {
+      count: 2,
+      receiptedCount: 0,
+      entries: [
+        {
+          taskUuid: "0a0b0c0d-0000-4000-8000-000000000032",
+          carriers: [
+            { issueKey: "ACME-11", title: "Imported carrier", receipted: false },
+            { issueKey: "ACME-12", title: "Imported carrier", receipted: false },
+          ],
+        },
+      ],
+    },
+  };
+  const report = buildPlanReportJson(makePlan(), { acceptedCreateLosses: projection }) as {
+    acceptedCreateLosses?: AcceptedCreateLosses;
+  };
+  assert.equal(report.acceptedCreateLosses!.duplicateCarriers?.receiptedCount, 0, "external-only observations report honestly");
+  assert.deepEqual(report.acceptedCreateLosses!.entries, [], "no loss pairing is claimed for a containment-only observation");
+});

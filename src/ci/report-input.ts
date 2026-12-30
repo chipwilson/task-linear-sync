@@ -35,10 +35,12 @@ export interface ParsedReport {
   /** 030 T038 (C18.3.1) — `containments.byClass["multi-carrier"]` (additive reader). */
   readonly containedMultiCarrier?: number;
   /**
-   * 032 T015 (C4.1) — `acceptedCreateLosses.count` from the frozen artifact (the
-   * condition-(f) read set): accepted-then-absent loss pairings ONLY. Absent projection
-   * (pre-032 artifact, clean run) ⇒ 0; `unverifiedCount` is NEVER read into this count
-   * (unknown ≠ loss). Additive-only reader — its absence never disturbs consumption.
+   * 032 T015 (C4.1) + amendment C4.5 — the condition-(f) read set from the frozen
+   * artifact: `acceptedCreateLosses.count` (accepted-then-absent loss pairings) PLUS
+   * `acceptedCreateLosses.duplicateCarriers.receiptedCount` (carriers THIS run created —
+   * duplicate-storm responsibility). Absent projection (pre-032 artifact, clean run) ⇒ 0;
+   * `unverifiedCount` and UNRECEIPTED duplicate carriers are NEVER read into this count.
+   * Additive-only reader — its absence never disturbs consumption.
    */
   readonly acceptedCreateLoss?: number;
 }
@@ -190,7 +192,11 @@ export function loadReportArtifact(path: string): ParsedReport {
       }
     }
     // 032 C4.1 — OPTIONAL `acceptedCreateLosses` read set (additive-only reader, same
-    // posture): ONLY `count` feeds condition (f); `unverifiedCount` is never a loss.
+    // posture): `count` feeds condition (f); `unverifiedCount` is never a loss.
+    // 032 amendment C4.5 — (f) consumes `count + duplicateCarriers.receiptedCount`:
+    // receipted duplicates (this run created them) gate; UNRECEIPTED duplicate carriers
+    // (`count − receiptedCount` inside the breakdown) NEVER contribute — environment
+    // signal only. Missing breakdown (pre-amendment artifact) ⇒ contribution 0.
     const acceptedLosses = doc["acceptedCreateLosses"];
     if (acceptedLosses !== undefined) {
       if (!isPlainObject(acceptedLosses)) {
@@ -202,6 +208,21 @@ export function loadReportArtifact(path: string): ParsedReport {
             problems.push("acceptedCreateLosses.count: expected non-negative integer");
           } else {
             acceptedCreateLoss = count;
+          }
+        }
+        const breakdown = acceptedLosses["duplicateCarriers"];
+        if (breakdown !== undefined) {
+          if (!isPlainObject(breakdown)) {
+            problems.push("acceptedCreateLosses.duplicateCarriers: expected object when present");
+          } else {
+            const receiptedCount = breakdown["receiptedCount"];
+            if (receiptedCount !== undefined) {
+              if (typeof receiptedCount !== "number" || !Number.isInteger(receiptedCount) || receiptedCount < 0) {
+                problems.push("acceptedCreateLosses.duplicateCarriers.receiptedCount: expected non-negative integer");
+              } else {
+                acceptedCreateLoss += receiptedCount;
+              }
+            }
           }
         }
       }

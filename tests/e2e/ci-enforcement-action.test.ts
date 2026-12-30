@@ -389,3 +389,43 @@ test("ci-e2e (032): accepted-create-loss-threshold passes AT the threshold (stri
   assert.equal(result.exitCode, 0, `stderr: ${result.stderr.slice(0, 400)}`);
   assert.equal(result.outputs?.["status"], "pass");
 });
+
+// ── 032 AMENDMENT (C4.5) — receipted duplicate carriers gate (f); external ones don't ─
+
+test("ci-e2e (032 amendment): receipted duplicate carriers trip (f) by default — this run created them", async () => {
+  const result = await runOnFixture(
+    "receipted-duplicate-carriers.json",
+    ["--protected-branches", "main"],
+    githubEnv({ eventName: "pull_request", refName: "main" }),
+  );
+  assert.equal(result.exitCode, 1, `receiptedCount 1 must gate with no losses: ${result.stderr.slice(0, 400)}`);
+  assert.equal(result.outputs?.["summary"], "task-linear-sync enforcement failed — accepted-create-loss: 1");
+});
+
+test("ci-e2e (032 amendment): external-only duplicate carriers NEVER trip (f) — environment signal only", async () => {
+  const result = await runOnFixture(
+    "external-duplicate-carriers.json",
+    ["--protected-branches", "main"],
+    githubEnv({ eventName: "pull_request", refName: "main" }),
+  );
+  assert.equal(result.exitCode, 0, `stderr: ${result.stderr.slice(0, 400)}`);
+  assert.equal(result.outputs?.["status"], "pass");
+  assert.equal(
+    result.outputs?.["summary"],
+    "task-linear-sync enforcement passed (unmapped-high-confidence: 0, unresolved-conflict-block: 0, spec-drift: 0, contained-zero-carrier: 0, contained-multi-carrier: 0, accepted-create-loss: 0)",
+    "unreceipted duplicates contribute nothing to the (f) count",
+  );
+});
+
+test("ci-e2e (032 amendment): fail-on-accepted-create-loss false passes the receipted-duplicate artifact and still counts it", async () => {
+  const result = await runOnFixture(
+    "receipted-duplicate-carriers.json",
+    ["--protected-branches", "main", "--fail-on-accepted-create-loss", "false"],
+    githubEnv({ eventName: "pull_request", refName: "main" }),
+  );
+  assert.equal(result.exitCode, 0, `stderr: ${result.stderr.slice(0, 400)}`);
+  assert.equal(
+    result.outputs?.["summary"],
+    "task-linear-sync enforcement passed (unmapped-high-confidence: 0, unresolved-conflict-block: 0, spec-drift: 0, contained-zero-carrier: 0, contained-multi-carrier: 0, accepted-create-loss: 1)",
+  );
+});

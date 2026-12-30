@@ -398,6 +398,37 @@ export interface AcceptedCreateLosses {
   readonly count: number;
   readonly unverifiedCount: number;
   readonly entries: readonly AcceptedCreateLossEntry[];
+  /**
+   * 032 amendment (2026-12-30, contract C3.7, research R13) — carrier attribution: the
+   * receipted-vs-not breakdown of the multi-carrier identities THIS run's dispatch-gate
+   * carrier-uniqueness check observed. Present ⇔ ≥ 1 multi-carrier identity observed this
+   * run; ABSENT otherwise (untouched reports byte-identical). CI condition (f) consumes
+   * `receiptedCount` (research R14); unreceipted carriers are environment signal only.
+   */
+  readonly duplicateCarriers?: DuplicateCarriers;
+}
+
+/** 032 amendment C3.7 — one carrier row with its derived attribution (mirrors the
+ *  persisted snapshot value verbatim; assembly never re-derives). */
+export interface DuplicateCarrierRow {
+  readonly issueId?: string;
+  readonly issueKey: string;
+  readonly title: string;
+  readonly receipted: boolean;
+}
+
+/** 032 amendment C3.7 — one identity observed multi-carrier this run at the gate. */
+export interface DuplicateCarrierEntry {
+  readonly taskUuid: string;
+  readonly carriers: readonly DuplicateCarrierRow[];
+}
+
+/** 032 amendment C3.7 — the breakdown object: `receiptedCount ≤ count`; the unreceipted
+ *  count is derived (`count − receiptedCount`), never stored. */
+export interface DuplicateCarriers {
+  readonly count: number;
+  readonly receiptedCount: number;
+  readonly entries: readonly DuplicateCarrierEntry[];
 }
 
 /**

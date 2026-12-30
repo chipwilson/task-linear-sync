@@ -216,6 +216,20 @@ both halves (durable receipt + successful absence read); unknowns (`create-unver
 blame nobody and never degrade. The projection is ABSENT — never empty — on runs with
 zero loss and zero unknowns, so untouched reports stay byte-identical (FR-015).
 
+The 032 amendment (A-032-2, same contracts C3.7/C4.5) attributes multi-carrier
+observations: every carrier entry a containment snapshot persists gains the derived
+`receipted` boolean — `true` ⇔ the carrier's durable `issueId` matches an accepted-create
+receipt of the CURRENT run (this run created it: duplicate-storm responsibility with the
+dispatch path), `false` ⇒ external or predates this run (reported with its identifier and
+observed title, never repaired, never touched). Attribution is derived at observation
+time and frozen into the snapshot; later runs never re-derive, and pre-amendment snapshots
+stay byte-identical. Such a run's `acceptedCreateLosses` projection gains the optional
+`duplicateCarriers` breakdown (`{count, receiptedCount, entries[]}`, present iff this
+run's dispatch gate observed ≥1 multi-carrier identity — a breakdown-only projection is
+legal). CI condition (f) counts `count + duplicateCarriers.receiptedCount`; unreceipted
+duplicates are an environment-condition signal, never a gating input. The breakdown never
+degrades the verdict — the existing containment already does that honestly.
+
 ### Conflict resolution matrix (defaults, FR-004)
 
 | Conflict type | bootstrap mode | sync mode | Effect of the sync-mode action |

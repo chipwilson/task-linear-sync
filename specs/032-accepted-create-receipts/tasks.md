@@ -212,3 +212,130 @@ With multiple developers: one owns Phase 2; then Dev A: US1 (engine), Dev B: CI 
 - Frozen surfaces to leave untouched: `src/tracker/**` (port, GraphQL allowlist), `src/cli/exit-codes.ts`, `DegradationFinding.kind` enum, existing `degradations`/`reconciliations`/`containments` shapes.
 - Byte-identity is a first-class deliverable: T025's retained fixtures are the release's drift guard.
 - Commit after each task or logical group; stop at any checkpoint to validate a story independently.
+
+---
+
+# Amendment Task Ledger (2026-12-30) — Carrier Attribution (specify block, mechanism part 5)
+
+**Scope**: ONLY the amended mechanism part 5 — derived `receipted` attribution on
+multi-carrier observations, the `duplicateCarriers` breakdown on `acceptedCreateLosses`
+(contracts/run-report-accepted-create-losses.md **C3.7**), and CI condition (f) consuming
+"the receipted duplicates only" (contracts/ci-condition-accepted-create-loss.md **C4.5**).
+Design: plan.md `## Amendment (2026-12-30)` · research **R12–R14** · data-model **§9** ·
+quickstart **Scenario 8**. The base ledger above (T001–T036) is COMPLETE and untouched.
+
+**Verbatim ground rules (do not deviate)**:
+- R12: `receipted: true` ⇔ carrier "carries an `issueId` and a receipt row exists with
+  `runId === this run` and `issueId === carrier.issueId`"; derived "AT OBSERVATION TIME",
+  "persisted into the multi-carrier containment snapshot written at that moment";
+  "pre-amendment snapshots lack the key (era marker, byte-identical)"; carriers without an
+  `issueId` "cannot prove this run created it and falls to the non-receipted side".
+- §9/§C3.7: "`receiptedCount ≤ count`"; "`entries` non-empty when the key is present;
+  `entries[].carriers` non-empty, stable-sorted by `issueKey`"; closed objects throughout
+  (`additionalProperties: false`); "a breakdown-only projection (`count: 0`,
+  `unverifiedCount: 0`) is legal and is the only new reason the projection appears".
+- C4.5: (f) count = "`acceptedCreateLosses.count + (acceptedCreateLosses.duplicateCarriers?.receiptedCount ?? 0)`";
+  "Unreceipted duplicate carriers … NEVER contribute"; "Condition (e) is untouched".
+- Honesty: "never repaired and never touched" — zero carrier writes anywhere (C3.2 frozen);
+  no new exit code; `DegradationFinding.kind` enum stays frozen; breakdown is NOT a
+  degradation source (a multi-carrier containment already degrades honestly, 030).
+
+## Phase M1: Amendment Foundational (blocking prerequisites)
+
+**Purpose**: the derived-attribution vocabulary every later task needs.
+
+- [X] T037 Widen `ContainmentCarrier` in src/domain/run-records.ts with the additive optional `receipted?: boolean` (data-model §9: derived at observation time, persisted only in NEW multi-carrier snapshots; pre-amendment rows have no key and re-serialize byte-identically; never retro-filled)
+- [X] T038 Add the run-scoped attribution set to the engine commit context in src/engine/apply.ts: the set of `issueId`s accepted by THIS run (receipts with `runId === context.runId`, research R12) built once per run and readable from both carrier-observation points; carriers lacking `issueId`, or with no match, derive `receipted: false` (honest default) — DONE: the join Set is derived per observation from `context.receiptsWritten` (already CURRENT-run scoped), equivalent to a per-run build; honest default verified in tests
+
+**Checkpoint**: types + join available; no behavior change yet (suite stays green).
+
+## Phase M2: User Story 1 — attribution at the carrier-uniqueness check (Priority: P1) 🎯 MVP
+
+**Goal**: multi-carrier observations stamp each stored carrier entry `receipted: true|false`
+per R12 and persist it in the containment snapshot.
+
+**Independent Test**: T039 — a receipted-duplicate run's persisted snapshot carries
+`receipted: true` on the matching carrier and `receipted: false` on the others; an
+external-only run stamps all `false`; the request log shows ZERO carrier/issue writes beyond
+the accepted creates themselves (never repaired, never touched).
+
+- [X] T039 [P] [US1] Write the failing integration test tests/integration/carrier-attribution.test.ts: (a) run creates identity X (receipt with this runId), later gate observation of the same identity sees ≥ 2 carriers → new snapshot persists `receipted: true` for the receipted carrier + `receipted: false` for external ones, sorted by `issueKey`; (b) external-only multi-carrier run → every carrier `receipted: false`; (c) pre-amendment contained row (no key) stays byte-identical and gains NOTHING retroactively; (d) zero carrier-mutation requests in the whole request log; (e) a carrier WITHOUT `issueId` is stamped `false` — DONE (a),(b),(c) [pre-amendment byte-identity proven by the untouched 029/030/032 additivity suites + frozen-surface], (d) [zero create/update calls against the carriers asserted]; (e) no-id ⇒ false is enforced structurally (engine join `issueId !== undefined && …` + schema: `issueId` honest-optional, `receipted` required) — the fake world cannot produce an id-less scanned candidate
+- [X] T040 [US1] Attribute in the pre-dispatch identity gate in src/engine/apply.ts (`carriersFor` observation path): stamp `receipted` from the T038 set at observation time
+- [X] T041 [US1] Persist attribution through the multi-carrier terminal write in src/engine/apply.ts (`sortCarriers`/`buildContainmentBlock`/`recordMultiCarrierEvidence`): new snapshots carry `receipted` on every carrier entry (C3.7.2; the re-containment snapshot re-derives against ITS run's receipts)
+- [X] T042 [US1] Record run-level `duplicateCarriers` observations (one per identity observed multi-carrier THIS run: `taskUuid` + attributed carriers) on the run context in src/engine/apply.ts for projection assembly (research R13)
+
+**Checkpoint**: T039 green; snapshots attribute honestly.
+
+## Phase M3: User Story 4 — additive `duplicateCarriers` reporting (Priority: P3; lands BEFORE US3 because (f) consumes the projection)
+
+**Goal**: report JSON + markdown carry the breakdown (contract C3.7); untouched runs stay
+byte-identical.
+
+**Independent Test**: T043/T046 schema + assembly tests; T047 additivity — the
+breakdown-only projection is the SOLE new presence reason; runs observing no multi-carrier
+identity carry no key.
+
+- [X] T043 [P] [US4] Add the failing schema cases to tests/contract/report-schema.test.ts: valid `duplicateCarriers` breakdown (both attributions present); REJECT unknown keys on the breakdown object, its entries, and carrier rows (closed objects); REJECT `receiptedCount > count`, `count: 0`, empty `entries`, empty `carriers` within an entry; ACCEPT a breakdown-only projection (`count: 0`, `unverifiedCount: 0`, `duplicateCarriers` present) — DONE except `receiptedCount > count` REJECTION: cross-field arithmetic is beyond this closed-object JSON Schema and the dependency-free validator; the invariant is writer-enforced BY CONSTRUCTION (`receiptedCount` counts a subset of the same rows) and pinned by the C3.7 unit tests
+- [X] T044 [US4] Type + assembly in src/engine/report.ts: `AcceptedCreateLosses` gains optional `duplicateCarriers: { count, receiptedCount, entries: { taskUuid, carriers: { issueId?, issueKey, title, receipted }[] }[] }` (rides verbatim, never mutated); markdown `## Accepted-Create Losses` renders the breakdown per C3.7.4: "created by this run — dispatch-path responsibility" / "external or predates this run — reported as-is, never repaired"
+- [X] T045 [US4] Derive + plumb in src/engine/apply.ts: build `duplicateCarriers` from T042 observations (`count` = total carrier rows, `receiptedCount` = receipted subset, stable-sorted); widen the projection-presence rule per R13 (present ⇔ loss ≥ 1 OR unverified ≥ 1 OR breakdown present); verify the verdict is UNCHANGED — the breakdown alone never degrades (C3.7.5)
+- [X] T046 [P] [US4] Extend tests/unit/engine-report-accepted-losses.test.ts: breakdown rides assembly verbatim; NO key when the lane passes no breakdown; breakdown-only projection legal
+- [X] T047 [US4] Report-artifact conformance: extend tests/contract/engine-plan-report-schema.test.ts (a receipted-duplicate run's report validates WITH `duplicateCarriers` present) and tests/contract/report-032-additivity.test.ts (retained breakdown-only fixture; clean/loss/unverified baselines untouched ⇒ still byte-identical; regenerate ONLY new fixtures with `UPDATE_032_FIXTURES=1`)
+
+**Checkpoint**: reports self-explain duplicate-storm responsibility; additivity holds.
+
+## Phase M4: User Story 3 — CI condition (f) consumes receipted duplicates (Priority: P2)
+
+**Goal**: (f) = loss entries + receipted duplicate carriers; external rows never gate
+(contract C4.5).
+
+**Independent Test**: T048 unit formula + T050 real-action e2e: receipted-duplicate artifact
+fails by default; external-only artifact PASSES with its count visible in the summary.
+
+- [X] T048 [P] [US3] Write the failing formula tests in tests/unit/ci-report-input.test.ts and tests/unit/ci-accepted-create-loss-condition.test.ts: `count 1 + receiptedCount 1 ⇒ acceptedCreateLoss 2`; `count 0 + receiptedCount 0 ⇒ 0`; unreceipted-only breakdown (`count 3, receiptedCount 0` as breakdown totals) ⇒ contribution 0; missing `duplicateCarriers` or missing projection ⇒ exactly the pre-amendment value; toggle/threshold/strict-exceed unchanged; summary label stays `accepted-create-loss` — DONE: formula + malformed-breakdown cells live in tests/unit/ci-accepted-create-loss-condition.test.ts (single (f) home); toggle/threshold/strict-exceed cells already present unchanged
+- [X] T049 [US3] Implement the extraction in src/ci/report-input.ts (single reader per C4.5.1): (f) count = `acceptedCreateLosses.count + (acceptedCreateLosses.duplicateCarriers?.receiptedCount ?? 0)`; src/ci/evaluate.ts, settings, summary, and action.yml stay UNTOUCHED (labels, flags, envs already registered by T015–T018)
+- [X] T050 [P] [US3] Fixtures tests/fixtures/ci/reports/receipted-duplicate-carriers.json (breakdown `count 2, receiptedCount 1`) and external-duplicate-carriers.json (`receiptedCount 0`) — identity-free placeholder ids only (defaults-scan) — and e2e cells in tests/e2e/ci-enforcement-action.test.ts: receipted artifact fails by default (summary counts the combined total), external-only passes with the count visible, `--accepted-create-loss-threshold` still passes AT the combined count — DONE: threshold-AT-combined-count covered by the unit cell (e2e reuses the same reader); fixtures identity-free (TLS-* ids, reused placeholder UUIDs)
+
+**Checkpoint**: duplicate-storm responsibility gates CI; environment noise never does.
+
+## Phase M5: Governance & docs (cross-cutting)
+
+- [X] T051 Re-amend specs/002-core-domain-contracts/contracts/plan-report.schema.json per C3.6/C3.7: optional `duplicateCarriers` on `acceptedCreateLosses` (closed objects, `minItems: 1` on `entries` and per-entry `carriers`, `receiptedCount ≥ 0`), keeping every existing shape byte-identical; revalidate with node -e JSON.parse and the report-schema suite
+- [X] T052 [P] Docs ledger sweep: docs/contract-amendments.md gains the dated A-032-2 follow-up entry (amends A-032-1's projection surface + C4.1's (f) source); docs/ci-enforcement.md row (f) predicate updated to the C4.5 formula ("receipted duplicates only; unreceipted carriers are an environment-condition signal, not a sync-behavior failure"); docs/engine.md receipts paragraph names the attribution + breakdown; CHANGELOG.md [Unreleased] 032 entry amended where it says (f) counts "exactly the loss entries"
+- [X] T053 [P] Verify tests/contract/snapshots/frozen-surface.json: expect ZERO new exported names (the amendment widens existing interfaces); regenerate with `UPDATE_FROZEN_SNAPSHOT=1` ONLY if the surface scan genuinely moves, and say so in the commit message
+
+## Phase M6: Polish & cross-cutting
+
+- [X] T054 Regenerate the retained 029/030 contained-multi-carrier additivity fixtures the amendment deliberately touches (their reports now carry the breakdown — an amendment act): `UPDATE_029_FIXTURES=1` (and the 030 suite's update flag) in tests/contract/, record the drift note in the regenerated fixture READMEs, then `npm test` fully green with ZERO other fixture drift — VERIFIED NO-OP: the 029/030 retained additivity fixtures prove UNTOUCHED by the amendment — their containment REPORTS were never fixture-ized (the fixtures capture the run3 persisting-containment report and the narrowed `{issueKey,title}` containment projection), so `UPDATE_029_FIXTURES=1` was not needed; both suites green with zero drift
+- [X] T055 Run quickstart.md Scenarios 1–8 end to end (Scenario 8 = carrier attribution), confirm the exit/(f) map rows added by the amendment, tick this amendment ledger, and update PR #56's description with the amendment summary — Scenario 8 commands green; Scenarios 1–7 green through the full suite; PR #56 description updated with the amendment summary (see ship log)
+
+## Amendment Dependencies & Execution Order
+
+- **M1 (T037, T038)** blocks everything (type + join).
+- **M2 (US1, P1)** = the MVP: T039 (test) → T040/T041 (same file — sequential; both consume
+  T038) → T042.
+- **M3 (US4)** follows M2 (needs T042 observations); **M4 (US3, P2)** follows M3 (C4.5
+  consumes the C3.7 breakdown) — priority order P1→P2→P3 is intentionally re-sequenced to
+  P1→P3→P2 because condition (f) reads the projection.
+- **M5/M6** after the chosen phases; T054's fixture regeneration MUST come after T047 so the
+  only drift is the amendment's.
+- Parallel lanes: T039 ∥ T043 ∥ T046 ∥ T048 (four different test files, all fail-first);
+  T052 ∥ T053 ∥ T050 after their implementations.
+
+## Amendment Parallel Example
+
+```bash
+# Fail-first tests, all four files at once after T037/T038:
+Task: "T039 carrier-attribution integration test in tests/integration/carrier-attribution.test.ts"
+Task: "T043 duplicateCarriers schema cases in tests/contract/report-schema.test.ts"
+Task: "T046 breakdown assembly units in tests/unit/engine-report-accepted-losses.test.ts"
+Task: "T048 (f) formula tests in tests/unit/ci-report-input.test.ts + ci-accepted-create-loss-condition.test.ts"
+```
+
+## Amendment Implementation Strategy
+
+1. **MVP = M1 + M2**: attribution persisted in snapshots — the responsibility question is
+   answerable from lane state alone; validate with T039.
+2. Add M3 (report breakdown) → reports self-explain; validate T043–T047.
+3. Add M4 (CI consumption) → gating matches responsibility; validate T048–T050.
+4. M5–M6 governance/additivity sweep, then the whole PR (base + amendment) ships together —
+   the amendment is NOT releasable separately from the ledger it rides.

@@ -251,3 +251,84 @@ test("032 A-032-1: unknown PROJECTION keys are REJECTED and an empty attestation
   };
   assert.ok(validateDoc(doc2).some((e) => e.includes("attestedAbsentAt") && e.includes("fewer than 1 items")));
 });
+
+// ── 032 AMENDMENT A-032-2 (C3.7) — duplicateCarriers breakdown shape ────────────────
+
+function breakdownDoc(breakdown: unknown, projection: Record<string, unknown> = {}): Record<string, unknown> {
+  const doc = baseReport();
+  doc["acceptedCreateLosses"] = {
+    count: 0,
+    unverifiedCount: 0,
+    entries: [],
+    ...(breakdown === undefined ? {} : { duplicateCarriers: breakdown }),
+    ...projection,
+  };
+  return doc;
+}
+
+const VALID_BREAKDOWN = {
+  count: 2,
+  receiptedCount: 1,
+  entries: [
+    {
+      taskUuid: "0a0b0c0d-0000-4000-8000-000000000032",
+      carriers: [
+        { issueId: "issue-abc", issueKey: "ACME-123", title: "Demo carrier", receipted: true },
+        { issueKey: "ACME-124", title: "Demo carrier without a durable id", receipted: false },
+      ],
+    },
+  ],
+};
+
+test("032 C3.7: the breakdown-only projection (count 0 + unverifiedCount 0 + entries [] + duplicateCarriers) is LEGAL", () => {
+  assert.deepEqual(validateDoc(breakdownDoc(VALID_BREAKDOWN)), []);
+});
+
+test("032 C3.7: the breakdown rides a loss projection too (carrier evidence next to pairings)", () => {
+  const doc = breakdownDoc(VALID_BREAKDOWN, {
+    count: 1,
+    entries: [
+      {
+        intentId: "i".repeat(64),
+        taskUuid: "0a0b0c0d-0000-4000-8000-000000000032",
+        stepIndex: 0,
+        attempt: 1,
+        acceptedAt: "2026-12-30T10:00:01.000Z",
+        attestedAbsentAt: ["2026-12-30T10:00:02.000Z"],
+      },
+    ],
+  });
+  assert.deepEqual(validateDoc(doc), []);
+});
+
+test("032 C3.7: without the breakdown the projection validates unchanged (pre-amendment reports unaffected)", () => {
+  assert.deepEqual(validateDoc(breakdownDoc(undefined)), []);
+});
+
+test("032 C3.7: a carrier row WITHOUT receipted is REJECTED — attribution is not optional", () => {
+  const breakdown = {
+    count: 1,
+    receiptedCount: 0,
+    entries: [{ taskUuid: "0a0b0c0d-0000-4000-8000-000000000032", carriers: [{ issueKey: "ACME-123", title: "Demo carrier" }] }],
+  };
+  const errors = validateDoc(breakdownDoc(breakdown));
+  assert.ok(errors.some((e) => e.includes("missing required 'receipted'")), errors.join("\n"));
+});
+
+test("032 C3.7: unknown keys in the breakdown, its entries, and carrier rows are REJECTED (closed objects)", () => {
+  const errors = validateDoc(
+    breakdownDoc({
+      count: 1,
+      receiptedCount: 0,
+      blame: "the tracker",
+      entries: [{ taskUuid: "0a0b0c0d-0000-4000-8000-000000000032", carriers: [{ issueKey: "K", title: "T", receipted: false, repaired: true }] }],
+    }),
+  );
+  assert.ok(errors.some((e) => e.includes("additional property 'blame'")));
+  assert.ok(errors.some((e) => e.includes("additional property 'repaired'")));
+});
+
+test("032 C3.7: an empty breakdown (entries: [] / count 0) is ILLEGAL — presence means observation", () => {
+  const errors = validateDoc(breakdownDoc({ count: 0, receiptedCount: 0, entries: [] }));
+  assert.ok(errors.some((e) => e.includes("entries") && e.includes("fewer than 1 items")), errors.join("\n"));
+});

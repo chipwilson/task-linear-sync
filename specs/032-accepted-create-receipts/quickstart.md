@@ -104,4 +104,26 @@ requests attributable to 032 code in every scenario's request log (SC-007).
 | unverified only | 0 if nothing else degraded | pass |
 | delayed-visibility record only | 0 | pass |
 | receipt-write failure | 9 (create-indeterminate, as today) | pass (no loss entry) |
+| receipted duplicate carrier observed (030 containment) | 9 (multi-carrier containment, 030 — unchanged) | fail (receipted duplicates count, C4.5) |
+| external-only multi-carrier (no current-run receipt) | 9 (030 containment, unchanged) | pass (unreceipted never counts) |
 | untouched lane | as current release | pass |
+
+## Scenario 8 — carrier attribution: receipted vs. external duplicates (amendment 2026-12-30)
+
+```bash
+node --test build/tests/integration/carrier-attribution.test.js
+node --test build/tests/unit/ci-accepted-create-loss-condition.test.js
+node --test build/tests/contract/report-032-additivity.test.js
+```
+
+Asserts (contracts C3.7/C4.5, research R12–R14): a run whose dispatch-gate carrier-uniqueness
+check observes multiple carriers for one identity, at least one of which matches an accepted
+create receipt of THIS run, reports `duplicateCarriers` with the matching carrier
+`receipted: true` and the others `receipted: false`, each named with its identifier and observed
+title; the persisted multi-carrier snapshot carries the derived `receipted` field while
+pre-amendment snapshots stay untouched; a purely external multi-carrier run reports every
+carrier as external/leftover and contributes ZERO to condition (f); (f) fails on
+loss + receipted duplicates only (threshold semantics unchanged); the breakdown-only projection
+is the sole new presence reason and every scenario observing no multi-carrier identity stays
+byte-identical (retained contained-multi-carrier additivity fixtures regenerate deliberately —
+an amendment act).

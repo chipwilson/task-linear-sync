@@ -178,6 +178,17 @@ export interface ContainmentCarrier {
   readonly issueId?: string;
   readonly issueKey: string;
   readonly title: string;
+  /**
+   * 032 amendment (contracts/run-report-accepted-create-losses.md C3.7, research R12) —
+   * carrier attribution, derived AT OBSERVATION TIME and persisted in the snapshot written
+   * then: `true` ⇔ the carrier's durable `issueId` matches an accepted-create receipt of
+   * the CURRENT run (this run created it — duplicate-storm responsibility with the
+   * dispatch path); `false` ⇒ an external/leftover row (predates or bypasses this run),
+   * reported as such, never repaired, never touched. A carrier without `issueId` can
+   * never match ⇒ false (honest default). ABSENT ⇒ pre-amendment snapshot (era marker —
+   * never retro-filled, re-serializes byte-identically).
+   */
+  readonly receipted?: boolean;
 }
 
 /**
