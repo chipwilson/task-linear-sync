@@ -813,3 +813,117 @@ exits. The normative feature contracts are
   `tests/integration/ci-contained-multi-condition.test.ts` · migration: none — pre-030
   fields byte-identical, converged reports byte-identical (SC-006), pre-030 readers
   round-trip (C18.4.3)
+
+## Feature 031 amendments — feature-scoped task-list naming (feature-folder identity + container heading policy)
+
+Task-file identity binds the framework's **feature folder** — an inner directory never
+outranks it — and generic-heading frameworks stop producing colliding issue titles. The
+normative feature contracts are
+[feature-name-derivation.md](../specs/031-feature-scope-task-naming/contracts/feature-name-derivation.md),
+[heading-task-policy.md](../specs/031-feature-scope-task-naming/contracts/heading-task-policy.md),
+[structural-issue-tree.md](../specs/031-feature-scope-task-naming/contracts/structural-issue-tree.md)
+and
+[duplicate-title-census.md](../specs/031-feature-scope-task-naming/contracts/duplicate-title-census.md).
+Per explicit direction (spec Clarifications 2026-12-29) every amendment below carries
+**no migration tooling, no compatibility mode, and no byte-for-byte 0.13.x pin**.
+
+- 2026-12-29 · **A-031-1** — `segment-after` derivation semantics (amends the 003/004
+  framework-adapter feature-name rule) · `segment-after` becomes DEEPEST-marker: all
+  marker occurrences considered deepest-first; a candidate is valid only when a further
+  segment follows it (a file sits below), the candidate is not itself a marker word
+  (FR-001 "never a literal marker word" made absolute — `…/changes/changes/tasks.md`
+  cannot yield `changes`), and the candidate is not the pass-through segment `archive`;
+  when the candidate IS `archive` and a dated sub-folder sits directly beneath it, that
+  dated id is the name (archived changes keep the dated folder identity, never the
+  literal `archive`) · marker set unchanged (`openspec/`, `changes/`, `specs/`); no valid
+  candidate ⇒ no feature name (spec edge "marker at end of path") · artifacts:
+  `src/discovery/conventions.ts` (`applyFeatureNameRule`) · gate:
+  `tests/unit/discovery-feature-name-derivation.test.ts`,
+  `tests/unit/feature-name-031-matrix.test.ts`,
+  `tests/integration/engine-openspec-corpus.test.ts` · migration: none — corrected
+  derivation re-keys affected `Stable_UUID`s and previously synced rows land under the
+  existing durable-anchor-miss posture (checkpoint miss → re-bootstrap; orphans surface
+  as unmapped issues)
+
+- 2026-12-29 · **A-031-2** — kiro/spec-kit rule re-home + built-in template exclusions
+  (amends the 003 built-in adapter table rows) · kiro and spec-kit `featureNameRule`
+  re-home from `parent-dir` to `segment-under-base` (`.kiro/specs/auth/sub/tasks.md` →
+  `auth`; `specs/042-cli/…` → `042-cli` — canonical files byte-identical; spec-kit
+  `T###` local ids untouched) · built-in `frameworkSpecificExclusions`: open-spec gains
+  the bare entry `templates` (directory NAME at any depth ⇒ every `…/templates/…`
+  subtree), kiro gains the root-relative prefix `.kiro/settings/templates/` · entries
+  flow through the existing enabled-adapter exclusion union — they apply only while the
+  owning adapter is enabled, and consumer `skipDirectories` keeps its frozen
+  wholesale-replace semantics for the GLOBAL list (the union guarantees built-ins
+  survive consumer configuration, FR-008) · excluded paths produce zero discovery entries
+  BEFORE detection, adapter selection, and parsing · artifacts:
+  `src/discovery/adapters/{kiro,spec-kit,open-spec}.ts` · gate:
+  `tests/unit/discovery-template-exclusions.test.ts`,
+  `tests/unit/discovery-adapters-builtin.test.ts`,
+  `tests/contract/feature-name-audit-matrix.test.ts` · migration: nothing to migrate —
+  exclusions are additive discovery behavior
+
+- 2026-12-29 · **A-031-3** — `headingTaskPolicy` config key + `structuralHeadings`
+  conventions member (amends the 002 configuration surface + the 004 conventions input) ·
+  new workspace-wide key `headingTaskPolicy: "container" | "structure"` (built-in default
+  `"container"`); any other value — including `"legacy"`, `true`, or `null` — refused AT
+  CONFIG LOAD with the named `HeadingTaskPolicyConfigError` (exit 3, 020/026 precedent)
+  before any parsing or mutation: there is NO legacy value and NO migration flag
+  (FR-005) · new declarative conventions member `structuralHeadings: true` on the kiro
+  and open-spec rows ONLY; parsing consumes it via `TaskFileAdapter` without importing
+  adapter internals (004 R1 boundary preserved) · for every adapter WITHOUT the flag
+  (including `generic` and custom adapters) heading drafts keep 0.13.x treatment and the
+  policy value has no effect (C2.2) · checkbox grammar, checklist id stripping, and
+  issue-ref parsing byte-unchanged (FR-006) · artifacts:
+  `src/config/heading-task-policy.ts` (new), `src/config/{load,index}.ts`,
+  `src/cli/exit-codes.ts`, `src/discovery/adapters/{kiro,open-spec}.ts`,
+  `src/parsing/extract.ts` · gate: `tests/unit/config-heading-task-policy.test.ts`,
+  `tests/unit/parsing-heading-policy.test.ts`,
+  `tests/integration/engine-heading-policy-flip.test.ts` · migration: none — switching
+  the value converges like the 026 preset flip (at most one reconciling update per
+  affected task, then zero changes)
+
+- 2026-12-29 · **A-031-4** — additive `Task` fields + reserved-namespace container
+  identities (amends the 002 data-model `Task` and the 004 identity derivation) ·
+  `Task`/`TaskDraft` gain OPTIONAL `structuralRole: "rollup" | "group"` and
+  `groupHeading` (absence is the exact 0.13.x shape; `groupHeading` is report/tree-facing
+  only and NEVER reaches the tracker) · container `stableIdentity` strings occupy the
+  reserved namespaces `:rollup:<filePath>`, heading-id-reuse or
+  `:group:<filePath>:<headingOrdinal>` (0-based over ALL group headings in file order);
+  structural adapters additionally seed unidentified leaves with
+  `:line:<filePath>:<lineNumber>` — headings never move, so the seed is
+  policy-invariant across a `container`↔`structure` flip (deliberate 0.14.0 identity
+  change for these two adapters; no byte-for-byte 0.13.x pin retained) · the seed STRING
+  layout `frameworkId \0 featureName \0 stableIdentity` is unchanged and every draft in a
+  run holds a distinct seed (C2.1) · `foldDraftsOverCap` never folds a `structuralRole`
+  draft and containers do not count toward checkbox depth · container mirrored
+  `Task_Body` stays the heading's own section (child lines are boundaries — SC-003
+  fixpoint); render-back renders refs into the original heading lines and never rewrites
+  heading TEXT; the same-title qualification ` (<basename>)` is part of the derived BASE
+  title (checkpoints, plan `desiredTitle`, reports) and never of the raw task title, so
+  render-back never double-qualifies (FR-007) · `plan-report.schema.json` entry gains the
+  OPTIONAL `structuralRole`/`groupHeading` keys (additive — reports without them stay
+  valid) · artifacts: `src/domain/{task,plan}.ts`, `src/parsing/{extract,taskfile,depth,
+  extent}.ts`, `src/engine/{build,apply,report}.ts` · gate:
+  `tests/integration/engine-cc-sdd-structural.test.ts`,
+  `tests/integration/engine-pre031-rekey.test.ts`,
+  `tests/integration/parsing-roundtrip.test.ts` (ten-cycle property, both policies),
+  `tests/contract/parsing-surface.test.ts` (regenerated snapshot — amendment act) ·
+  migration: none — 0.14.0 is the first release with container identities; pre-031 synced
+  rows follow the durable-anchor-miss posture
+
+- 2026-12-29 · **A-031-5** — `duplicateTitleCensus` report projection + markdown section
+  (amends the 002 plan-report contract) · `report.json` gains the top-level
+  `duplicateTitleCensus` projection: per team/project rows over normalized PRESENTED
+  titles — the census keys with the matching gate's own `normalizeTitle` applied to the
+  presented title, featureless repeats count through a `(no feature)` sentinel
+  (`minItems: 1` on the features array), zero-placeholder rows (projects or groups with
+  no duplicate never appear) · markdown report gains `## Duplicate Title Census`
+  rendered between the Contained-remediation material and the Unmapped Issues section · purely a REPORTING projection: no
+  decision, gate, exit code, or tracker behavior changes — collisions stay visible
+  before they hit the tracker (FR-011) · artifacts: `src/engine/{build,report}.ts`,
+  `specs/002-core-domain-contracts/contracts/plan-report.schema.json` · gate:
+  `tests/unit/duplicate-census.test.ts`,
+  `tests/integration/report-duplicate-census.test.ts`,
+  `tests/contract/engine-plan-report-schema.test.ts` · migration: nothing to migrate —
+  additive report surface, pre-031 readers round-trip

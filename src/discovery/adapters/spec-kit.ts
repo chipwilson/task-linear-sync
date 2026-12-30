@@ -17,7 +17,7 @@ export const specKitConventions: ResolvedConventions = {
     siblingsAnyOf: ["spec.md", "plan.md"],
     requirePathAndSiblings: true, // 001 R7.2 conjunctive rule
   },
-  featureNameRule: { kind: "parent-dir" }, // immediate feature directory beneath a base (001 R7.5)
+  featureNameRule: { kind: "segment-under-base" }, // 031 A-031-2 (R2): the mission folder beneath the specs root — lane/task sub-folders never outrank it
   headingGrammar: builtInDefaults.headingIdGrammar,
   phasePattern: builtInDefaults.phasePattern,
   summaryPattern: builtInDefaults.summaryPattern,

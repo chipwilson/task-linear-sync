@@ -7,6 +7,8 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+## [Unreleased]
+
 ### Support policy
 
 - **Runtime floor: Node.js 20 → 22 (feature 032).** `engines.node` is now
@@ -19,6 +21,43 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
   [docs/versioning.md](docs/versioning.md#runtime-support-policy), raising the
   floor is not a breaking change for consumers on supported runtimes. This is
   a support-policy change, not a release: no version bump accompanies it.
+
+## [0.14.0] - 2026-12-29
+
+Feature 031 — **feature-scoped task-list naming** (minor). Task-file identity now
+binds the framework's *feature folder*, and generic-heading frameworks stop producing
+colliding issue titles. This changes default behavior **with no automatic migration and no
+compatibility mode provided** (explicit direction, specs/031 Clarifications 2026-12-29).
+
+- **Feature-folder derivation corrected.** `open-spec` derives from the DEEPEST marker
+  occurrence (a repo root named `changes` can no longer outrank `openspec/changes/<id>/`),
+  archived changes name their DATED segment (`archive` is never a feature name), and a
+  candidate that is itself a marker word is refused. `kiro` and `spec-kit` re-home from
+  parent-dir to `segment-under-base` (`.kiro/specs/auth/sub/tasks.md` → `auth`). `bmad`,
+  `generic`, `spec-kitty`, and `spec-superpower` are exempt with rationale; the full
+  per-framework table lives in [docs/framework-naming-conventions.md](docs/framework-naming-conventions.md).
+- **Structural heading containers (new default behavior).** kiro and open-spec task files
+  now yield a `rollup` issue per file plus `group` issues per section heading
+  (`headingTaskPolicy: "container"`, the default). `"structure"` keeps only the rollup and
+  records section headings as report-side `groupHeading` metadata. Other adapters are
+  untouched. Any value other than the two (including `"legacy"`/`true`/`null`) fails at
+  config load (`HeadingTaskPolicyConfigError`, exit 3).
+- **Consequence for previously synced trackers:** corrected derivation and container
+  headings **re-key the stable UUIDs** of affected tasks. Those rows land under the
+  existing durable-anchor-miss posture — checkpoint miss → re-bootstrap, orphaned tracker
+  rows surface in the report's unmapped-issues section. No bridge, no migration flag, no
+  compatibility mode.
+- **Same-title qualification + census.** Multiple task files in one feature that would
+  collide on a rollup title qualify all but the first (ascending path order) with
+  ` (<basename>)` — e.g. `Tasks (follow-ups)` — stable across runs and never
+  double-prefixed. Reports gain a duplicate-title census (per project, normalized presented
+  titles) so collisions are visible before they hit the tracker.
+- **Template and placeholder hygiene out of the box.** `open-spec` excludes any
+  `…/templates/…` subtree and kiro excludes `.kiro/settings/templates/` even with zero
+  consumer configuration (consumer `skipDirectories` keeps working alongside). A heading
+  title span or checkbox title empty after HTML-comment removal is excluded
+  (`reason: "placeholder"`) and never becomes a task under any adapter or policy.
+>>>>>>> origin/main
 
 ## [0.13.1] - 2026-12-05
 

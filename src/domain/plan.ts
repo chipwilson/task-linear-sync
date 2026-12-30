@@ -75,6 +75,13 @@ export interface PlanTaskEntry {
    * title (skipped / unresolved-block skips — contracts/tracker-title-presentation.md C4).
    */
   readonly desiredTitle?: string;
+  /**
+   * 031 A-031-4 (additive, optional): container tag for structural heading entries —
+   * present ONLY on `structuralHeadings` adapters' rollup/group cells (data-model §3).
+   */
+  readonly structuralRole?: "rollup" | "group";
+  /** 031 A-031-4: policy `structure` — enclosing group heading's title span (display grouping). */
+  readonly groupHeading?: string;
   readonly routing?: RoutingResolution;
   readonly match?: Match;
 }

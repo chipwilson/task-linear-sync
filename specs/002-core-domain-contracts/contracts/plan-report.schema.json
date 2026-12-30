@@ -194,6 +194,41 @@
           }
         }
       }
+    },
+    "duplicateTitleCensus": {
+      "type": "object",
+      "description": "Feature-031 amendment A-031-5 (specs/031-feature-scope-task-naming/contracts/duplicate-title-census.md): read-only duplicate-title census over every planned entry's presented title, per team+project, grouped with the dispatch gate's own normalizeTitle. Counts only cross-feature duplicates (≥2 distinct featureNames). ALWAYS present on the plan and run report shapes — totalGroups: 0 is a result, absence is a defect. Nothing here is transmitted to the tracker.",
+      "required": ["totalGroups", "projects"],
+      "additionalProperties": false,
+      "properties": {
+        "totalGroups": { "type": "integer", "minimum": 0, "description": "Cross-feature duplicate-title groups across all planned projects." },
+        "projects": {
+          "type": "array",
+          "description": "One entry per planned project carrying at least one group; sorted for byte-stable output.",
+          "items": {
+            "type": "object",
+            "required": ["teamKey", "project", "groups"],
+            "additionalProperties": false,
+            "properties": {
+              "teamKey": { "type": "string" },
+              "project": { "type": "string" },
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["normalizedTitle", "count", "featureNames"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "normalizedTitle": { "type": "string", "description": "normalizeTitle(presented) — the dispatch gate's canonical form." },
+                    "count": { "type": "integer", "minimum": 1, "description": "Contributing planned entries." },
+                    "featureNames": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Distinct Feature_Names in the group (≥2 for cross-feature groups — the counting rule; the sole `(no feature)` pseudo-scope entry for featureless repeats, C2.4)." }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "$defs": {
@@ -244,6 +279,14 @@
         "desiredTitle": {
           "type": "string",
           "description": "Feature-026 amendment A-026-3 (specs/026-feature-prefixed-issue-titles/contracts/tracker-title-presentation.md C4): the screened PRESENTATION title the apply lane writes for this cell (SC-005 byte-equality). Present on create cells and every matched cell that can carry a title; OMITTED on cells that never write a title (unresolved-block skips). Additive: reports without the key stay valid."
+        },
+        "structuralRole": {
+          "enum": ["rollup", "group"],
+          "description": "Feature-031 amendment A-031-4 (specs/031-feature-scope-task-naming/data-model.md SS3): container tag on a structural heading entry — the file's single rollup or a section group. Present ONLY on structuralHeadings adapters' container cells; reports without the key stay valid (additive)."
+        },
+        "groupHeading": {
+          "type": "string",
+          "description": "Feature-031 amendment A-031-4: policy 'structure' — the enclosing group heading's screened title span, for report task-tree display grouping only (never tracker content). Additive."
         },
         "routing": {
           "type": ["object", "null"],

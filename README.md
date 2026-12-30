@@ -38,13 +38,14 @@ a file and never echoing it into any output.
 - **Version posture**: the package is in its 0.x line — under the
   [0.x posture](docs/versioning.md) breaking changes may ride minor bumps until
   the documented 1.0.0 condition is met. Surface-level stability guarantees
-  (below) hold throughout. Current release: **v0.13.1** — title look-alikes can
-  no longer carry a pairing, no run creates a second carrier under an
-  already-occupied identity, and contained multi-carrier rows gain honest,
-  non-creating ways out (030) — on top of the honest exits for contained
-  zero-carrier creates (029), healing (027), and bounded re-ambiguity
-  containment (028); every release ships its own section in
-  [CHANGELOG.md](CHANGELOG.md).
+  (below) hold throughout. Current release: **v0.14.0** — task-file identity binds
+  the framework's feature folder (deepest-marker derivation, archive dated ids),
+  kiro/open-spec task files gain rollup/group container issues under the new
+  `headingTaskPolicy` (default `container`), templates and placeholders stay out of
+  trackers out of the box, and reports ship a duplicate-title census (031) — a
+  breaking default change with no automatic migration and no compatibility mode,
+  re-keying affected stable UUIDs under the existing re-bootstrap posture; every
+  release ships its own section in [CHANGELOG.md](CHANGELOG.md).
 - **Requires** Node 22 or newer wherever the tool runs; nothing else to install.
 
 > **Consumers, start here.** Install the CLI, install its git hooks, and read

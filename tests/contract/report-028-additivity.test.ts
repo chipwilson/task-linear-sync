@@ -132,7 +132,7 @@ function stableReport(w: EngineWorld, runId: string): string {
     if (Array.isArray(node)) return node.forEach(strip);
     if (node !== null && typeof node === "object") {
       const obj = node as Record<string, unknown>;
-      for (const key of ["planId", "generatedAt", "runId", "repositoryRoot", "intentId", "spawnedFromIntentId"]) delete obj[key];
+      for (const key of ["planId", "generatedAt", "runId", "repositoryRoot", "intentId", "spawnedFromIntentId", "duplicateTitleCensus"]) delete obj[key];
       Object.values(obj).forEach(strip);
     }
   };

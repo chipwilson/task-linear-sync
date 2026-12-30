@@ -101,7 +101,7 @@ import {
   isBuiltInFrameworkId,
 } from "../discovery/index.js";
 import type { FrameworkAdapter } from "../discovery/index.js";
-import { parseTaskFile } from "../parsing/index.js";
+import { parseTaskFile, rollupTitleQualifiers } from "../parsing/index.js";
 import type { TaskFileAdapter } from "../parsing/index.js";
 import { resolveRouting } from "../routing/index.js";
 import { deriveTitle } from "../titles/index.js";
@@ -582,6 +582,9 @@ function buildEntry(unit: TaskUnit, context: EntryContext): EntryBuild {
     // cell that CAN carry a title (conflict/deferred cells included — their deferral
     // labels mark them); cells that never write a title (unresolved-block skips) omit it.
     ...(decision === "skip-unresolved" ? {} : { desiredTitle }),
+    // 031 A-031-4: container tags ride the entry only when present (absence = 0.13.x shape).
+    ...(task.structuralRole !== undefined ? { structuralRole: task.structuralRole } : {}),
+    ...(task.groupHeading !== undefined ? { groupHeading: context.screener.screen(task.groupHeading).output } : {}),
     routing: unit.routing,
     ...(match !== undefined ? { match } : {}),
   };
@@ -613,7 +616,7 @@ export async function buildSyncPlan(
   const registry = createAdapterRegistry(config);
   const adapterById = new Map<string, FrameworkAdapter>(registry.enabledAdapters.map((a) => [a.id, a]));
 
-  const units: TaskUnit[] = [];
+  let units: TaskUnit[] = [];
   const fileHashes: Record<string, string> = {};
   for (const file of discovery.files) {
     const bytes = readFileSync(join(discovery.root, file.filePath));
@@ -652,6 +655,26 @@ export async function buildSyncPlan(
         // the preset gate composes the tracker-facing form on top of it.
         derivedTitle: derivedBase,
         presentedTitle: applyTitlePreset(derivedBase, task.featureName, config.issueTitlePreset),
+      });
+    }
+  }
+  // 031 T027 (structural-issue-tree C3.2/R9): same-title rollup qualification within a
+  // feature — every same-title file after the first (ascending path order) presents its
+  // rollup as `<title> (<basename>)`. The RAW task title (the render span) is untouched;
+  // the qualifier joins the derived base so checkpoints, plan `desiredTitle`, and the
+  // reports all carry it (and the census sees the titles as distinct).
+  {
+    const rollupQualifiers = rollupTitleQualifiers(units.map((unit) => unit.task));
+    if (rollupQualifiers.size > 0) {
+      units = units.map((unit) => {
+        const qualifier = rollupQualifiers.get(unit.task.stableUuid);
+        if (qualifier === undefined) return unit;
+        const derivedTitle = unit.derivedTitle + qualifier;
+        return {
+          ...unit,
+          derivedTitle,
+          presentedTitle: applyTitlePreset(derivedTitle, unit.task.featureName, config.issueTitlePreset),
+        };
       });
     }
   }

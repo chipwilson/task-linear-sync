@@ -197,14 +197,16 @@ test("runtime-support-policy: docs/versioning.md carries the runtime support pol
   assert.match(flat, /22/, "the section names floor 22");
 });
 
-// --- RC-009 (US4): CHANGELOG records the change under [Unreleased]; no release
-//     ceremony — package version stays 0.13.1. T014.
-test("runtime-support-policy: CHANGELOG [Unreleased] records the support-policy change, version unmoved (RC-009/FR-009/SC-005)", () => {
+// --- RC-009 (US4): CHANGELOG records the change under [Unreleased] and the
+//     package version stays a released version (feature 032 itself cuts no
+//     release — the no-bump fact is proven by the feature's PR diff; this
+//     guard keeps the two records consistent forever). T014.
+test("runtime-support-policy: CHANGELOG [Unreleased] records the support-policy change; version is a released heading (RC-009/FR-009/SC-005)", () => {
   const changelog = readFileSync(join(pkgRoot, "CHANGELOG.md"), "utf8");
   const start = changelog.indexOf("## [Unreleased]");
   assert.ok(start >= 0, "[Unreleased] heading exists");
   const body = changelog.slice(start + "## [Unreleased]".length).split("\n## [")[0] ?? "";
   assert.match(body.replace(/\s+/g, " "), /floor.{0,40}22/, "the [Unreleased] entry names the engines floor 22");
   const version = (JSON.parse(readFileSync(join(pkgRoot, "package.json"), "utf8")) as { version: string }).version;
-  assert.equal(version, "0.13.1", "this feature triggers no version bump (SC-005)");
+  assert.ok(changelog.includes(`## [${version}]`), "package version must be a released CHANGELOG heading (no dangling bump)");
 });

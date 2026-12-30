@@ -13,7 +13,8 @@ export const kiroConventions: ResolvedConventions = {
   taskFilePatterns: [...builtInDefaults.taskFilePatterns],
   baseDirectories: [".kiro/specs/"],
   detection: { pathPrefixes: [".kiro/"] }, // "kiro WHERE the path is beneath `.kiro/`" (001 R7.2)
-  featureNameRule: { kind: "parent-dir" }, // feature directory beneath `.kiro/specs/` (FR-010)
+  featureNameRule: { kind: "segment-under-base" }, // 031 A-031-2 (R2): the feature folder beneath `.kiro/specs/` — an inner directory never outranks it
+  structuralHeadings: true, // 031 T023 (R3): cc-sdd files carry structural headings — the container policy applies
   headingGrammar: builtInDefaults.headingIdGrammar,
   phasePattern: builtInDefaults.phasePattern,
   summaryPattern: builtInDefaults.summaryPattern,
@@ -22,7 +23,7 @@ export const kiroConventions: ResolvedConventions = {
   siblingDocuments: ["requirements.md", "design.md"], // 001 R7.5 row
   agentHooksDirectory: ".kiro/hooks/", // 001 Glossary Agent_Hooks_Directory (Kiro)
   agentHookTemplate: "kiro-json", // research R11 — consumed by 010
-  frameworkSpecificExclusions: [], // no framework-owned task directories to exclude (T027 row)
+  frameworkSpecificExclusions: [".kiro/settings/templates/"], // 031 T031 (FR-008, contract C3): the kiro settings template subtree never yields tasks
 };
 
 export const kiroAdapter: FrameworkAdapter = defineFrameworkAdapter(kiroConventions);

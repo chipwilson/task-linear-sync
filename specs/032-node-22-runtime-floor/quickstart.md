@@ -84,13 +84,14 @@ leg; this is the quick human smoke of every published entry point).
 ## 6. Release-free record (SC-005 — RC-009)
 
 ```bash
-node -p "require('./package.json').version"   # expect 0.13.1 (unchanged)
-sed -n '/## \[Unreleased\]/,/## \[0.13.1\]/p' CHANGELOG.md | grep -i "floor 22"
+node -p "require('./package.json').version"   # expect the current released version (0.14.0 at feature time) — unchanged by this feature
+sed -n '/## \[Unreleased\]/,/## \[0\.14\.0\]/p' CHANGELOG.md | grep -i "floor 22"
 ```
 
-**Expected**: version byte-unchanged; the support-policy entry sits under `[Unreleased]` only —
-no new version heading, no tag, no publish (the release rehearsal job still publishes nothing,
-now on the 24.x publisher-mirror leg).
+**Expected**: version equals the latest released CHANGELOG heading (this feature bumped
+nothing); the support-policy entry sits under `[Unreleased]` only — no new version heading, no
+tag, no publish (the release rehearsal job still publishes nothing, now on the 24.x
+publisher-mirror leg).
 
 ## 7. Governance alignment (FR-013)
 

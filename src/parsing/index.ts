@@ -28,7 +28,7 @@ export { scanConflictBlocks, blocksIntersecting, frozenLineSet } from "./conflic
 export type { ExclusionRecord } from "./extract.js";
 export type { ParseWarning } from "./warnings.js";
 export type { ParseResult } from "./taskfile.js";
-export { parseTaskFile } from "./taskfile.js";
+export { parseTaskFile, rollupTitleQualifiers } from "./taskfile.js";
 
 // ── Task-depth fold (020): typed lane-entry refusal for `maxTaskIssueDepth` (C6/C10) ─
 export { TaskDepthConfigError } from "./depth.js";

@@ -66,6 +66,9 @@ export interface ResolvedConventions {
   readonly frameworkSpecificExclusions: readonly string[];
   /** 018 A-018-2: file-scoped seed composition (carried to the adapter by `defineFrameworkAdapter`). */
   readonly identityFileScope?: boolean;
+  /** 031 A-031-3: structural-heading flag (carried to the adapter by `defineFrameworkAdapter`;
+   * absent/false ⇒ 0.13.x heading treatment regardless of `headingTaskPolicy`). */
+  readonly structuralHeadings?: boolean;
   /** Programmatic Feature_Name override (research R9) beats the declarative rule. */
   readonly featureNameOverride?: (relPath: string) => string | undefined;
 }
@@ -164,11 +167,24 @@ export function applyFeatureNameRule(rule: FeatureNameRule, baseDirectories: rea
       return isBaseItself ? basename(relPath).replace(/\.[^./]+$/, "") : basename(dir);
     }
     case "segment-after": {
+      // 031 A-031-1 (contract feature-name-derivation.md C1): EVERY marker occurrence,
+      // DEEPEST first — declaration order is irrelevant (C1.1). The candidate must have a
+      // file below it (`i+1 ≤ len−2`) and is never a marker word (C1.3); `archive`
+      // directly after a marker is a pass-through container returning the dated segment
+      // (C1.2). No valid candidate ⇒ undefined — never the literal marker word (C1.4).
       const segments = relPath.split("/");
-      for (const marker of rule.markers) {
-        const wanted = marker.replace(/\/$/, "");
-        const at = segments.indexOf(wanted);
-        if (at >= 0 && at + 1 <= segments.length - 2) return segments[at + 1];
+      const markers = new Set(rule.markers.map((m) => m.replace(/\/$/, "")));
+      for (let i = segments.length - 1; i >= 0; i--) {
+        if (!markers.has(segments[i] as string)) continue;
+        const cand = i + 1 <= segments.length - 2 ? segments[i + 1] : undefined; // requires a file below
+        if (cand === undefined || markers.has(cand)) continue; // never a marker word
+        if (cand === "archive") {
+          // pass-through ONLY directly after a marker; `archive` itself is never returned.
+          const dated = i + 2 <= segments.length - 2 ? segments[i + 2] : undefined;
+          if (dated !== undefined && !markers.has(dated)) return dated;
+          continue;
+        }
+        return cand;
       }
       return undefined;
     }
@@ -255,6 +271,7 @@ export function defineFrameworkAdapter(c: ResolvedConventions): FrameworkAdapter
     agentHookTemplate: c.agentHookTemplate,
     frameworkSpecificExclusions: [...c.frameworkSpecificExclusions],
     ...(c.identityFileScope !== undefined ? { identityFileScope: c.identityFileScope } : {}),
+    ...(c.structuralHeadings !== undefined ? { structuralHeadings: c.structuralHeadings } : {}),
     detect,
     featureName,
   });
@@ -312,6 +329,9 @@ export function customDescriptorConventions(descriptor: CustomAdapterDescriptor,
     ...(descriptor.agentHookTemplate !== undefined ? { agentHookTemplate: descriptor.agentHookTemplate } : {}),
     // A-023-1 (023): the status-event file name passes through like every other scalar member.
     ...(descriptor.statusEventFileName !== undefined ? { statusEventFileName: descriptor.statusEventFileName } : {}),
+    // A-031-3 (033): the structural-heading flag passes through like every other scalar member;
+    // absent ⇒ false ⇒ 0.13.x heading treatment (contract heading-task-policy.md C2.2).
+    ...(descriptor.structuralHeadings !== undefined ? { structuralHeadings: descriptor.structuralHeadings } : {}),
   };
   const merged = deepMerge(base as unknown, declared as unknown) as ResolvedConventions;
   return merged;
