@@ -16,6 +16,16 @@ export type FrameworkId = "bmad" | "spec-kit" | "open-spec" | "kiro" | "spec-sup
 export type TaskKind = "heading" | "checklist" | "document";
 
 /**
+ * The six status classes of the configurable status mapping (034 amendment A-034-0;
+ * specs/034-fix-done-status-derivation/data-model.md §1). Parsing records the BUILT-IN
+ * default class of a recognized status line (`Task.statusDefaultClass`); the engine
+ * resolves class → the team's mapped workflow-state NAME (contracts/
+ * derived-completion-state-ops.md C1). A vocabulary/config concept, never a tracker
+ * state-type enum.
+ */
+export type StatusClass = "done" | "started" | "review" | "todo" | "backlog" | "canceled";
+
+/**
  * Inclusive line range of the mirrored task section (001 R2.17).
  *
  * Amended 2026-11-24 by feature 023 (docs/contract-amendments.md, A-023-0): additive
@@ -75,6 +85,30 @@ export interface Task {
   readonly title: string;
   /** Present iff kind === "checklist". */
   readonly checked?: boolean;
+  /**
+   * 034 A-034-0 (docs/contract-amendments.md): the content-derived completion signal
+   * (done-direction). Present iff a marker/criteria signal of
+   * specs/034-fix-done-status-derivation/contracts/completion-derivation.md (C1/C2) fired;
+   * heading kind only. Excluded from the Stable_UUID seed (mutable content — frozen
+   * `taskStableSeed` below). Document-kind tasks never carry these fields — the mission
+   * lane-event log remains their SOLE status authority (023 C6).
+   */
+  readonly completionSignal?: "marker" | "criteria";
+  /**
+   * 034 A-034-0: the NORMALIZED value of the task's first recognized status line
+   * (completion-derivation.md C3.1/C3.2 grammar; heading OR checklist kind). A FACT
+   * recorded by parsing, NOT a decision — the engine resolves it through the team's
+   * configurable vocabulary/mapping (`resolveCompletionTarget`, contracts/
+   * derived-completion-state-ops.md C1). No field ⇒ no status line.
+   */
+  readonly statusValue?: string;
+  /**
+   * 034 A-034-0: the BUILT-IN default class of `statusValue` when the default wordlist
+   * matches (completion-derivation.md C3.3). Absent with a present `statusValue` ⇒ no
+   * default match (the team's config vocabulary may still recognize it; a miss in both
+   * is final-unrecognized, decided engine-side — never a parsing guess).
+   */
+  readonly statusDefaultClass?: StatusClass;
   /** Nearest enclosing checklist/heading task (indent-stack result). */
   readonly parentUuid?: string;
   /** Ordered nested checklist children; entries reference tasks in the same filePath. */

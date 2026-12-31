@@ -6,3 +6,6 @@ export * from "./load.js";
 export * from "./validate.js";
 export * from "./title-preset.js";
 export * from "./heading-task-policy.js";
+// 034 A-034-0: the per-team `statusMapping` shape lives in the frozen domain routing
+// barrel (TeamIdentity carrier); re-exported here for config-contract consumers.
+export type { StatusMappingConfig } from "../domain/routing.js";

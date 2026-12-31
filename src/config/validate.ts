@@ -5,10 +5,11 @@
  * (001 R17.5). Identity values intentionally have NO defaults (constitution III), so this
  * validation is the only enforcement point and must be complete.
  */
-import { MissingIdentityError, LaneMapError } from "./schema.js";
+import { MissingIdentityError, LaneMapError, StatusMappingConfigError } from "./schema.js";
 import type { ResolvedConfig } from "./schema.js";
 import type { TeamIdentity, WorkflowStateIdentities } from "../domain/routing.js";
 import { LANE_VOCABULARY } from "../domain/routing.js";
+import { normalizeStatusValue } from "../parsing/completion.js";
 
 const isBlank = (v: unknown): boolean =>
   typeof v !== "string" || v.trim().length === 0;
@@ -41,6 +42,70 @@ function collectLaneMapOffenders(c: ResolvedConfig): string[] {
       }
       if (isBlank(stateName)) {
         offenders.push(`teams[${teamKey}].workflowStates.lanes.${lane} (blank state name)`);
+      }
+    }
+  }
+  return offenders;
+}
+
+/** 034 A-034-0 — the six-class vocabulary keying `statusMapping.states`. */
+const STATUS_CLASS_VOCABULARY = ["done", "started", "review", "todo", "backlog", "canceled"] as const;
+
+/**
+ * 034 A-034-0 (data-model.md §8): the optional per-team `statusMapping` is validated
+ * whenever PRESENT (null/absent reads as the pre-034 posture). `states` keys must sit
+ * inside the six-class vocabulary and name non-empty workflow-state names; `words` keys
+ * must normalize to a non-empty comparison value, must not collide on one normalized
+ * value, and must carry non-empty class-key/state-name values. Every offender across
+ * every team is collected before the single fail (LaneMapError precedent); diagnostics
+ * name the offending keys only.
+ */
+function collectStatusMappingOffenders(c: ResolvedConfig): string[] {
+  const offenders: string[] = [];
+  for (const teamKey of Object.keys(c.teams ?? {})) {
+    const mapping = c.teams[teamKey]?.statusMapping as
+      | { states?: Record<string, unknown> | null; words?: Record<string, unknown> | null }
+      | null
+      | undefined;
+    if (mapping === undefined || mapping === null) continue;
+    if (typeof mapping !== "object" || Array.isArray(mapping)) {
+      offenders.push(`teams[${teamKey}].statusMapping (not an object)`);
+      continue;
+    }
+    const states = mapping.states;
+    if (states !== undefined && states !== null) {
+      if (typeof states !== "object" || Array.isArray(states)) {
+        offenders.push(`teams[${teamKey}].statusMapping.states (not an object)`);
+      } else {
+        for (const [cls, stateName] of Object.entries(states)) {
+          if (!(STATUS_CLASS_VOCABULARY as readonly string[]).includes(cls)) {
+            offenders.push(`teams[${teamKey}].statusMapping.states.${cls} (unknown class key)`);
+          }
+          if (isBlank(stateName)) {
+            offenders.push(`teams[${teamKey}].statusMapping.states.${cls} (blank state name)`);
+          }
+        }
+      }
+    }
+    const words = mapping.words;
+    if (words !== undefined && words !== null) {
+      if (typeof words !== "object" || Array.isArray(words)) {
+        offenders.push(`teams[${teamKey}].statusMapping.words (not an object)`);
+      } else {
+        const seen = new Set<string>();
+        for (const [word, target] of Object.entries(words)) {
+          const normalized = normalizeStatusValue(word);
+          if (normalized === "") {
+            offenders.push(`teams[${teamKey}].statusMapping.words.${word} (normalizes to nothing)`);
+          } else if (seen.has(normalized)) {
+            offenders.push(`teams[${teamKey}].statusMapping.words.${normalized} (normalized collision)`);
+          } else {
+            seen.add(normalized);
+          }
+          if (isBlank(target)) {
+            offenders.push(`teams[${teamKey}].statusMapping.words.${word} (blank target)`);
+          }
+        }
       }
     }
   }
@@ -89,5 +154,12 @@ export function validateWorkspaceIdentity(c: ResolvedConfig): void {
   const laneOffenders = collectLaneMapOffenders(c);
   if (laneOffenders.length > 0) {
     throw new LaneMapError(laneOffenders);
+  }
+
+  // A-034-0: the optional per-team `statusMapping` is checked at the same gate, after
+  // the required identities and the lanes map (both keep priority).
+  const mappingOffenders = collectStatusMappingOffenders(c);
+  if (mappingOffenders.length > 0) {
+    throw new StatusMappingConfigError(mappingOffenders);
   }
 }

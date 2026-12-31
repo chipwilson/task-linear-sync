@@ -8,10 +8,11 @@ import { statSync, readFileSync } from "node:fs";
 
 import { builtInDefaults, DEFAULT_LANE_STATE_MAP, DEFAULT_WORKFLOW_STATE_NAMES, DERIVATIONS } from "./defaults.js";
 import { deepMerge } from "./merge.js";
-import { ConfigFileError } from "./schema.js";
+import { ConfigFileError, StatusMappingConfigError } from "./schema.js";
 import type { ConfigOverrides, LoadConfigOptions, ResolvedConfig } from "./schema.js";
 import { validateIssueTitlePreset } from "./title-preset.js";
 import { validateHeadingTaskPolicy } from "./heading-task-policy.js";
+import { normalizeStatusValue } from "../parsing/completion.js";
 
 /** R4 category decision order: stat-miss → missing; read throw → unreadable; parse/root → invalid-json. */
 function readConfigFileObject(configFilePath: string): Record<string, unknown> {
@@ -150,6 +151,44 @@ export function applyStateMappingDefaults(merged: Record<string, unknown>): void
   }
 }
 
+/**
+ * 034 A-034-0 (data-model.md §8) — the per-team `statusMapping.words` KEYS normalize at
+ * load, exactly where the 024 state-mapping defaults materialize: the resolved config
+ * is the single truth, so the engine's lookup against the normalized `Task.statusValue`
+ * is normalization-insensitive on BOTH sides with zero per-lookup work. Values keep
+ * their exact bytes (state names are verbatim; class keys are already bare vocabulary).
+ * NO default materializes here — an absent class/word entry stays absent (FR-019:
+ * partial config keeps platform defaults PER ENTRY, applied engine-side). Two keys
+ * collapsing onto one normalized value refuse the WHOLE load with
+ * `StatusMappingConfigError` (ambiguous comparison — the 026/031 load-time-gate
+ * precedent: refused before any parse or tracker call, never resolved by order).
+ * Absent/null mapping or words map passes untouched (the pre-034 posture).
+ */
+export function normalizeStatusMappingWords(merged: Record<string, unknown>): void {
+  const teams = merged.teams;
+  if (teams === null || typeof teams !== "object" || Array.isArray(teams)) return;
+  for (const teamKey of Object.keys(teams as Record<string, unknown>)) {
+    const team = (teams as Record<string, unknown>)[teamKey];
+    if (team === null || typeof team !== "object" || Array.isArray(team)) continue;
+    const mapping = (team as Record<string, unknown>).statusMapping;
+    if (mapping === null || typeof mapping !== "object" || Array.isArray(mapping)) continue; // absent/null/non-object → the validator names it
+    const words = (mapping as Record<string, unknown>).words;
+    if (words === null || typeof words !== "object" || Array.isArray(words)) continue;
+    const out: Record<string, unknown> = {};
+    const collisions: string[] = [];
+    for (const [key, value] of Object.entries(words as Record<string, unknown>)) {
+      const normalized = normalizeStatusValue(key);
+      const entryKey = normalized === "" ? key : normalized; // a key normalizing to nothing stays raw — the validator names it
+      if (Object.hasOwn(out, entryKey)) {
+        collisions.push(`teams[${teamKey}].statusMapping.words.${entryKey} (normalized collision)`);
+      }
+      out[entryKey] = value;
+    }
+    if (collisions.length > 0) throw new StatusMappingConfigError(collisions);
+    (mapping as Record<string, unknown>).words = out;
+  }
+}
+
 /** Layered load: built-in defaults -> JSON file -> programmatic overrides (constitution III). */
 export function loadConfig(o: LoadConfigOptions = {}): ResolvedConfig {
   // `o.env` and `o.clock` are accepted per contract: env supplies NAME-based lookups at use
@@ -174,6 +213,9 @@ export function loadConfig(o: LoadConfigOptions = {}): ResolvedConfig {
   // re-derivations — before any consumer (validation, engine, reports) reads the
   // config, so the resolved document is the single truth (C2.4).
   applyStateMappingDefaults(merged);
+  // 034 (data-model.md §8): statusMapping words-key normalization runs beside the 024
+  // resolution pass — before any consumer reads the config (single-truth rule).
+  normalizeStatusMappingWords(merged);
   // 026 (contract issue-title-preset.md §3): the preset gate runs at load — the earliest
   // point common to every surface — so an invalid value is refused BEFORE any task-file
   // read, parse, or tracker call, with the named diagnostic (020 `TaskDepthConfigError`

@@ -252,6 +252,29 @@ export class LaneMapError extends Error {
   }
 }
 
+/**
+ * Thrown by validateWorkspaceIdentity for a malformed per-team `statusMapping`
+ * (034 amendment A-034-0; contracts/completion-derivation.md C4.4, data-model.md §8):
+ * EVERY offending entry named at once, keyed `teams[<teamKey>].statusMapping[...]`.
+ * `states` keys must sit inside the six-class vocabulary; `states`/`words` values must
+ * be non-empty strings; `words` keys must survive normalization (a key normalizing to
+ * nothing, or two keys colliding on one normalized value, is ambiguous comparison —
+ * refused, never guessed). An ABSENT (or null) mapping is the pre-034 posture and
+ * never fails.
+ */
+export class StatusMappingConfigError extends Error {
+  override readonly name = "StatusMappingConfigError";
+  readonly offenders: readonly string[];
+  constructor(offenders: readonly string[]) {
+    super(
+      `invalid statusMapping: ${offenders.join(", ")} — states keys must be within the class vocabulary ` +
+        `(done, started, review, todo, backlog, canceled), words keys must normalize to a non-empty value, ` +
+        `and every value must be a non-empty class key or workflow-state name`,
+    );
+    this.offenders = offenders;
+  }
+}
+
 export interface LoadConfigOptions {
   /** Programmatic layer (highest precedence). */
   readonly overrides?: ConfigOverrides;
