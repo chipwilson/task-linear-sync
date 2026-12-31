@@ -1,0 +1,92 @@
+{
+  "$comment": "037 (quickstart scenario C; contract C5.1) \u2014 the board state of a team that synced the reported OpenSpec change BEFORE the suppression lanes shipped: the synthesized container's issue exists with its canonical page-0 carrier attachment naming the rollup task UUID (seeded after derivation). Under the default 'suppress' posture the cell matches by durable identity, plans nothing, and the ledger flags cleanupCandidate. carrier URL and metadata taskUuid are the derived rollup UUID 7da65e00-5346-5f2e-82ca-e9ad46dbbbf7.",
+  "name": "openspec-legacy-container",
+  "clock": "2026-01-01T00:00:00.000Z",
+  "teams": [
+    {
+      "key": "TEAM-A",
+      "id": "ac000000-0000-4000-8000-000000000101",
+      "projects": [
+        {
+          "id": "proj-alpha",
+          "name": "Project Alpha"
+        }
+      ],
+      "workflowStates": [
+        {
+          "id": "ac000000-0000-4000-8000-000000000201",
+          "name": "Backlog",
+          "type": "backlog"
+        },
+        {
+          "id": "ac000000-0000-4000-8000-000000000202",
+          "name": "Todo",
+          "type": "todo"
+        },
+        {
+          "id": "ac000000-0000-4000-8000-000000000203",
+          "name": "Done",
+          "type": "completed"
+        },
+        {
+          "id": "ac000000-0000-4000-8000-000000000204",
+          "name": "In Progress",
+          "type": "started"
+        },
+        {
+          "id": "ac000000-0000-4000-8000-000000000205",
+          "name": "Canceled",
+          "type": "canceled"
+        }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "ac000000-0000-4000-8000-000000000301",
+      "key": "SYNC-1",
+      "teamKey": "TEAM-A",
+      "projectId": "proj-alpha",
+      "title": "add-tool-command-surface-capabilities: Tasks",
+      "description": "Placeholder carrier seeded by the fixture.",
+      "stateType": "todo",
+      "updatedAt": "2026-01-01T00:00:01.000Z"
+    }
+  ],
+  "attachments": [
+    {
+      "issueId": "ac000000-0000-4000-8000-000000000301",
+      "id": "att-rollup",
+      "url": "https://sync.example.invalid/task-linear-sync/7da65e00-5346-5f2e-82ca-e9ad46dbbbf7",
+      "title": "task-linear-sync sync state",
+      "metadata": {
+        "__task-linear-sync": "{\"cursors\":{\"lastSyncAt\":\"2026-01-01T00:00:01.000Z\"},\"descriptionContentHash\":\"0000000000000000000000000000000000000000\",\"frameworkMetadata\":{\"featureName\":\"add-tool-command-surface-capabilities\",\"filePath\":\"openspec/changes/add-tool-command-surface-capabilities/tasks.md\",\"frameworkId\":\"open-spec\"},\"history\":[{\"at\":\"2026-01-01T00:00:01.000Z\",\"description\":\"Placeholder carrier seeded by the fixture.\",\"kind\":\"matched\"}],\"taskUuid\":\"7da65e00-5346-5f2e-82ca-e9ad46dbbbf7\"}"
+      }
+    }
+  ],
+  "config": {
+    "teams": {
+      "TEAM-A": {
+        "projects": [
+          "proj-alpha"
+        ],
+        "workflowStates": {
+          "backlog": "Backlog",
+          "todo": "Todo",
+          "done": "Done",
+          "completedTypes": [
+            "completed"
+          ],
+          "ignoredTypes": [
+            "canceled",
+            "duplicate"
+          ]
+        }
+      }
+    },
+    "defaultTeamKey": "TEAM-A",
+    "defaultProject": "proj-alpha",
+    "confirmationKey": "SYNC",
+    "descriptionNormalizationProfile": "default"
+  }
+}

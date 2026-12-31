@@ -227,3 +227,76 @@ function assertSchemaValid(reportJson: unknown): void {
   // the remaining structural guarantees are what A-036-3 touches.
   assert.deepEqual(errors, [], "report with suppressed rows must conform to plan-report.schema.json:\n" + errors.join("\n"));
 }
+
+// ── 037 T012 [US3] — open-spec ledger semantics (contracts/openspec-container-
+// recognition.md C5; data-model DM4/DM5; SC-004 accounting completeness) ──────────────
+
+const OS_FILE = "openspec/changes/add-tool-command-surface-capabilities/tasks.md";
+const OS_FEATURE = "add-tool-command-surface-capabilities";
+
+function openSpecSuppressed(
+  over: Partial<PlanTaskEntry> & Pick<PlanTaskEntry, "taskUuid">,
+): PlanTaskEntry {
+  return suppressed({
+    filePath: OS_FILE,
+    frameworkId: "open-spec",
+    featureName: OS_FEATURE,
+    containerKind: "rollup",
+    desiredTitle: `${OS_FEATURE}: Tasks`,
+    ...over,
+  });
+}
+
+test("037 C5.1 — open-spec rows account for every suppressed cell; a title-lane pairing NEVER flags (identity-anchor posture)", () => {
+  const plan = planOf([
+    // rollup suppressed with no match at all: listed, not a candidate (SC-004 accounting).
+    openSpecSuppressed({ taskUuid: uuidFromLabel("os-rollup") }),
+    // group suppressed with a TITLE-LANE pairing (no durableIdentity): may pair, never flags.
+    openSpecSuppressed({
+      taskUuid: uuidFromLabel("os-group"),
+      containerKind: "group",
+      desiredTitle: `${OS_FEATURE}: Tasks`,
+      match: {
+        taskUuid: uuidFromLabel("os-group"),
+        issueId: "issue-title-lane",
+        score: 90,
+        margin: 40,
+        confidence: "high",
+        durableIdentity: false,
+        reasons: ["title-exact"],
+        alternatives: [],
+      },
+    }),
+    // rollup with the durable anchor: THE candidate.
+    openSpecSuppressed({
+      taskUuid: uuidFromLabel("os-legacy"),
+      match: {
+        taskUuid: uuidFromLabel("os-legacy"),
+        issueId: "issue-anchored",
+        score: 200,
+        margin: 120,
+        confidence: "high",
+        durableIdentity: true,
+        reasons: ["durable-uuid"],
+        alternatives: [],
+      },
+    }),
+  ]);
+  const list = rows(plan);
+  assert.ok(list, "projection present");
+  assert.equal(list.length, 3, "every suppressed open-spec cell yields exactly one row — none silently drops");
+  assert.deepEqual(
+    list.map((r) => [r.containerKind, r.cleanupCandidate]),
+    [
+      ["rollup", false],
+      ["group", false],
+      ["rollup", true],
+    ],
+    "C5.1 verbatim: title-lane pairings NEVER flag; only the durable-identity anchor raises cleanupCandidate",
+  );
+  assert.equal(list[0].title, `${OS_FEATURE}: Tasks`, "the composed reported title surfaces for reconciliation");
+  assert.equal(list[0].issueId, undefined);
+  assert.equal(list[1].issueId, undefined, "a title-lane issue is not named on the row either");
+  assert.equal(list[2].issueId, "issue-anchored");
+  assertSchemaValid(buildPlanReportJson(plan));
+});

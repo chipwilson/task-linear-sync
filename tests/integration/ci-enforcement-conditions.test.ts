@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -19,6 +19,9 @@ import type { EnforcementDeps, EnforcementOutcome, EnforcementSettings } from "t
 import type { SecurityScreener } from "task-linear-sync/ports";
 
 import { copyFixtureReport } from "../helpers/ci-harness.js";
+import { attachEngine, buildWorld } from "../helpers/engine-harness.js";
+import { buildPlanReportJson } from "../../src/engine/report.js";
+import { createSyncEngine } from "../../src/engine/create.js";
 import { makeScreener } from "../helpers/test-utils.js";
 
 function deps(log: string[][] = []): EnforcementDeps {
@@ -265,5 +268,45 @@ test("029 (d): contained fixture fails at defaults; explicit opt-out passes; thr
     assert.equal(at.status, "pass", "count must EXCEED containedThreshold");
     const over = await runEnforcement(settingsFor(path, { "contained-threshold": "0" }), deps());
     assert.equal(over.status, "fail");
+  });
+});
+
+// ── 037 T015 — inherited-surface pin (research R9; spec FR-009): a plan report carrying
+// OpenSpec suppressed containers enforces CLEAN — suppressed cells arm no condition and
+// the ledger is informational only (036 posture extended to the open-spec lane). ──────
+
+test("037: an open-spec report with suppressed containers enforces CLEAN — suppression arms nothing", async () => {
+  await withCorpus(async (dir) => {
+    const w = await buildWorld("openspec-heading-less");
+    try {
+      const engine = attachEngine(w, createSyncEngine, { keyProvider: w.keyProvider });
+      const plan = await engine.buildSyncPlan({ repositoryRoot: w.repositoryRoot });
+      await engine.applySyncPlan(plan, {
+        applyFlag: true,
+        confirmationKey: w.config.confirmationKey,
+        acceptLowConfidence: plan.lowConfidencePresent,
+      });
+      // Steady-state report: replan after apply — converged board, ledger still listed.
+      const plan2 = await engine.buildSyncPlan({ repositoryRoot: w.repositoryRoot });
+      const reportPath = join(dir, "openspec-suppressed.json");
+      writeFileSync(reportPath, JSON.stringify(buildPlanReportJson(plan2)), "utf8");
+
+      const log: string[][] = [];
+      const outcome = await runEnforcement(settingsFor(reportPath), deps(log));
+      assert.equal(outcome.status, "pass", `suppression alone never flips enforcement: ${JSON.stringify(log)}`);
+      assert.deepEqual(outcome.evaluation.counts, {
+        unmappedHighConfidence: 0,
+        unresolvedConflictBlocks: 0,
+        specDrift: 0,
+        containedZeroCarrier: 0,
+        containedMultiCarrier: 0,
+        acceptedCreateLoss: 0,
+      });
+      const text = JSON.stringify(JSON.parse(readFileSync(reportPath, "utf8")));
+      assert.ok(text.includes("suppressed-container"), "the report genuinely carries the suppressed cells");
+      assert.ok(text.includes("add-tool-command-surface-capabilities: Tasks"), "and the suppressed open-spec container");
+    } finally {
+      await w.dispose();
+    }
   });
 });

@@ -9,6 +9,21 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
 
 ### Added
 
+- **OpenSpec container tasks excluded and contract-pinned (feature 037).** Feature
+  036's suppression vocabulary is now asserted — and regression-proven — for OpenSpec
+  layouts: the reported `"add-tool-command-surface-capabilities: Tasks"` junk issue
+  (the `# Tasks` header or the synthesized list-title rollup files without a heading
+  produce, under feature-prefixed titles) never creates or updates a tracker issue;
+  id-less grouping sections suppress too, while ID-bearing headings, every checkbox task
+  (even one literally titled "Tasks"), mid-file `# Tasks` handling, and the
+  `templates` exclusion stay exactly as shipped. Identity-anchored legacy container
+  issues from released builds ≤ 0.14.1 surface as flag-only **cleanup candidates** on
+  the next plan; `containerIssuePolicy: "issues"` reproduces the pre-036 OpenSpec
+  decision set byte-for-byte. No new configuration, decisions, fields, or exit codes —
+  a scope amendment (A-037-1) plus fixtures and suites across all tiers
+  (`tests/fixtures/engine/worlds/openspec-*`,
+  `tests/integration/engine-037-openspec-*.test.ts`).
+
 - **Container issues excluded from the tracker (feature 036).** Header/container
   entries — the document-title heading draft (a spec-kit `# Tasks: …` file header with
   its Spec/Created/Total Tasks metadata block), structural rollups, and id-less group
