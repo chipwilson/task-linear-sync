@@ -143,7 +143,7 @@ export interface ResolvedConfig {
   // ── Attachment (URL scheme templates; placeholders {baseHost} {toolId} {uuid} {page}) ──
   readonly attachmentUrlTemplate: string;
   readonly continuationUrlTemplate: string;
-  /** Benign placeholder host — release-scan guarantee (zero org identifiers). */
+  /** Local-machine default (feature 035) — `serve` binds this port by default; override for shared hosting. */
   readonly attachmentBaseHost: string;
   /** `__<toolId>` — must avoid Linear reserved keys title|messages|attributes. */
   readonly metadataNamespaceKey: string;
@@ -183,6 +183,18 @@ export interface ResolvedConfig {
    * included — is refused at load by `validateHeadingTaskPolicy` with a named diagnostic
    * (026 preset precedent). No migration flag, no compatibility value. */
   readonly headingTaskPolicy: "container" | "structure";
+  /** Container-issue policy (036 contract container-issue-policy.md C1; amendment
+   * A-036-1): how CONTAINER entries — the document-title heading draft (tagged
+   * `documentHeader`, EVERY adapter), structural rollups, and structural groups — are
+   * treated on the tracker. `"suppress"` (built-in default): the entries stay internal
+   * structure and NEVER receive tracker mutations (plan cells carry
+   * `"suppressed-container"`; pre-existing issues surface as cleanup candidates,
+   * flag-only). `"issues"`: the escape hatch — the pre-036 ordinary decision lane,
+   * byte-for-byte apart from the display-only `documentHeader` tag. Any other value is
+   * refused at load by `validateContainerIssuePolicy` with a named diagnostic (031
+   * precedent); no third value, no per-team/per-path scoping. Governs tracker
+   * disposition ONLY — extraction grouping stays `headingTaskPolicy`'s (C4). */
+  readonly containerIssuePolicy: "suppress" | "issues";
 
   // ── Run state ──
   /** No default — platform default computed from canonical repo root (state/paths.ts). */

@@ -163,6 +163,33 @@ export interface PlanReportJson {
    * reaches the tracker.
    */
   readonly duplicateTitleCensus: DuplicateTitleCensus;
+  /**
+   * 036 T006 (A-036-3, contract suppressed-cell-plan-report.md C5) — the ledger of
+   * container entries the run keeps OUT of the tracker (one row per suppressed plan
+   * cell, plan-entry order). ABSENT (not empty) when nothing is suppressed, so every
+   * other report stays byte-identical. Cleanup candidates are informational: this
+   * projection never changes `check` exit semantics and nothing here reaches the
+   * tracker (FR-007: cleanup is operator-driven).
+   */
+  readonly suppressedContainers?: readonly SuppressedContainerRow[];
+}
+
+/** One `suppressedContainers` ledger row (036 data-model E3). */
+export interface SuppressedContainerRow {
+  readonly filePath: string;
+  /** Durable identity of the suppressed entry — the join key to any pre-existing issue. */
+  readonly taskUuid: string;
+  readonly containerKind: "document-header" | "rollup" | "group";
+  /** Screened presentation title (the cell's display-only `desiredTitle`). */
+  readonly title: string;
+  readonly framework: FrameworkId;
+  readonly featureName?: string;
+  /** Present iff the durable identity anchor located an existing tracker issue. */
+  readonly issueId?: string;
+  readonly teamKey?: string;
+  readonly project?: string;
+  /** True iff an issue EXISTS for this now-suppressed container — operator cleanup only. */
+  readonly cleanupCandidate: boolean;
 }
 
 /** Census of cross-feature duplicate presented titles (031 data-model §6). */
@@ -540,6 +567,31 @@ export function buildPlanReportJson(plan: Plan, options?: PlanReportBuildOptions
     ...(options?.acceptedCreateLosses !== undefined ? { acceptedCreateLosses: options.acceptedCreateLosses } : {}),
     // 031 T006/T015 — census projection; ALWAYS present (contract C3.1: zero is a result).
     duplicateTitleCensus: options?.duplicateTitleCensus ?? computeDuplicateTitleCensus(groups),
+    // 036 T016/T023 (contract suppressed-cell-plan-report.md C5) — the suppressed-
+    // containers ledger; ABSENT (not empty) when nothing is suppressed. Derived from
+    // plan entries so EVERY surface (plan reports and apply run reports, which rebuild
+    // from the same plan) renders it identically (C5.4, FR-009).
+    ...(() => {
+      const rows: SuppressedContainerRow[] = [];
+      for (const entry of plan.entries) {
+        if (entry.decision !== "suppressed-container" || entry.containerKind === undefined) continue;
+        const routing = entry.routing;
+        rows.push({
+          filePath: entry.filePath,
+          taskUuid: entry.taskUuid,
+          containerKind: entry.containerKind,
+          title: entry.desiredTitle ?? "(untitled container)",
+          framework: entry.frameworkId,
+          ...(entry.featureName !== undefined ? { featureName: entry.featureName } : {}),
+          ...(routing !== undefined ? { teamKey: routing.teamKey, project: routing.project } : {}),
+          // C5 (durable-identity posture): a title-lane pairing is NOT a cleanup
+          // candidate — only an identity-anchor hit names an issue the tool once made.
+          ...(entry.match !== undefined && entry.match.durableIdentity === true ? { issueId: entry.match.issueId } : {}),
+          cleanupCandidate: entry.match !== undefined && entry.match.durableIdentity === true,
+        });
+      }
+      return rows.length > 0 ? { suppressedContainers: rows } : {};
+    })(),
   };
 }
 
@@ -568,6 +620,9 @@ export function computeDuplicateTitleCensus(
   >();
   for (const group of groups) {
     for (const entry of group.entries) {
+      // 036 T016 (contract C3.2): suppressed container cells never join the census —
+      // their titles may be generic ("Tasks") and they can arm no gate.
+      if (entry.decision === "suppressed-container") continue;
       if (entry.desiredTitle === undefined || entry.routing === undefined || entry.routing === null) continue;
       const { teamKey, project } = entry.routing;
       const containerKey = `${teamKey}${GROUP_SEP}${project}`;
@@ -810,6 +865,27 @@ export function renderPlanReportMarkdown(report: PlanReportJson): string {
       }
       lines.push("");
     }
+  }
+
+  // 036 T016 (contract suppressed-cell-plan-report.md C5.2) — the ledger renders IFF
+  // the projection is present; cleanup candidates carry their tracker reference and
+  // the flag-only posture (the tool never closes/deletes — FR-007).
+  if (report.suppressedContainers !== undefined) {
+    lines.push("## Suppressed Containers", "");
+    lines.push("_Container entries kept OUT of the tracker by `containerIssuePolicy: \"suppress\"` (036)._");
+    lines.push("_Rows are informational: they change no exit code and transmit nothing. Cleanup_");
+    lines.push("_is operator-driven — the tool never closes, deletes, or updates a candidate._", "");
+    for (const row of report.suppressedContainers) {
+      const feature = row.featureName === undefined ? "" : ` · feature \`${row.featureName}\``;
+      lines.push(`- \`${row.filePath}\` · task \`${row.taskUuid}\` — kind \`${row.containerKind}\`${feature}`);
+      lines.push(`  - Title (display only): \`${row.title}\``);
+      if (row.cleanupCandidate && row.issueId !== undefined) {
+        const where =
+          row.teamKey !== undefined && row.project !== undefined ? `team \`${row.teamKey}\` · project \`${row.project}\`` : "";
+        lines.push(`  - **Cleanup candidate** — an existing issue \`${row.issueId}\`${where === "" ? "" : ` (${where})`} is never updated again; close or delete it by hand if desired`);
+      }
+    }
+    lines.push("");
   }
 
   lines.push("## Unmapped Issues", "");

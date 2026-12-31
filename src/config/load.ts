@@ -12,6 +12,7 @@ import { ConfigFileError, StatusMappingConfigError } from "./schema.js";
 import type { ConfigOverrides, LoadConfigOptions, ResolvedConfig } from "./schema.js";
 import { validateIssueTitlePreset } from "./title-preset.js";
 import { validateHeadingTaskPolicy } from "./heading-task-policy.js";
+import { validateContainerIssuePolicy } from "./container-issue-policy.js";
 import { normalizeStatusValue } from "../parsing/completion.js";
 
 /** R4 category decision order: stat-miss → missing; read throw → unreadable; parse/root → invalid-json. */
@@ -228,5 +229,10 @@ export function loadConfig(o: LoadConfigOptions = {}): ResolvedConfig {
   // is refused BEFORE any parse or mutation with `HeadingTaskPolicyConfigError`; no
   // silent fallback.
   merged.headingTaskPolicy = validateHeadingTaskPolicy(merged.headingTaskPolicy);
+  // 036 (contract container-issue-policy.md C1.2): the policy gate runs at load, exactly
+  // like the 031 policy gate — an invalid value (including `"none"`, `"legacy"`,
+  // booleans, null) is refused BEFORE any parse or mutation with
+  // `ContainerIssuePolicyConfigError`; no silent fallback.
+  merged.containerIssuePolicy = validateContainerIssuePolicy(merged.containerIssuePolicy);
   return merged as unknown as ResolvedConfig;
 }

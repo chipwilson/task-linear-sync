@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 
 import { parseInvocation, COMMAND_NAMES } from "../../src/cli/argv.js";
 
-const THIRTEEN = [
+const FOURTEEN = [
   "inventory",
   "discover-metadata",
   "plan",
@@ -23,6 +23,8 @@ const THIRTEEN = [
   "rollback",
   // 029 T033 (additive): the operator release lane.
   "intent-release",
+  // 035 (additive): the read-only local history server.
+  "serve",
 ];
 
 function ok(argv: string[]) {
@@ -37,9 +39,9 @@ function fail(argv: string[]) {
   return result.failure;
 }
 
-test("the thirteen command names parse", () => {
-  assert.deepEqual([...COMMAND_NAMES], THIRTEEN);
-  for (const command of THIRTEEN) {
+test("the fourteen command names parse (035 adds serve)", () => {
+  assert.deepEqual([...COMMAND_NAMES], FOURTEEN);
+  for (const command of FOURTEEN) {
     const invocation = ok(
       command === "rollback"
         ? [command, "run-1"]

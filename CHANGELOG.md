@@ -7,6 +7,55 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+### Added
+
+- **Container issues excluded from the tracker (feature 036).** Header/container
+  entries — the document-title heading draft (a spec-kit `# Tasks: …` file header with
+  its Spec/Created/Total Tasks metadata block), structural rollups, and id-less group
+  headings — never create or update tracker issues under the new default
+  `containerIssuePolicy: "suppress"` (amendment A-036-1; plan cells carry
+  `suppressed-container` with every mutation channel cleared — zero port calls, zero
+  render-back, nothing journaled, no gate arming). Work items are untouched: every
+  checkbox task and every ID-bearing work heading (`## 2.1: Create schema`) syncs as
+  before, and children of a suppressed container still land (flat). Pre-existing
+  container issues from before this release surface READ-ONLY as **cleanup candidates**
+  in the new `suppressedContainers` report ledger (plan and run reports; amendment
+  A-036-3) — the tool never closes, deletes, or re-titles them; cleanup is
+  operator-driven only. `containerIssuePolicy: "issues"` is the escape hatch back to
+  the pre-036 behavior; any other value refuses at config load (CLI exit 3). The
+  `documentHeader` display tag rides extraction under every adapter (amendment
+  A-036-2). No new exit codes; suppression alone flips nothing.
+- **One-command local history server (feature 035).** `task-linear-sync serve`
+  runs the read-only `Sync_History_Server` (feature 011) on the local machine with
+  zero required flags: it binds `127.0.0.1:8790` by default, prints
+  `history: serving at http://localhost:8790`, and stops cleanly on
+  <kbd>Ctrl</kbd>+<kbd>C</kbd> (`history: stopped`, exit 0). Read-only lane — zero
+  tracker mutations, zero repository writes; private-by-default web token retained
+  (missing token ⇒ exit 3 naming the env-var NAME only). `--port` takes an integer
+  `0..65535` (`0` ⇒ ephemeral); `--host` accepts loopback interfaces only
+  (`127.0.0.1` default, `localhost`, `::1`) — anything else is a usage error naming
+  the allowed set (exit 2); a bind failure (e.g. port in use) exits 5 with the
+  corrective `--port` hint. When the configured link base does not resolve to the
+  bound instance, startup adds a `history: warning —` line naming both addresses.
+  The additive 14th command follows the 029 registration precedent — the frozen
+  command names, order, and usage strings are unchanged, and **no new exit code**
+  was introduced.
+
+### Changed
+
+- **Default web links now point at localhost (feature 035, amendment A-035-0).**
+  The built-in `attachmentBaseHost` default moved from the placeholder
+  `https://sync.example.invalid` to `http://localhost:8790` — the exact address
+  `task-linear-sync serve` binds by default — so the links written into issues
+  resolve for anyone running the history server locally, with zero configuration.
+  The release-scan invariant stands (the default carries zero organization
+  identifiers) and the value remains fully overridable for shared hosts. Upgrade
+  behavior (see `docs/configuration-reference.md`): re-running `plan`/`sync` after
+  the upgrade creates **no duplicate issues and orphans no task** — pairing
+  continues through the non-durable signals; the page-0 history chain restarts at
+  the new canonical URL, and installs that want chain continuity until cutover can
+  temporarily pin the legacy host.
+
 ## [0.14.1] - 2026-12-31
 
 ### Added
@@ -96,7 +145,6 @@ compatibility mode provided** (explicit direction, specs/031 Clarifications 2026
   consumer configuration (consumer `skipDirectories` keeps working alongside). A heading
   title span or checkbox title empty after HTML-comment removal is excluded
   (`reason: "placeholder"`) and never becomes a task under any adapter or policy.
->>>>>>> origin/main
 
 ## [0.13.1] - 2026-12-05
 

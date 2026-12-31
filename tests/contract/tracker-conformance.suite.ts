@@ -24,6 +24,7 @@ import {
 } from "task-linear-sync/tracker";
 import { canonicalAttachmentUrl } from "task-linear-sync/urls";
 import { builtInDefaults } from "task-linear-sync/config";
+import { LEGACY_LINK_BASE_DEFAULT } from "../helpers/test-utils.js";
 
 import { syntheticUuid } from "task-linear-sync/tracker/testing";
 
@@ -77,7 +78,11 @@ export function registeredBindings(): readonly string[] {
 
 // ── Shared fixtures constants (mirror tests/fixtures/tracker/scenarios worlds) ──
 
-const URL_CFG = attachmentUrlConfigFrom(builtInDefaults);
+const URL_CFG = attachmentUrlConfigFrom({
+  // Feature 035 R7: recorded scenario fixtures replay legacy-host URLs — pin them in.
+  ...builtInDefaults,
+  attachmentBaseHost: LEGACY_LINK_BASE_DEFAULT,
+});
 const uuid = syntheticUuid;
 const canon = (n: number): string => canonicalAttachmentUrl(URL_CFG, uuid(n));
 

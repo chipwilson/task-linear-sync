@@ -12,6 +12,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { loadConfig } from "task-linear-sync/config";
+import { LEGACY_LINK_BASE_DEFAULT } from "../helpers/test-utils.js";
 import type { AttachmentView, IssueView } from "task-linear-sync/ports";
 import { DurableIdentityCollisionError, projectCandidates } from "task-linear-sync/matching";
 import { defaultConfig, readJsonFixture } from "../helpers/matching-factory.js";
@@ -82,7 +83,9 @@ test("matching integrity: the abort fires before any scoring — no MatchingResu
   const fixture = readJsonFixture<IntegrityFixture>("matching/dup-uuid/case-a.json");
   // "cannot be sidestepped by configuration": every other matching-slice setting is valid;
   // the scan is structural to projection, which runs before matchAllTasks consumes it.
-  const alternateConfig = loadConfig({ overrides: { minimumMatchMargin: 42 } });
+  const alternateConfig = loadConfig({
+    overrides: { minimumMatchMargin: 42, attachmentBaseHost: LEGACY_LINK_BASE_DEFAULT },
+  });
   assert.throws(
     () =>
       projectCandidates({

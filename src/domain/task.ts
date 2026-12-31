@@ -81,6 +81,13 @@ export interface Task {
    * recorded on the checklist tasks of that section; report/tree-facing, never sent to
    * the tracker. */
   readonly groupHeading?: string;
+  /** 036 A-036-2: the heading draft IS the document-title heading (021 C1 detection:
+   * first non-blank/non-fenced line, ATX level 1, grammar-matching, yields no
+   * `Local_Task_ID`) — set under EVERY adapter, policy-independent (a structural
+   * rollup carries BOTH this tag and `structuralRole: "rollup"`; a synthesized rollup
+   * carries only `structuralRole`). Container recognition
+   * (contracts/container-issue-policy.md C2). */
+  readonly documentHeader?: true;
   /** Raw title as parsed (pre-derivation). */
   readonly title: string;
   /** Present iff kind === "checklist". */

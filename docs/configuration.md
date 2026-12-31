@@ -51,11 +51,14 @@ empty strings and empty arrays count as absent:
   (project-only shapes are unsupported)
 - `defaultTeamKey`, `defaultProject` — non-empty
 
-Example file (`task-linear-sync.json`) using placeholder identifiers only:
+Example file (`task-linear-sync.json`) using placeholder identifiers only
+(`attachmentBaseHost` shown as a shared-host override — omit it to use the built-in
+`http://localhost:8790` default, which resolves for anyone running
+`task-linear-sync serve` locally):
 
 ```json
 {
-  "attachmentBaseHost": "https://sync.example.invalid",
+  "attachmentBaseHost": "https://history.example.invalid",
   "teams": {
     "acme": {
       "projects": ["proj-alpha"],

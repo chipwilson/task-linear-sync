@@ -26,8 +26,8 @@ export interface CommandSpec {
 }
 
 /**
- * The command names (data-model §1; contracts/command-surface.md §1). Thirteen since
- * feature 029 (additive §2 registration of `intent-release`, the 015 `--version`
+ * The command names (data-model §1; contracts/command-surface.md §1). Fourteen since
+ * feature 035 (additive §2 registration of `serve`, the 029 `intent-release`
  * precedent — the frozen twelve are unchanged in name and order).
  */
 export const COMMAND_NAMES = [
@@ -44,6 +44,7 @@ export const COMMAND_NAMES = [
   "last-run",
   "rollback",
   "intent-release",
+  "serve",
 ] as const;
 
 export type CommandName = (typeof COMMAND_NAMES)[number];
@@ -157,6 +158,15 @@ export const COMMAND_REGISTRY: Readonly<Record<CommandName, CommandSpec>> = {
     "release a contained zero-carrier intent for exactly one guarded retry: intent-release <intentId|taskUuid> [--reason <text>] [--json]",
     { min: 1, max: 1, noun: "intentId|taskUuid" },
     { reason: { kind: "value" }, json: { kind: "boolean" } },
+  ),
+  // Feature 035 (additive, command-surface §2 precedent): read-only local history
+  // server. Rejects the apply vocabulary like plan/check; loopback-only bind.
+  serve: spec(
+    "serve",
+    "serve the read-only sync-history web page locally (read-only)",
+    REPO_POSITIONAL,
+    { port: { kind: "value" }, host: { kind: "value" } },
+    { rejectsApplyFlags: true },
   ),
 };
 

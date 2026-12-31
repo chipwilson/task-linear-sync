@@ -12,12 +12,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { builtInDefaults } from "task-linear-sync/config";
+import { LEGACY_LINK_BASE_DEFAULT } from "../helpers/test-utils.js";
 import { attachmentUrlConfigFrom, createLinearPort, issueCarriesTaskIdentity, resolveIssueByTaskIdentity, type LinearPort } from "task-linear-sync/tracker";
 import { canonicalAttachmentUrl } from "task-linear-sync/urls";
 import { createFakeLinearPort, createRecordedTransport, syntheticUuid } from "task-linear-sync/tracker/testing";
 import { FakeClock, FakeSleeper, fixtureEnv, loadWorld, scenarioDir, splitmixRng } from "../helpers/tracker-harness.js";
 
-const cfg = attachmentUrlConfigFrom(builtInDefaults);
+// Feature 035 R7: recorded/fake tracker fixtures replay legacy-host URLs — pin them in.
+const LEGACY_DEFAULTS = { ...builtInDefaults, attachmentBaseHost: LEGACY_LINK_BASE_DEFAULT };
+const cfg = attachmentUrlConfigFrom(LEGACY_DEFAULTS);
 const canon = (n: number): string => canonicalAttachmentUrl(cfg, syntheticUuid(n));
 
 interface Bundle {
@@ -42,7 +45,7 @@ const bindings: Bundle[] = [
     make(dir) {
       const transport = createRecordedTransport(scenarioDir(dir));
       const port = createLinearPort({
-        config: { ...builtInDefaults, pageSize: 2 },
+        config: { ...LEGACY_DEFAULTS, pageSize: 2 },
         options: {
           transport,
           env: fixtureEnv(),

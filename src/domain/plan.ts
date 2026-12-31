@@ -39,7 +39,10 @@ export type PlanDecision =
   | "no-change"
   | "conflict"
   | "skip-unresolved"
-  | "archive";
+  | "archive"
+  /** 036 A-036-3 (contracts/suppressed-cell-plan-report.md C1): container entries under
+   * policy `suppress` — cell present for honest accounting, permanently mutation-free. */
+  | "suppressed-container";
 
 /**
  * Field set fixed by 009 FR-006 — frozen.
@@ -82,6 +85,12 @@ export interface PlanTaskEntry {
   readonly structuralRole?: "rollup" | "group";
   /** 031 A-031-4: policy `structure` — enclosing group heading's title span (display grouping). */
   readonly groupHeading?: string;
+  /** 036 A-036-2 (additive, optional): document-title heading tag, present under BOTH
+   * policies (display-only; mirrors the `structuralRole` ride-along posture). */
+  readonly documentHeader?: true;
+  /** 036 A-036-3 (additive, optional): container kind — present iff `decision ===
+   * "suppressed-container"`; `"document-header"` wins when both recognitions match. */
+  readonly containerKind?: "document-header" | "rollup" | "group";
   readonly routing?: RoutingResolution;
   readonly match?: Match;
 }

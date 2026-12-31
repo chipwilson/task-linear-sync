@@ -9,17 +9,20 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { builtInDefaults } from "task-linear-sync/config";
+import { LEGACY_LINK_BASE_DEFAULT } from "../helpers/test-utils.js";
 import { attachmentUrlConfigFrom, createLinearPort, enumerateAttachmentChain } from "task-linear-sync/tracker";
 import { createFakeLinearPort, createRecordedTransport, syntheticUuid } from "task-linear-sync/tracker/testing";
 import { FakeClock, FakeSleeper, fixtureEnv, loadWorld, scenarioDir, splitmixRng } from "../helpers/tracker-harness.js";
 
-const cfg = attachmentUrlConfigFrom(builtInDefaults);
+// Feature 035 R7: recorded/fake chain fixtures replay legacy-host URLs — pin them in.
+const LEGACY_DEFAULTS = { ...builtInDefaults, attachmentBaseHost: LEGACY_LINK_BASE_DEFAULT };
+const cfg = attachmentUrlConfigFrom(LEGACY_DEFAULTS);
 const TASK = syntheticUuid(7);
 
 test("chain walk [real-over-recorded]: gap/orphans end-to-end; one lookup per probed page; parity with the fake", async () => {
   const transport = createRecordedTransport(scenarioDir("attachment-chain"));
   const port = createLinearPort({
-    config: builtInDefaults,
+    config: LEGACY_DEFAULTS,
     options: {
       transport,
       env: fixtureEnv(),
@@ -46,7 +49,7 @@ test("chain walk [real-over-recorded]: gap/orphans end-to-end; one lookup per pr
 test("chain walk [real-over-recorded]: a canonical-less task resolves to an empty chain", async () => {
   const transport = createRecordedTransport(scenarioDir("attachment-chain"));
   const port = createLinearPort({
-    config: builtInDefaults,
+    config: LEGACY_DEFAULTS,
     options: {
       transport,
       env: fixtureEnv(),

@@ -349,6 +349,8 @@ export function parseTaskFile(
       // adapters without `structuralHeadings` — the 0.13.x posture is absence).
       ...(draft.structuralRole !== undefined ? { structuralRole: draft.structuralRole } : {}),
       ...(draft.groupHeading !== undefined ? { groupHeading: draft.groupHeading } : {}),
+      // 036 A-036-2: the document-header tag rides draft→task verbatim (policy-independent).
+      ...(draft.documentHeader === true ? { documentHeader: true as const } : {}),
       title: draft.title,
       ...(draft.checked !== undefined ? { checked: draft.checked } : {}), // present iff checklist
       // 034 A-034-0 (completion-derivation.md C5): additive facts — heading kinds carry

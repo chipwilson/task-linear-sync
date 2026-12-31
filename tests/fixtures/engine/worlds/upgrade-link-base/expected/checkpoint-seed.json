@@ -1,0 +1,20 @@
+{
+  "0b0758de-2312-5bba-bac9-1aeffc167956": {
+    "taskUuid": "0b0758de-2312-5bba-bac9-1aeffc167956",
+    "issueId": "ac000000-0000-4000-8000-000000000301",
+    "checked": false,
+    "title": "Rotate the rotation policy doc",
+    "issueUpdatedAt": "2026-01-01T00:00:02.000Z",
+    "issueStateType": "todo",
+    "descriptionContentHash": "2f9bfe59952e5ca9d347c32381c5dd6e206f2c0e4db7f5196a117f8a72642656"
+  },
+  "f7304c0a-9e93-5af4-b817-8a963c509e41": {
+    "taskUuid": "f7304c0a-9e93-5af4-b817-8a963c509e41",
+    "issueId": "ac000000-0000-4000-8000-000000000302",
+    "checked": false,
+    "title": "Refresh the on-call runbook",
+    "issueUpdatedAt": "2026-01-01T00:00:03.000Z",
+    "issueStateType": "todo",
+    "descriptionContentHash": "b1e0c4e1c433d8a1a67f8ab87a958f01f6b26b30e7674ededb33a01965bf6fb7"
+  }
+}

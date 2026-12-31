@@ -87,6 +87,23 @@ the same change as the contract doc + module + snapshot trio (three-artifact rul
   `taskStableSeed` and its frozen layout are unchanged · no migration: adapters omitting the
   member (all current ones) keep byte-identical seed inputs
 
+- 2026-12-31 · config (002 defaults) · `attachmentBaseHost` · `"https://sync.example.invalid"`
+  → `"http://localhost:8790"` · A-035-0 (feature 035): web links written into tracker
+  content must resolve for operators out of the box, so the link base defaults to the
+  address `task-linear-sync serve` binds by default (the new constant
+  `DEFAULT_SERVE_PORT`, `src/config/serve-port.ts`, a non-frozen module — the frozen
+  `config/defaults` export surface is untouched, snapshot unchanged). The release-scan
+  invariant (zero real organization identifiers in defaults) is preserved: `localhost`
+  carries none. Affected surfaces: CLI link rendering (plan/report/issue attachment
+  URLs), history routing (`parseAttachmentUrl`/`parseHistoryRoute` under the default),
+  docs (`configuration-reference.md`, `configuration.md`, `history-server.md`, `cli.md`,
+  `README.md`) · migration: none required — pairing survives the flip via the
+  non-durable signals (zero duplicates, zero orphans, 035 SC-005); the durable anchor
+  restarts a fresh page-0 chain at the new canonical URL, the stale placeholder-domain
+  attachment stays on the issue operator-deletable, and chain continuity until cutover
+  is the documented optional pin
+  (`{ "attachmentBaseHost": "https://sync.example.invalid" }`)
+
 ## Surface contract freezes (011/012) — feature 014
 
 The history server (011) and the MCP server (012) carry the same freeze regime as the 002
@@ -1044,3 +1061,57 @@ Per explicit direction (spec Clarifications 2026-12-29) every amendment below ca
   migration: none — pre-034 checkpoints round-trip the absent `completionState` through
   the legacy read; fact-free tasks keep byte-stable checkpoints and repository bytes
   (SC-005)
+- 2026-12-31 · **A-036-1** — `containerIssuePolicy` config key (036
+  `specs/036-exclude-container-issues/contracts/container-issue-policy.md` C1) ·
+  new workspace-wide key `containerIssuePolicy: "suppress" | "issues"` (built-in
+  default `"suppress"`) shipped as CODE, not a config-schema enum (the schema keeps
+  its `additionalProperties: true` posture): invalid values — `"legacy"`, `"none"`,
+  `true`, `null` included — are refused AT CONFIG LOAD with the named
+  `ContainerIssuePolicyConfigError` (CLI exit 3), never a silent fallback; no third
+  value, no per-team/per-path scoping · artifacts:
+  `src/config/{container-issue-policy,load,schema,defaults,index}.ts`,
+  `src/cli/exit-codes.ts` · gate: `tests/unit/config-container-issue-policy.test.ts`
+  · migration: none — absent key resolves to the default; `"issues"` reproduces the
+  pre-036 behavior byte-for-byte (escape hatch, contract C3)
+
+- 2026-12-31 · **A-036-2** — additive `Task`/`TaskDraft`/plan-entry field
+  `documentHeader?: true` (036 data-model E1; mirrors the A-031-4 ride-along
+  posture) · set by EXTRACTION on the document-title heading draft under EVERY
+  adapter (021 C1 detection; policy-independent — parse output byte-identical
+  across both policy values); a structural rollup taken from the title heading
+  carries BOTH `documentHeader` and `structuralRole`, a synthesized rollup carries
+  only `structuralRole` · rides draft→task→plan entry as display-only metadata
+  under BOTH policies; reports without the key stay valid · artifacts:
+  `src/parsing/{extract,taskfile}.ts`, `src/domain/{task,plan}.ts`,
+  `src/engine/build.ts` · gate: `tests/unit/extract-document-header.test.ts` ·
+  migration: none — additive optional field
+
+- 2026-12-31 · **A-036-3** — `suppressed-container` plan decision +
+  `suppressedContainers` report projection (amends the 002 plan-report contract;
+  036 `specs/036-exclude-container-issues/contracts/suppressed-cell-plan-report.md`)
+  · `PlanDecision` gains exactly one member `"suppressed-container"` and plan cells
+  gain optional `containerKind` (present iff that decision) · `report.json` gains
+  the top-level `suppressedContainers` ledger — one row per suppressed cell in
+  plan-entry order (`filePath`/`taskUuid`/`containerKind`/screened display `title`/
+  `framework`/`featureName?`/`issueId?`/`teamKey?`/`project?`/`cleanupCandidate`),
+  ABSENT (never empty) when nothing is suppressed so every other report stays
+  byte-identical; markdown gains `## Suppressed Containers` rendered IFF present ·
+  purely REPORTING + a build-time disposition: suppressed cells perform zero port
+  calls and zero repository writes at apply, arm no gates, never join the
+  duplicate-title census, never appear in the rollback journal, and change no exit
+  semantics; `cleanupCandidate` is raised ONLY by a durable-identity-anchor match
+  and is flag-only (the tool never closes/deletes a candidate — operator-driven) ·
+  artifacts: `src/domain/plan.ts`, `src/engine/{build,apply,report}.ts`,
+  `specs/002-core-domain-contracts/contracts/plan-report.schema.json` · gate:
+  `tests/integration/engine-036-header.test.ts`,
+  `tests/integration/engine-036-pre-existing-issue.test.ts`,
+  `tests/integration/engine-036-structural-containers.test.ts`,
+  `tests/integration/engine-036-properties.test.ts`,
+  `tests/unit/engine-report-suppressed.test.ts`, `tests/e2e/cli-036-report.test.ts` ·
+  amendment act: eight pre-036 engine worlds (the 031 structural pair, the bootstrap/
+  degraded pair, kiro-plan, open-spec corpus, pre031 rekey, framework-matrix default)
+  carry `containerIssuePolicy: "issues"` — they pin the PRE-036 issue-tree shape
+  byte-for-byte and double as the contract-C3 legacy pin; the report additivity
+  baselines under `tests/fixtures/reports/` needed NO re-pin (unchanged runs stay
+  byte-identical — the projection is absent when empty, verified by the full green
+  suite) · migration: none — pre-036 readers round-trip the absent projection

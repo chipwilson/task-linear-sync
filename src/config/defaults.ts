@@ -15,6 +15,7 @@
  */
 import type { ResolvedConfig } from "./schema.js";
 import type { LaneName } from "../domain/routing.js";
+import { DEFAULT_SERVE_PORT } from "./serve-port.js";
 import type { StatusClass } from "../domain/task.js";
 
 const DEFAULT_TOOL_ID = "task-linear-sync";
@@ -179,10 +180,11 @@ export const builtInDefaults: ResolvedConfig = {
   completedStateTypes: ["completed"],
   ignoredStateTypes: ["canceled", "duplicate"],
 
-  // ── Attachment (benign placeholder host only) ──
+  // ── Attachment (feature 035: local-machine default — the `serve` command binds this
+  // port by default, so links resolve when the history server runs on the same host) ──
   attachmentUrlTemplate: "{baseHost}/{toolId}/{uuid}",
   continuationUrlTemplate: "{baseHost}/{toolId}/{uuid}/{page}",
-  attachmentBaseHost: "https://sync.example.invalid",
+  attachmentBaseHost: `http://localhost:${DEFAULT_SERVE_PORT}`,
   metadataNamespaceKey: `__${DEFAULT_TOOL_ID}`,
   syncAttachmentTitle: `${DEFAULT_TOOL_ID} sync state`,
   historyLogMaxEntries: 50,
@@ -211,6 +213,11 @@ export const builtInDefaults: ResolvedConfig = {
   // 031 A-031-3 (contract heading-task-policy.md C1): default containerization of structural
   // headings for `structuralHeadings` adapters (kiro, open-spec). Benign word; no legacy value.
   headingTaskPolicy: "container",
+  // 036 A-036-1 (contract container-issue-policy.md C1.1): default suppression of
+  // tracker issues for container entries (document headers, rollups, groups) — the
+  // reported "Tasks:" header issue class stops at the source. `"issues"` reproduces the
+  // pre-036 behavior (escape hatch). Benign words; no third value.
+  containerIssuePolicy: "suppress",
 
   // ── Run state (per constitution defaults; stateDirectory has NO default — platform default computed) ──
   auditManifestEnabled: true,

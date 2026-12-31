@@ -8,6 +8,7 @@
  * automatically as the operation modules land.
  */
 import { builtInDefaults } from "task-linear-sync/config";
+import { LEGACY_LINK_BASE_DEFAULT } from "../helpers/test-utils.js";
 import { createLinearPort } from "task-linear-sync/tracker";
 import { createFakeLinearPort, createRecordedTransport } from "task-linear-sync/tracker/testing";
 
@@ -24,7 +25,8 @@ import { FakeClock, FakeSleeper, fixtureEnv, loadWorld, scenarioDir, splitmixRng
  * cursor paging exercises multiple pages on BOTH bindings (frozen listIssues scopes pin
  * their own pageSize per scenario).
  */
-const config = { ...builtInDefaults, pageSize: 2 };
+// Feature 035 R7: scenario worlds recorded under the legacy placeholder host — pin it in.
+const config = { ...builtInDefaults, pageSize: 2, attachmentBaseHost: LEGACY_LINK_BASE_DEFAULT };
 
 function pinMatches(vars: Record<string, unknown>, pin?: Record<string, unknown>): boolean {
   if (!pin) return true;

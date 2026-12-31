@@ -183,13 +183,36 @@ listing.
 |---|---|---|---|
 | `attachmentUrlTemplate` | string | `"{baseHost}/{toolId}/{uuid}"` | URL recorded on each issue's sync attachment — exactly the address the history server serves. Placeholders: `{baseHost}`, `{toolId}`, `{uuid}`. |
 | `continuationUrlTemplate` | string | `"{baseHost}/{toolId}/{uuid}/{page}"` | Continuation-page URLs (adds `{page}`). |
-| `attachmentBaseHost` | string | `"https://sync.example.invalid"` | Benign placeholder host (release-scan guarantee: zero real org identifiers in defaults) — **set this** to your history-server host so attachment URLs resolve for your team. |
+| `attachmentBaseHost` | string | `"http://localhost:8790"` | The web link base for every URL written into tracker content (035 amendment A-035-0). The default points at **this machine**: `task-linear-sync serve` binds port 8790 by default, so issue links resolve for anyone running the history server locally with zero configuration. For a shared/production history host, **set this** to that host — every link, plan/report URL, and the history router derive from it. Benign by construction: the default carries zero organization identifiers (release-scan guarantee) and stays fully overridable. |
 | `metadataNamespaceKey` | string | `"__task-linear-sync"` | Team-metadata namespace key carrying durable sync state (toolId-derived; must avoid Linear reserved keys). |
 | `syncAttachmentTitle` | string | `"task-linear-sync sync state"` | Attachment title (toolId-derived). |
 | `syncAttachmentSubtitle` | string | *absent* | Optional attachment subtitle. |
 | `syncAttachmentIconUrl` | string | *absent* | Optional attachment icon URL. |
 | `historyLogMaxEntries` | integer | `50` | History rollover threshold in the sync-attachment metadata — newest entries survive. |
 | `historyLogMaxBytes` | integer | *absent* | Optional byte-size rollover threshold in addition to the entry count. |
+
+### Upgrading from the placeholder-domain default (feature 035)
+
+Installs that synced **before** feature 035 wrote issue links and the page-0 identity
+anchor under the former default host `https://sync.example.invalid`. After upgrading:
+
+- **No duplicates.** Re-running `plan`/`sync` under the new default does not orphan
+  already-tracked tasks and creates no replacement issues: pairing continues through
+  the non-durable signals (exact title, container context), so every previously
+  synced task keeps its issue.
+- **History chains restart.** The first apply under the new base writes a fresh
+  page-0 anchor at the new canonical URL; the old placeholder-domain attachment stays
+  on the issue with its (always-dead) link and can be deleted manually in Linear.
+- **Optional chain continuity.** To keep the durable anchor authoritative at the old
+  address until you are ready to cut over, pin the legacy host in your config file —
+  full durable pairing (renames and moves included) is retained while it is set:
+
+  ```json
+  { "attachmentBaseHost": "https://sync.example.invalid" }
+  ```
+
+  Remove the key (or set your real host) whenever you choose; the same
+  no-duplicate/titled-pairing behavior applies at that step.
 
 ## Sync semantics
 
@@ -203,6 +226,7 @@ listing.
 | `titleStripPrefixes` | string[] | `[]` | Extra literal prefixes `cleanTitle()` strips from derived issue titles (beyond its built-in reference-token/local-id cleaning). |
 | `issueTitlePreset` | string | `"feature-prefixed"` | The tracker-title presentation preset (026 amendment A-026-1). `"feature-prefixed"` (default): the derived title is presented on the tracker behind `<Feature_Name>: ` exactly once; `"plain"` reproduces the pre-026 release byte-for-byte (escape hatch — zero decoration, zero title churn). Any other value (wrong type, unknown string, `null`) is refused AT CONFIG LOAD with a named diagnostic identifying the key and the offending value (`IssueTitlePresetConfigError`, CLI exit 3) — before any task-file read, parse, or tracker call, never a silent fallback. One workspace-wide value per run; not routable per team or path; orthogonal to `titleRules`/`titleStripPrefixes` (026 contract issue-title-preset.md). |
 | `headingTaskPolicy` | string | `"container"` | Heading treatment for adapters declaring `structuralHeadings: true` — built-in rows: kiro, open-spec (031 amendment A-031-3; see [framework naming conventions](framework-naming-conventions.md)). `"container"` (default): each task file yields a single rollup issue plus one group issue per section heading. `"structure"`: rollup only — section headings become `groupHeading` display metadata on the section's checkbox issues; nothing group-shaped reaches the tracker. Any other value — including `"legacy"`, `true`, or `null` — is refused AT CONFIG LOAD with `HeadingTaskPolicyConfigError` (CLI exit 3), never a silent fallback: there is **no legacy value and no migration flag**. For every other adapter the policy has no effect (0.13.x heading treatment unchanged). Switching the value converges like the preset flip: at most one reconciling update per affected task, then zero changes. |
+| `containerIssuePolicy` | string | `"suppress"` | Tracker disposition for **container** entries (036 amendment A-036-1): the document-title heading draft (e.g. a spec-kit file's `# Tasks: …` header — tagged `documentHeader` under EVERY adapter), structural rollups, and id-LESS group headings. `"suppress"` (default): container cells NEVER receive tracker mutations — the plan marks them `suppressed-container` (zero creates/updates/state moves/line-ref render-backs, nothing journaled), and pre-existing container issues surface read-only as **cleanup candidates** in the report's `SuppressedContainers` ledger (the tool never closes/deletes them — cleanup is operator-driven). Work-bearing headings with task ids (`## 2.1: Create schema`) and every checkbox task are unaffected. `"issues"`: the escape hatch — the pre-036 behavior, byte-for-byte (containers become ordinary issues again). Any other value — including `"legacy"`, `"none"`, `true`, or `null` — is refused AT CONFIG LOAD with `ContainerIssuePolicyConfigError` (CLI exit 3); no per-team/per-path scoping and no third value. Governs the tracker only — extraction grouping stays `headingTaskPolicy`'s. |
 
 ## Run state & rollback journal
 

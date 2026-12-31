@@ -41,6 +41,9 @@ export interface TaskDraft {
   readonly structuralRole?: "rollup" | "group";
   /** 031 A-031-4: policy `structure` — enclosing group heading's title span (see `Task.groupHeading`). */
   readonly groupHeading?: string;
+  /** 036 A-036-2: the document-title heading draft under EVERY adapter (see
+   * `Task.documentHeader`); a structural rollup carries BOTH this and `structuralRole`. */
+  readonly documentHeader?: true;
   readonly indentWidth: number;
   parent: TaskDraft | null;
   readonly children: TaskDraft[];
@@ -245,6 +248,7 @@ export function extractTasks(
             lineNumber: line.number,
             title: rest,
             structuralRole: "rollup",
+            documentHeader: true, // 036 T013: structural rollups carry BOTH tags (research R4)
             ...(issueRef !== undefined ? { issueRef } : {}),
             ...(currentPhase !== undefined ? { phase: currentPhase } : {}),
             headingLevel: level,
@@ -287,6 +291,11 @@ export function extractTasks(
         kind: "heading",
         lineNumber: line.number,
         title: rest,
+        // 036 T013: policy-independent tag on the document-title heading draft under
+        // non-structural adapters (V1: tag iff this line IS the title heading; mid-file
+        // level-1 headings, fenced `#` lines, and placeholder headings never reach here
+        // tagged — the guards above own those).
+        ...(line.number === titleHeadingLine ? { documentHeader: true as const } : {}),
         ...(localId !== undefined ? { localTaskId: localId } : {}),
         ...(issueRef !== undefined ? { issueRef } : {}),
         ...(currentPhase !== undefined ? { phase: currentPhase } : {}),

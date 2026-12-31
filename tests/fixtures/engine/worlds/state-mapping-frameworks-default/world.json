@@ -19,6 +19,7 @@
   "issues": [],
   "attachments": [],
   "config": {
+    "containerIssuePolicy": "issues",
     "teams": {
       "TEAM-A": { "projects": ["proj-alpha"] }
     },
