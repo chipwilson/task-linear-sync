@@ -37,7 +37,9 @@ Author under `tests/fixtures/034-completion/` (git-tracked, deterministic):
    (first decides); a fenced `Status: ✅ Complete` decoy (ignored); a status line inside a child
    task's region (attributes to the child); a work-package document containing a status line
    (ignored — lane authority intact).
-4. **`custom-mapping/`** (Amendment 3 / US4) — the same status-line shapes applied to a fake team
+4. **`custom-mapping/`** (Amendment 3 / US4) — authored as the engine world
+   `tests/fixtures/engine/worlds/034-custom-mapping/` (world.json + repo, per the harness
+   schema authority): the same status-line shapes applied to a fake team
    whose snapshot workflow uses SIX CUSTOM state names (`Grooming`, `Actives`, `Waiting Room`,
    `Blocked`, `Released`, `Won't Do`) and whose config sets `statusMapping`: class→state overrides
    for every class, `words` entries adding a framework word (`under review` → review), shadowing a
@@ -45,8 +47,9 @@ Author under `tests/fixtures/034-completion/` (git-tracked, deterministic):
    (`deployed` → `Released`); plus a partial-config variant proving unmentioned entries keep
    defaults, a second team with a different mapping (per-team isolation), and a config naming a
    state absent from the snapshot (validation-conflict posture).
-5. **Adapter-consistency matrix** (Amendment 4) — the SAME `status-lines` fixture content fed
-   through each of the seven framework adapter profiles (bmad, spec-kit, open-spec, kiro,
+5. **Adapter-consistency matrix** (Amendment 4) — the SAME status-line corpus authored into the
+   pair of worlds `tests/fixtures/engine/worlds/034-matrix-{default,custom}/`, each carrying the
+   identical content under all seven adapter layouts (bmad, spec-kit, open-spec, kiro,
    spec-superpower, spec-kitty, generic) under default AND custom configuration: asserts
    byte-identical derived facts, labels, and dispatched operations across profiles (structural
    containers included), and zero status-mapping consultation for document tasks of any adapter
