@@ -19,7 +19,7 @@ change.
 | Field | Value on a suppressed cell |
 |---|---|
 | `changedFields` | `[]` |
-| `desiredTitle` | omitted |
+| `desiredTitle` | present (screened) but DISPLAY-ONLY — the apply lane never writes it (the cell is skipped whole); it is the source of the projection row's `title` (amended 2026-12-31 during implementation: omitting it would leave the ledger row title-less) |
 | `lowConfidenceGateStatus` | `"passed"`; cell never contributes `lowConfidencePresent` |
 | `match`, `confidence`, `score`, `margin`, `reasons`, `alternatives` | populated by the normal matching pass (identity-anchor match when the issue exists) |
 | `unresolvedConflict` | never set (conflict lane skipped) |
@@ -61,8 +61,12 @@ suppressedContainers: [            # ordered by (filePath, lineNumber; synthesiz
 ]
 ```
 
-1. One row per suppressed plan cell; `cleanupCandidate === true` iff the cell's
-   `match` resolved an existing issue via the durable identity anchor.
+1. One row per suppressed plan cell, in plan-entry order (deterministic — plan cells
+   are already in file/working order; amended 2026-12-31 from a re-sort spec so the
+   ledger mirrors the plan's own sequence); `title` is the cell's screened
+   `desiredTitle`; `teamKey`/`project` come from the cell's routing;
+   `cleanupCandidate === true` iff the cell's `match` resolved an existing issue via
+   the durable identity anchor.
 2. Markdown renders a "Suppressed containers" section iff the projection is non-empty
    (029 containments precedent); cleanup candidates are labeled and carry their tracker
    reference.

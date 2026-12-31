@@ -168,6 +168,11 @@ export const builtInDefaults: ResolvedConfig = {
   // 031 A-031-3 (contract heading-task-policy.md C1): default containerization of structural
   // headings for `structuralHeadings` adapters (kiro, open-spec). Benign word; no legacy value.
   headingTaskPolicy: "container",
+  // 036 A-036-1 (contract container-issue-policy.md C1.1): default suppression of
+  // tracker issues for container entries (document headers, rollups, groups) — the
+  // reported "Tasks:" header issue class stops at the source. `"issues"` reproduces the
+  // pre-036 behavior (escape hatch). Benign words; no third value.
+  containerIssuePolicy: "suppress",
 
   // ── Run state (per constitution defaults; stateDirectory has NO default — platform default computed) ──
   auditManifestEnabled: true,

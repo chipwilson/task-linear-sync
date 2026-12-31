@@ -42,10 +42,11 @@ Validation rules:
 
 Invariant rules for suppressed cells:
 
-- S1 — `changedFields = []`; `desiredTitle` omitted; `lowConfidenceGateStatus:
-  "passed"`; cell excluded from plan-level `lowConfidencePresent`.
-- S2 — cell excluded from duplicate-title census grouping and the dispatch gate
-  (`report.ts` census lanes).
+- S1 — `changedFields = []`; `lowConfidenceGateStatus: "passed"`; cell excluded from
+  plan-level `lowConfidencePresent`; `desiredTitle` stays present but is display-only
+  (never written; feeds the E3 row's `title`).
+- S2 — cell excluded from duplicate-title census grouping (explicit decision filter)
+  and the dispatch gate (`report.ts` census lanes).
 - S3 — cell excluded from the conflict lane: description-hash divergence never yields
   `"conflict"` or conflict markers for a suppressed cell.
 - S4 — `match`/`confidence`/`score` fields populate normally when the durable identity

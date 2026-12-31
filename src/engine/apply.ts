@@ -942,6 +942,13 @@ async function applyFlow(context: RunContext, flow: TaskFlow, ledger: StepLedger
   const decision = flow.entry.decision;
 
   // Frozen cells (matrix §4), skip-unresolved and no-change cells mutate NOTHING.
+  if (decision === "suppressed-container") {
+    // 036 T015 (contracts/suppressed-cell-plan-report.md C4): a suppressed container
+    // performs ZERO port calls and ZERO repository writes — no title, description,
+    // state, metadata, archive, or line-ref render-back — and is never journaled (R7).
+    skipOutcome(context, flow, "036 container suppression — the entry names/groups the task list; it never becomes tracker content (contracts/container-issue-policy.md C2)");
+    return;
+  }
   if (flow.frozen) {
     skipOutcome(context, flow, "unresolved conflict block freezes the cell (matrix §4) — nothing consulted, nothing mutated");
     return;
@@ -3336,6 +3343,9 @@ function planOps(
     const entry = flow.entry;
     const decision = entry.decision;
     if (flow.frozen || decision === "skip-unresolved") continue;
+    // 036 T015: a suppressed cell plans NO op (the live twin of the applyFlow guard —
+    // planned steps and live emissions stay ordinal-aligned with nothing for this cell).
+    if (decision === "suppressed-container") continue;
     if (decision === "no-change") {
       // Bootstrap baseline seeding (applyFlow twin): the canonical page-0 write gets its
       // planned journal step (priorMetadata journalled for every planned attachment

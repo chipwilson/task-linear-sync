@@ -584,6 +584,8 @@ function buildEntry(unit: TaskUnit, context: EntryContext): EntryBuild {
     ...(decision === "skip-unresolved" ? {} : { desiredTitle }),
     // 031 A-031-4: container tags ride the entry only when present (absence = 0.13.x shape).
     ...(task.structuralRole !== undefined ? { structuralRole: task.structuralRole } : {}),
+    // 036 A-036-2: the document-header display tag rides under BOTH policies.
+    ...(task.documentHeader === true ? { documentHeader: true as const } : {}),
     ...(task.groupHeading !== undefined ? { groupHeading: context.screener.screen(task.groupHeading).output } : {}),
     routing: unit.routing,
     ...(match !== undefined ? { match } : {}),
@@ -828,6 +830,38 @@ export async function buildSyncPlan(
     const built = buildEntry(unit, context);
     entries.push(built.entry);
     validationAssertions.push(...built.assertions);
+  }
+
+  // ── Stage 6.5: 036 T014 (contracts/container-issue-policy.md C2;
+  // contracts/suppressed-cell-plan-report.md C1.2) — container disposition. Placement is
+  // contract-fixed: AFTER matching and title derivation, BEFORE action-adjacent
+  // validation and gate arming. Under `"suppress"` every container cell (documentHeader
+  // tag OR structuralRole — C2 recognition, no re-derivation of heading semantics here)
+  // re-marks to `"suppressed-container"`: mutation channels are cleared (changedFields,
+  // expected markdown, title-drift labels, unresolvedConflict, the low-confidence arm),
+  // the display channels stay (screened desiredTitle, match/confidence provenance —
+  // S4 feeds the cleanup-candidate ledger). Under `"issues"` NOTHING here runs — the
+  // pre-036 decision lane is byte-untouched (C3), the display tag is the only addition.
+  if (config.containerIssuePolicy === "suppress") {
+    for (let i = 0; i < entries.length; i += 1) {
+      const entry = entries[i]!;
+      const containerKind: PlanTaskEntry["containerKind"] =
+        entry.documentHeader === true
+          ? "document-header" // precedence: the rollup IS the header line (data-model E2)
+          : entry.structuralRole;
+      if (containerKind === undefined) continue;
+      const suppressed: PlanTaskEntry = {
+        ...entry,
+        decision: "suppressed-container",
+        containerKind,
+        changedFields: [],
+        expectedMarkdownChanges: [],
+        lowConfidenceGateStatus: "passed",
+        reasons: entry.reasons.filter((r) => r !== "title-changed" && r !== "title-prefix-changed"),
+      };
+      delete (suppressed as { unresolvedConflict?: boolean }).unresolvedConflict;
+      entries[i] = suppressed;
+    }
   }
 
   // 025 T018 — `title-channel-consistency` (contracts/plan-entry-title-consistency.md C2;

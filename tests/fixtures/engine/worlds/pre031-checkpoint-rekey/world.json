@@ -73,6 +73,7 @@
     }
   ],
   "config": {
+    "containerIssuePolicy": "issues",
     "teams": {
       "TEAM-A": {
         "projects": [
