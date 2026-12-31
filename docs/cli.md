@@ -182,6 +182,35 @@ These five route through the `QueueSurface` seam, not the engine:
   exit 4 naming the detail; `install-agent-hook` performs **zero issue-tracker
   network** by contract.
 
+### `serve` — local read-only history server (feature 035)
+
+```
+task-linear-sync serve [repo] [--port <n>] [--host <iface>] [--config <path>]
+```
+
+Runs the read-only `Sync_History_Server` (feature **011**) on the local machine — a
+read-only lane: **zero tracker mutations, zero repository writes**. It binds
+`127.0.0.1:8790` by default, the exact address the built-in `attachmentBaseHost`
+default (`http://localhost:8790`) points at, so the sync links already written into
+issues resolve with zero configuration. Private-by-default: it requires the web-access
+token (`<PREFIX>_WEB_TOKEN`) in the environment, exactly as the embeddable component
+does.
+
+- On success it prints `history: serving at http://localhost:<port>`. If the
+  configured link base does not resolve to the bound instance (a different port, a
+  non-loopback base, or `--port 0`), it adds a `history: warning —` line naming both
+  addresses. `Ctrl+C` prints `history: stopped` and exits 0.
+- `--host` accepts loopback interfaces only (`127.0.0.1` default, `localhost`, `::1`);
+  anything else is a usage error (exit 2) listing the allowed values. `--port` is an
+  integer `0..65535` (`0` binds an ephemeral port).
+
+| Situation | Exit |
+|---|---|
+| clean interrupt (`history: stopped`) | 0 |
+| flag/host/arity violation (naming the token) | 2 |
+| missing web token, invalid `web.*` settings, config/identity failure (env-var NAME only, never a value) | 3 |
+| bind failure, e.g. `port already in use; choose another with --port` | 5 |
+
 ## Exit-code map (stable, CI-facing)
 
 | Code | Name | Meaning |

@@ -22,6 +22,7 @@ import { planHandler } from "./commands/plan.js";
 import { queueHandler } from "./commands/queue.js";
 import { rollbackHandler } from "./commands/rollback.js";
 import { intentReleaseHandler } from "./commands/intent-release.js";
+import { serveHandler } from "./commands/serve.js";
 import { RunAbortedError } from "./errors.js";
 import { ExitCode, exitCodeForError } from "./exit-codes.js";
 import { createScreenedWriter, oneLine, type WriterPort } from "./io.js";
@@ -91,6 +92,8 @@ const READ_ONLY_LANES: Readonly<Partial<Record<CommandName, readonly string[]>>>
   "discover-metadata": [],
   plan: ["reports/", "plans/"],
   check: ["reports/", "plans/"],
+  // Feature 035: the local history server reads only — zero state writes.
+  serve: [],
 };
 
 /**
@@ -111,6 +114,7 @@ const HANDLERS: Readonly<Partial<Record<CommandName, CommandHandler>>> = {
   worker: queueHandler,
   "last-run": queueHandler,
   "intent-release": intentReleaseHandler,
+  serve: serveHandler,
 };
 
 function resolveRepositoryRoot(context: CliContext, invocation: CliInvocation): string {

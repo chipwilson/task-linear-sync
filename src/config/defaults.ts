@@ -15,6 +15,7 @@
  */
 import type { ResolvedConfig } from "./schema.js";
 import type { LaneName } from "../domain/routing.js";
+import { DEFAULT_SERVE_PORT } from "./serve-port.js";
 
 const DEFAULT_TOOL_ID = "task-linear-sync";
 
@@ -136,10 +137,11 @@ export const builtInDefaults: ResolvedConfig = {
   completedStateTypes: ["completed"],
   ignoredStateTypes: ["canceled", "duplicate"],
 
-  // ── Attachment (benign placeholder host only) ──
+  // ── Attachment (feature 035: local-machine default — the `serve` command binds this
+  // port by default, so links resolve when the history server runs on the same host) ──
   attachmentUrlTemplate: "{baseHost}/{toolId}/{uuid}",
   continuationUrlTemplate: "{baseHost}/{toolId}/{uuid}/{page}",
-  attachmentBaseHost: "https://sync.example.invalid",
+  attachmentBaseHost: `http://localhost:${DEFAULT_SERVE_PORT}`,
   metadataNamespaceKey: `__${DEFAULT_TOOL_ID}`,
   syncAttachmentTitle: `${DEFAULT_TOOL_ID} sync state`,
   historyLogMaxEntries: 50,

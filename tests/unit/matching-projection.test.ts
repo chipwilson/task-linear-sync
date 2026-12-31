@@ -11,13 +11,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { loadConfig } from "task-linear-sync/config";
+import { LEGACY_LINK_BASE_DEFAULT } from "../helpers/test-utils.js";
 import type { ResolvedConfig } from "task-linear-sync/config";
 import { serializeSyncStatePayload } from "task-linear-sync/domain";
 import type { SyncStatePayload } from "task-linear-sync/domain";
 import type { AttachmentView, IssueView } from "task-linear-sync/ports";
 import { projectCandidates } from "task-linear-sync/matching";
 
-const config: ResolvedConfig = loadConfig({});
+const config: ResolvedConfig = loadConfig({
+  // Feature 035 R7: projection fixtures recorded legacy-host attachment URLs.
+  overrides: { attachmentBaseHost: LEGACY_LINK_BASE_DEFAULT },
+});
 const NS = config.metadataNamespaceKey; // "__task-linear-sync"
 const HOST = "https://sync.example.invalid";
 const TOOL = config.toolId;

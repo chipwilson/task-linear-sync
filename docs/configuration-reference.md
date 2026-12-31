@@ -183,13 +183,36 @@ listing.
 |---|---|---|---|
 | `attachmentUrlTemplate` | string | `"{baseHost}/{toolId}/{uuid}"` | URL recorded on each issue's sync attachment — exactly the address the history server serves. Placeholders: `{baseHost}`, `{toolId}`, `{uuid}`. |
 | `continuationUrlTemplate` | string | `"{baseHost}/{toolId}/{uuid}/{page}"` | Continuation-page URLs (adds `{page}`). |
-| `attachmentBaseHost` | string | `"https://sync.example.invalid"` | Benign placeholder host (release-scan guarantee: zero real org identifiers in defaults) — **set this** to your history-server host so attachment URLs resolve for your team. |
+| `attachmentBaseHost` | string | `"http://localhost:8790"` | The web link base for every URL written into tracker content (035 amendment A-035-0). The default points at **this machine**: `task-linear-sync serve` binds port 8790 by default, so issue links resolve for anyone running the history server locally with zero configuration. For a shared/production history host, **set this** to that host — every link, plan/report URL, and the history router derive from it. Benign by construction: the default carries zero organization identifiers (release-scan guarantee) and stays fully overridable. |
 | `metadataNamespaceKey` | string | `"__task-linear-sync"` | Team-metadata namespace key carrying durable sync state (toolId-derived; must avoid Linear reserved keys). |
 | `syncAttachmentTitle` | string | `"task-linear-sync sync state"` | Attachment title (toolId-derived). |
 | `syncAttachmentSubtitle` | string | *absent* | Optional attachment subtitle. |
 | `syncAttachmentIconUrl` | string | *absent* | Optional attachment icon URL. |
 | `historyLogMaxEntries` | integer | `50` | History rollover threshold in the sync-attachment metadata — newest entries survive. |
 | `historyLogMaxBytes` | integer | *absent* | Optional byte-size rollover threshold in addition to the entry count. |
+
+### Upgrading from the placeholder-domain default (feature 035)
+
+Installs that synced **before** feature 035 wrote issue links and the page-0 identity
+anchor under the former default host `https://sync.example.invalid`. After upgrading:
+
+- **No duplicates.** Re-running `plan`/`sync` under the new default does not orphan
+  already-tracked tasks and creates no replacement issues: pairing continues through
+  the non-durable signals (exact title, container context), so every previously
+  synced task keeps its issue.
+- **History chains restart.** The first apply under the new base writes a fresh
+  page-0 anchor at the new canonical URL; the old placeholder-domain attachment stays
+  on the issue with its (always-dead) link and can be deleted manually in Linear.
+- **Optional chain continuity.** To keep the durable anchor authoritative at the old
+  address until you are ready to cut over, pin the legacy host in your config file —
+  full durable pairing (renames and moves included) is retained while it is set:
+
+  ```json
+  { "attachmentBaseHost": "https://sync.example.invalid" }
+  ```
+
+  Remove the key (or set your real host) whenever you choose; the same
+  no-duplicate/titled-pairing behavior applies at that step.
 
 ## Sync semantics
 

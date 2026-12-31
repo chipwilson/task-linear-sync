@@ -10,6 +10,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { loadConfig } from "task-linear-sync/config";
+import { LEGACY_LINK_BASE_DEFAULT } from "../helpers/test-utils.js";
 import {
   assignUsable,
   bandAndMargin,
@@ -144,7 +145,9 @@ test("matching-api contract: assignment optimality spot-check through the orches
 });
 
 test("matching-api contract: MatchingConfigError guards matchAllTasks + projectCandidates entries (invariant 8)", () => {
-  const broken = loadConfig({ overrides: { minimumMatchMargin: 0 } });
+  const broken = loadConfig({
+    overrides: { minimumMatchMargin: 0, attachmentBaseHost: LEGACY_LINK_BASE_DEFAULT },
+  });
   assert.throws(() => matchAllTasks([], [], broken), MatchingConfigError);
   assert.throws(
     () => projectCandidates({ issues: [], attachmentsByIssue: {}, config: broken }),

@@ -143,7 +143,7 @@ export interface ResolvedConfig {
   // ── Attachment (URL scheme templates; placeholders {baseHost} {toolId} {uuid} {page}) ──
   readonly attachmentUrlTemplate: string;
   readonly continuationUrlTemplate: string;
-  /** Benign placeholder host — release-scan guarantee (zero org identifiers). */
+  /** Local-machine default (feature 035) — `serve` binds this port by default; override for shared hosting. */
   readonly attachmentBaseHost: string;
   /** `__<toolId>` — must avoid Linear reserved keys title|messages|attributes. */
   readonly metadataNamespaceKey: string;

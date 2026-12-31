@@ -1,5 +1,14 @@
 /** Shared test helpers (not compiled into the shipped package; tsconfig rootDir keeps tests out of dist). */
 
+/**
+ * Feature 035 research R7 — legacy link base host. Fixture worlds (engine worlds,
+ * tracker scenario recordings, matching corpora) recorded attachment URLs under the
+ * reserved placeholder host that was the built-in default; every fixture-replay
+ * config construction re-pins it so historical goldens/replays stay byte-identical
+ * while the shipped default moved to `http://localhost:8790`.
+ */
+export const LEGACY_LINK_BASE_DEFAULT = "https://sync.example.invalid";
+
 /** Deterministic injected clock (research R16) — tests control time, never sleep. */
 export class FakeClock {
   private currentMs: number;
