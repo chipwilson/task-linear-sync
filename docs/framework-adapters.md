@@ -16,7 +16,7 @@ Everything below is the 003 realization of 001 R7.2/R7.5; the normative contract
 | `spec-kit` | `specs/`, `spec/` | path beneath a base **AND** sibling `spec.md`/`plan.md` (conjunctive) | mission folder beneath a base (`segment-under-base`, 031 A-031-2; canonical `specs/<NNN-feature>/tasks.md` results unchanged) | `spec.md`, `plan.md`, `requirements.md` | — |
 | `open-spec` | `openspec/`, `open-spec/` | path contains `openspec/`/`open-spec/` **OR** sibling `openspec.json`/`proposal.md` | segment after the DEEPEST `openspec/`/`changes/`/`specs/` marker (031 A-031-1 — archive pass-through to the dated id; never a marker word) | `spec.md`, `proposal.md`, `tasks.md` | — |
 | `bmad` | `bmad/`, `bmad-method/`, `docs/` | path contains `bmad/`/`bmad-method/` **OR** sibling `prd.md`/`architecture.md` | parent dir, or task-file basename when no feature dir | `requirements.md`, `design.md`, `architecture.md`, `prd.md`, `spec.md` | — |
-| `spec-superpower` | `docs/superpowers/plans/` | path beneath the plans root (path-only — no sibling markers; the dated-filename convention lives in `taskFilePatterns`) | date-stripped task-file basename (`2026-11-09-auth.md` → `auth`) | none | — |
+| `spec-superpower` | `docs/superpowers/plans/`, `docs/archive/plans/` (038 archive root) | path beneath either plans root (path-only — no sibling markers; the dated-filename convention lives in `taskFilePatterns`) | date-stripped task-file basename (`2026-11-09-auth.md` → `auth`, under BOTH roots) | none | — |
 | `spec-kitty` | `kitty-specs/` | path beneath `kitty-specs/` (no sibling requirement); tasks are the work-package documents that are DIRECT children of `kitty-specs/<mission>/tasks/` (or of a legacy lane folder beneath it) per the row's `documentTaskRule.collectionPattern` — deeper artifact files stay claimed but yield none, and the roll-up yields none | immediate parent dir beneath `kitty-specs/` (the mission) — `segment-under-base` | from config `siblingDocuments` (`spec.md`, `plan.md`, `research.md`) | — |
 | `generic` | from config `specsBaseDirectories` | none — detection matches nothing | parent dir beneath a configured base, else absent | from config `siblingDocuments` | `.task-linear-sync/hooks/` · `command-json` |
 
@@ -119,7 +119,7 @@ Notes:
 - `builtInAdapters` (`task-linear-sync/discovery`) is the frozen seven-key record
   (`kiro`, `spec-kit`, `open-spec`, `bmad`, `spec-superpower`, `spec-kitty`, `generic`) of immutable
   `FrameworkAdapter` values.
-- The `spec-superpower` row (feature 018) claims only date-prefixed plan files
+- The `spec-superpower` row (feature 018) claims only date-prefixed plan files (038 extends the same claim, grammar, and filename-derived identity to the archive root `docs/archive/plans/`; `archivedPlansPolicy: "exclude"` removes archive claims pre-read and declares them as the counted `archivedPlanExclusions` report projection — never a silent zero)
   (`taskFilePatterns: ["[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*.md"]`) beneath the
   plans root at any depth; its 004-facing grammar is `^\s{0,3}#{2,4}\s+(?<id>Task\s+[0-9]+)\s*:\s*(?<title>.+)$`
   with every `- [ ] **Step N: …**` checkbox line matching the rollup pattern (mirrored

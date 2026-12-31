@@ -1144,3 +1144,66 @@ Per explicit direction (spec Clarifications 2026-12-29) every amendment below ca
   gate: `npm test` fully green including 036's spec-kit/kiro corpora byte-unchanged
   (FR-010) · migration: none — reported container issues from released builds ≤ 0.14.1
   surface as flag-only cleanup candidates on the next plan
+
+- 2026-12-31 · **A-038-0** — `archivedPlansPolicy` config key (038
+  `specs/038-superpowers-archived-plans/contracts/archived-plans-policy.md` C1) ·
+  new workspace-wide key `archivedPlansPolicy: "exclude" | "include"` (built-in
+  default `"include"`) shipped as CODE, not a config-schema enum (031/036 precedent —
+  the schema keeps its `additionalProperties: true` posture): invalid values —
+  `"legacy"`, `true`, `null`, the empty string included — are refused AT CONFIG LOAD
+  with the named `ArchivedPlansPolicyConfigError` (CLI exit 3), never a silent
+  fallback; no third value, no migration flag; the effect scope is the
+  `spec-superpower` ARCHIVE root ONLY (C2) — the live root and every other adapter
+  are unaffected · the spec's illustrative `adapters["spec-superpower"]` path is
+  implemented through this workspace key because the `overrides.adapters.<id>` lane
+  carries no config-file lane (research R1) · artifacts:
+  `src/config/{archived-plans-policy,load,schema,defaults,index}.ts`,
+  `src/cli/exit-codes.ts` · gate: `tests/unit/config-archived-plans-policy.test.ts`,
+  `tests/e2e/cli-config-policy.test.ts` · migration: none — absent key resolves to
+  `"include"`; behavior-shaping default shipped in a minor per the 0.14.0 posture
+
+- 2026-12-31 · **A-038-1** — `spec-superpower` archive root + move stability +
+  same-stem qualification (038
+  `specs/038-superpowers-archived-plans/contracts/superpowers-archive-root.md`;
+  amends the 018 contract Rules 2/6/7 in place) · the identity binds TWO plan roots
+  (`docs/superpowers/plans/` + `docs/archive/plans/`, `baseDirectories` and
+  `detection.pathPrefixes`; beneath-any-depth, path-only) — an archive-only repo is a
+  valid, parseable superpowers repo · stable identity UNCHANGED in layout: seed inputs
+  are filename-only (`spec-superpower ␀ <date-stripped stem> ␀ ("<basename> ␀ Task
+  N")`), so the same stem under either root yields pairwise-identical `Stable_UUID`s
+  and a live→archive move is field updates on existing carriers (C3, constitution II) ·
+  NEW conditional seed INPUT (C4): when one basename is claimed under BOTH roots, all
+  files but the first (ascending path order) compose the claiming-root qualifier
+  between basename and local id — seed input only, `Task.localTaskId` stays the bare
+  `Task N`, `taskStableSeed` untouched; matching ` (<claiming base-directory>)`
+  derived-title qualification in the engine (031 C3.2 posture; never a repository
+  line); resolving the duplicate restores the survivor to the bare stem identity ·
+  artifacts: `src/discovery/adapters/spec-superpower.ts`,
+  `src/discovery/{stem-qualification,discover,types}.ts`, `src/parsing/taskfile.ts`
+  (optional `identityQualifier` input), `src/engine/build.ts` (title lane),
+  `specs/018-spec-superpower-adapter/contracts/spec-superpower-adapter.md` ·
+  gates: `tests/unit/parsing-spec-superpower-identity.test.ts`,
+  `tests/unit/parsing-superpower-stem-qualification.test.ts`,
+  `tests/property/discovery-superpower-qualification.test.ts`,
+  `tests/integration/sync-spec-superpower-archive-move.test.ts` · migration: none —
+  live-only and single-occurrence lanes are byte-identical (SC-005); the ONLY
+  identity-input-changing state is the transient same-stem duplicate (CHANGELOG
+  durable-anchor-miss note)
+
+- 2026-12-31 · **A-038-2** — `archivedPlanExclusions` plan/report projection (038
+  `specs/038-superpowers-archived-plans/contracts/archive-exclusion-report.md`) ·
+  `Plan` gains the optional `{ count, files }` projection copied verbatim from
+  discovery (`DiscoveryResult.excludedArchivedPlans`, repository-relative POSIX paths,
+  ascending — claims removed BEFORE any read under `archivedPlansPolicy: "exclude"`);
+  `report.json` mirrors it and markdown gains `## Archived Plan Exclusions` rendered
+  IFF present ("N archived plans excluded by archivedPlansPolicy", filenames listed) ·
+  presence rules mirror the A-032-1 `acceptedCreateLosses` posture: present iff ≥1 was
+  excluded, ABSENT (never `count: 0`, never an empty array) otherwise — the two
+  zero-signal states ("archived plans excluded" vs "no plans exist") stay
+  distinguishable · read-only: nothing reaches the tracker; traversal-skipped files
+  (template subtrees etc.) were never claims and are never counted · artifacts:
+  `src/domain/plan.ts`, `src/engine/{build,report}.ts`,
+  `specs/002-core-domain-contracts/contracts/plan-report.schema.json` · gates:
+  `tests/contract/archive-exclusion-report.test.ts`,
+  `tests/integration/discovery-superpower-archived.test.ts` · migration: none —
+  pre-038 report readers round-trip the absent field

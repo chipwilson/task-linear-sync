@@ -12,6 +12,7 @@ import { compileNamePattern, compilePathPattern } from "./patterns.js";
 import { canonicalizeRepositoryRoot } from "./root.js";
 import { discoverGitContext } from "./git.js";
 import { createAdapterRegistry, selectAdapter } from "./registry.js";
+import { applySameStemQualifiers, partitionArchiveClaims, SPEC_SUPERPOWER_ID } from "./stem-qualification.js";
 import { skipByExclusion, traverseRepository, type WalkCandidate } from "./traverse.js";
 import type {
   AdapterRegistry,
@@ -130,6 +131,22 @@ export async function discoverTaskFiles(options: DiscoverOptions): Promise<Disco
   }
   files.sort((a, b) => (a.filePath < b.filePath ? -1 : a.filePath > b.filePath ? 1 : 0));
 
+  // 038 (contract archived-plans-policy.md C2 / superpowers-archive-root.md C4): the
+  // archive-policy partition runs AFTER claim and BEFORE any file read (read posture and
+  // determinism preserved) — under `"exclude"` the archive-root claims are removed and
+  // declared (ascending, repository-relative); `"include"` (default) changes nothing.
+  // Then same-stem qualification spans the SURVIVING claims: an excluded archive copy
+  // never forces a live document off its bare stem identity.
+  let resultFiles = files;
+  let excludedArchivedPlans: readonly string[] | undefined;
+  if (registry.config.archivedPlansPolicy === "exclude") {
+    const partition = partitionArchiveClaims(resultFiles);
+    resultFiles = partition.kept;
+    if (partition.excluded.length > 0) excludedArchivedPlans = partition.excluded;
+  }
+  const superpowerAdapter = registry.enabledAdapters.find((adapter) => adapter.id === SPEC_SUPERPOWER_ID);
+  resultFiles = applySameStemQualifiers(resultFiles, superpowerAdapter?.baseDirectories ?? []);
+
   const diagnostics: DiscoveryDiagnostic[] = [...walk.diagnostics];
   let git: GitContext | undefined;
   if (options.gitContext !== false) {
@@ -144,9 +161,10 @@ export async function discoverTaskFiles(options: DiscoverOptions): Promise<Disco
 
   return {
     root,
-    files,
+    files: resultFiles,
     refusals: walk.refusals,
     diagnostics,
     ...(git === undefined ? {} : { git }),
+    ...(excludedArchivedPlans === undefined ? {} : { excludedArchivedPlans }),
   };
 }

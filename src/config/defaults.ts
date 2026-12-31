@@ -218,6 +218,11 @@ export const builtInDefaults: ResolvedConfig = {
   // reported "Tasks:" header issue class stops at the source. `"issues"` reproduces the
   // pre-036 behavior (escape hatch). Benign words; no third value.
   containerIssuePolicy: "suppress",
+  // 038 A-038-0 (contract archived-plans-policy.md C1.1): archived `spec-superpower` plans
+  // participate by default — a mature repo's completed plans are real task records.
+  // `"exclude"` opts out with a counted, declared report observation (never a silent
+  // zero). Benign word; no third value, no migration flag.
+  archivedPlansPolicy: "include",
 
   // ── Run state (per constitution defaults; stateDirectory has NO default — platform default computed) ──
   auditManifestEnabled: true,
