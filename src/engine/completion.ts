@@ -16,6 +16,8 @@
  * current tracker-state input and exposes no tracker→spec reverse mapping.
  */
 import type { ResolvedConfig } from "../config/schema.js";
+import type { StatusClass, Task } from "../domain/task.js";
+import { DEFAULT_STATUS_CLASS_STATE_NAMES } from "../config/defaults.js";
 import type { TeamMetadataCollections } from "../ports/linear-port.js";
 import { EngineError } from "./errors.js";
 
@@ -193,10 +195,22 @@ export function resolveCompletionState(
   // Configured per-team NAME first (unknown team / blank-null name ⇒ sanitized
   // EngineError from the shared resolver — identities only, no default-team fallback).
   const stateName = desiredCompletionStateName(config, teamKey, checked);
-  // Then the live snapshot RECORD (exact, case-sensitive, WITHIN the team — the same
-  // lookup `resolveWorkflowStateId` performs, extended to carry the full record so the
-  // create input can pass the REAL type). An absent team or missing state throws the
-  // sanitized `EngineError` (plan-time validation posture, R7) — never a guess.
+  return resolveCompletionStateByName(config, snapshot, teamKey, stateName);
+}
+
+/**
+ * Snapshot half of the completion resolution for an ALREADY-CONFIGURED state NAME —
+ * the record lookup `resolveCompletionState` performs after its name resolution,
+ * exposed for the 034 six-class path whose target name comes from the status mapping
+ * (`resolveCompletionTarget`) rather than the boolean checkbox arms. Same sanitized
+ * posture: identities only, no default-team fallback, no snapshot content echo.
+ */
+export function resolveCompletionStateByName(
+  _config: ResolvedConfig,
+  snapshot: ReadonlyArray<TeamMetadataCollections>,
+  teamKey: string,
+  stateName: string,
+): LaneState {
   const team = snapshot.find((collections) => collections.teamKey === teamKey);
   if (team === undefined) {
     throw new EngineError(
@@ -213,4 +227,146 @@ export function resolveCompletionState(
     );
   }
   return { stateId: state.id, stateName: state.name, stateType: state.type };
+}
+
+// ─────────────────── 034 A-034-0: six-class configurable completion resolution
+// (contracts/derived-completion-state-ops.md C1; data-model.md §1/§4). THE single
+// reading seam for the additive completion/status fields (FR-024: `frameworkId` is
+// NOT an input — recognition already happened framework-blind in parsing; resolution
+// is a function of the recorded facts and the team's configuration only).
+
+/** Which mechanism placed the cell (state-ops C1.1; journal/label vocabulary). */
+export type CompletionSignal = "status" | "marker" | "criteria" | "checkbox";
+
+/** The resolved completion placement: configured NAME, class (when class-driven),
+ *  deciding mechanism, and the unrecognized-status-line mark (FR-017). */
+export interface CompletionTarget {
+  readonly stateName: string;
+  /** Absent only for a bare state-name word entry (state-ops C1.1) — no class involved. */
+  readonly statusClass?: StatusClass;
+  readonly signal: CompletionSignal;
+  readonly statusLineUnrecognized: boolean;
+}
+
+const STATUS_CLASSES: readonly string[] = ["done", "started", "review", "todo", "backlog", "canceled"];
+
+/**
+ * The ALIGNED classes resolve through the existing `workflowStates` identity fields —
+ * single source of truth, no duplicate identities (state-ops C1.2). `review`/`canceled`
+ * have no existing identity and fall to `DEFAULT_STATUS_CLASS_STATE_NAMES`.
+ */
+const ALIGNED_CLASS_IDENTITIES: Partial<Record<StatusClass, "done" | "todo" | "inProgress" | "backlog">> = {
+  done: "done",
+  todo: "todo",
+  started: "inProgress",
+  backlog: "backlog",
+};
+
+/**
+ * The configured workflow-state NAME for a status class: per-team
+ * `statusMapping.states[class]` override (FR-019) → aligned `workflowStates` identity
+ * → platform default. Blank/null values are unusable overrides — sanitized
+ * `EngineError` in the `desiredCompletionStateName` posture (identities only, never a
+ * guessed name); an unknown teamKey fails the same way (no `defaultTeamKey` fallback).
+ */
+export function statusClassStateName(config: ResolvedConfig, teamKey: string, statusClass: StatusClass): string {
+  const team = config.teams?.[teamKey];
+  if (team === undefined) {
+    throw new EngineError(
+      `completion mapping: unknown team '${teamKey}' — configuration.teams carries no such team, ` +
+        `so the status class '${statusClass}' cannot be resolved to a state name (no default-team ` +
+        `fallback applies to completion mapping)`,
+    );
+  }
+  const override = team.statusMapping?.states?.[statusClass];
+  const identity = ALIGNED_CLASS_IDENTITIES[statusClass];
+  const fromIdentity = identity === undefined ? undefined : team.workflowStates?.[identity];
+  const candidate = override ?? fromIdentity ?? DEFAULT_STATUS_CLASS_STATE_NAMES[statusClass];
+  if (candidate === undefined || candidate === null || candidate.trim().length === 0) {
+    throw new EngineError(
+      `completion mapping: team '${teamKey}' has no usable state name for status class ` +
+        `'${statusClass}' — the statusMapping.states / workflowStates identity and the platform ` +
+        `default are all absent or blank (blank overrides are refused, never trimmed into a guess)`,
+    );
+  }
+  return candidate;
+}
+
+/**
+ * THE completion resolution seam (state-ops C1.1): status line → team `statusMapping.words`
+ * (normalized-value keys; user entries SHADOW defaults — FR-020) → class or bare state
+ * name; else the recorded default class (`statusDefaultClass`, which already folds the
+ * "value CONTAINS U+2705 ⇒ done" rule); else UNRECOGNIZED — fall through to the content
+ * mechanisms AND carry the mark (C4.4). Content mechanisms: own checkbox or recorded
+ * heading signal ⇒ done class, else backlog class — the pre-034 two-class model, so a
+ * task without any status line resolves exactly as today (SC-005).
+ * Configuration errors throw the sanitized `EngineError` (the caller's validation-conflict
+ * posture); DOCUMENT tasks never carry facts (parsing C1.3/C3.5) and resolve through the
+ * checkbox form only — their authority is the 023 lane-event log, never this seam.
+ */
+export function resolveCompletionTarget(config: ResolvedConfig, teamKey: string, task: Task): CompletionTarget {
+  if (task.statusValue !== undefined) {
+    // 1. Config vocabulary first — user entries shadow the defaults (FR-020). Keys are
+    // normalized at load (load.ts); the value is a class, a bare state NAME, or an
+    // explicit `null` (a deliberate UNMAPPED shadow — C5.1 null-tolerant posture:
+    // never a crash, never the shadowed default, the unrecognized fall-through).
+    const word = config.teams?.[teamKey]?.statusMapping?.words?.[task.statusValue];
+    if (word === null) return contentCompletionTarget(config, teamKey, task, true);
+    if (word !== undefined) {
+      if ((STATUS_CLASSES as readonly string[]).includes(word)) {
+        const statusClass = word as StatusClass;
+        return {
+          stateName: statusClassStateName(config, teamKey, statusClass),
+          statusClass,
+          signal: "status",
+          statusLineUnrecognized: false,
+        };
+      }
+      if (word.trim().length === 0) {
+        throw new EngineError(
+          `completion mapping: team '${teamKey}' maps a status word to a blank state name — ` +
+            `word entries must name a workflow state or a status class (blank is refused, never guessed)`,
+        );
+      }
+      return { stateName: word, signal: "status", statusLineUnrecognized: false }; // bare name — no class
+    }
+    // 2. The default-class table (recorded at parse time; zero config reads there).
+    if (task.statusDefaultClass !== undefined) {
+      return {
+        stateName: statusClassStateName(config, teamKey, task.statusDefaultClass),
+        statusClass: task.statusDefaultClass,
+        signal: "status",
+        statusLineUnrecognized: false,
+      };
+    }
+    // 3. Unrecognized in BOTH vocabularies: fall through, keep the mark (FR-017).
+    return contentCompletionTarget(config, teamKey, task, true);
+  }
+  return contentCompletionTarget(config, teamKey, task, false);
+}
+
+/** The two-class content mechanisms: own checkbox or recorded heading signal. */
+function contentCompletionTarget(
+  config: ResolvedConfig,
+  teamKey: string,
+  task: Task,
+  statusLineUnrecognized: boolean,
+): CompletionTarget {
+  const headingSignal = task.checked === undefined ? task.completionSignal : undefined;
+  const done = task.checked === true || headingSignal !== undefined;
+  const signal: CompletionSignal = headingSignal ?? "checkbox";
+  return {
+    stateName: statusClassStateName(config, teamKey, done ? "done" : "backlog"),
+    statusClass: done ? "done" : "backlog",
+    signal,
+    statusLineUnrecognized,
+  };
+}
+
+/**
+ * Boolean shorthand kept for the checkpoint `checked` write and journal wording
+ * (state-ops C1.1): completion in the DONE-CLASS sense through the full resolution.
+ */
+export function effectiveCompletion(config: ResolvedConfig, teamKey: string, task: Task): boolean {
+  return resolveCompletionTarget(config, teamKey, task).statusClass === "done";
 }

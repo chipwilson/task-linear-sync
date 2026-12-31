@@ -86,6 +86,7 @@ test("parsing barrel exports exactly the documented consumer surface", () => {
     [...barrel].sort(),
     [
       "CleanTitleOptions",
+      "CompletionFacts", // 034 A-034-0: completion/status recognition surface (contracts/completion-derivation.md)
       "ConflictBlock",
       "ContentLine",
       "ExclusionRecord",
@@ -97,13 +98,18 @@ test("parsing barrel exports exactly the documented consumer surface", () => {
       "RenderOptions",
       "RenderResult",
       "RenderedLineChange",
+      "TRAILING_MARKER_RE", // 034: the single marker grammar (shared with the presentation strip — title-marker-presentation C1.2)
       "TaskDepthConfigError",
       "TaskFileAdapter",
       "blocksIntersecting",
+      "classifyStatusValue", // 034: six-class default-class classification (C3.3)
       "cleanTitle",
       "deriveStableUuid",
       "frozenLineSet",
       "lineIsFenced",
+      "matchStatusLine", // 034: status-line grammar (C3.1)
+      "matchesTrailingMarker", // 034: C1.1 marker predicate
+      "normalizeStatusValue", // 034: value normalization (C3.2)
       "parseTaskFile",
       "renderTaskLines",
       "rollupTitleQualifiers", // 031 A-031-4 (amendment act): same-title rollup qualification (structural-issue-tree C3.2/R9)

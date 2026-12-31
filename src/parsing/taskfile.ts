@@ -30,6 +30,7 @@ import { extractTasks } from "./extract.js";
 import type { ExclusionRecord, TaskDraft } from "./extract.js";
 import { validateTaskDepthCap, foldDraftsOverCap } from "./depth.js";
 import { deriveDocumentTasks } from "./document.js";
+import { deriveCompletionFacts } from "./completion.js";
 import { deriveExtents } from "./extent.js";
 import { collectDuplicateWarnings } from "./warnings.js";
 import type { ParseWarning } from "./warnings.js";
@@ -268,6 +269,14 @@ export function parseTaskFile(
   const extents = deriveExtents(drafts, lines, frozen);
   const featureName = adapter.featureName(filePath);
 
+  // 034 T013 (contracts/completion-derivation.md C5): the completion-facts pass runs
+  // AFTER 020 depth folding, over the surviving drafts, the folded set, and the body
+  // extents — the framework-blind parse core, so EVERY adapter's tasks get the same
+  // recognition (FR-024: heading/checklist kinds; documents ride the lane above).
+  // Facts only: no configuration is read (C4.3); the fields are excluded from
+  // `taskStableSeed` (mutable content — constitution II).
+  const completionFacts = deriveCompletionFacts({ lines, frozen, surviving: drafts, folded, extents });
+
   // 031 T025 (contracts/structural-issue-tree.md C2; data-model §4): container seeds live
   // in the colon-prefixed RESERVED namespace — `:rollup:<filePath>` for the file's single
   // rollup, the heading's grammar id for an identified group, else
@@ -326,6 +335,7 @@ export function parseTaskFile(
   const tasks: Task[] = drafts.map((draft, ordinal) => {
     const taskBody = extents.get(draft.lineNumber) ?? { startLine: draft.lineNumber, endLine: draft.lineNumber };
     const parentIndex = draft.parent ? indexByLine.get(draft.parent.lineNumber) : undefined;
+    const facts = completionFacts.get(draft.lineNumber);
     return {
       stableUuid: uuids[ordinal],
       kind: draft.kind,
@@ -341,6 +351,12 @@ export function parseTaskFile(
       ...(draft.groupHeading !== undefined ? { groupHeading: draft.groupHeading } : {}),
       title: draft.title,
       ...(draft.checked !== undefined ? { checked: draft.checked } : {}), // present iff checklist
+      // 034 A-034-0 (completion-derivation.md C5): additive facts — heading kinds carry
+      // the C1/C2 content signals, heading + checklist kinds the C3 status line. Absent
+      // fields keep every pre-034 reader byte-identical (C4.1 / SC-005).
+      ...(facts?.completionSignal !== undefined ? { completionSignal: facts.completionSignal } : {}),
+      ...(facts?.statusValue !== undefined ? { statusValue: facts.statusValue } : {}),
+      ...(facts?.statusDefaultClass !== undefined ? { statusDefaultClass: facts.statusDefaultClass } : {}),
       ...(parentIndex !== undefined ? { parentUuid: uuids[parentIndex] } : {}),
       // Surviving drafts' child lists may still reference folded drafts (020): those are
       // not tasks, so they receive no uuid and appear in no link map (C3/C8).

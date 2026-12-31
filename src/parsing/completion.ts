@@ -45,15 +45,27 @@ export function matchesTrailingMarker(title: string): boolean {
  * markers (`**`/`__`) around the label, the label `Status`, optional closing emphasis,
  * `:`, then a non-empty VALUE to end of line. `- Status: ✅ Complete`,
  * `- **Status:** ✅ Complete`, and `**Status**: Done` match; `Some note about status:
- * fine` does NOT (the label must start the line).
+ * fine` does NOT (the label must start the line). The closing emphasis may sit either
+ * side of the colon (`**Status**:` and `**Status:**` both decorate the LABEL); an
+ * UNOPENED emphasis run is never consumed — it belongs to the VALUE.
  */
-const STATUS_LINE_RE =
-  /^[ \t]*(?:[-*+][ \t]+)?(?:\*\*|__)?[ \t]*Status[ \t]*(?:\*\*|__)?[ \t]*:[ \t]*(\S.*?)[ \t]*$/iu;
+const STATUS_LABEL_RE = /^[ \t]*(?:[-*+][ \t]+)?(?:(\*\*|__)[ \t]*)?Status(?:[ \t]*(\*\*|__))?[ \t]*:/iu;
 
 /** The raw VALUE text of a status line when `text` is one, else undefined. */
 export function matchStatusLine(text: string): string | undefined {
-  const m = STATUS_LINE_RE.exec(text);
-  return m?.[1];
+  const m = STATUS_LABEL_RE.exec(text);
+  if (m === null) return undefined;
+  const opened = m[1];
+  const closedBeforeColon = m[2];
+  let rest = text.slice(m[0].length);
+  if (opened !== undefined && closedBeforeColon === undefined) {
+    // `**Status:** value` — the opening marker's closing partner trails the colon.
+    const trailing = new RegExp(`^[ \\t]*[${opened[0]}]{2}`, "u"); // "**" or "__" (class form — `u`-safe)
+    const close = trailing.exec(rest);
+    if (close !== null) rest = rest.slice(close[0].length);
+  }
+  rest = rest.replace(/^[ \t]+/u, "").replace(/[ \t]+$/u, "");
+  return rest === "" ? undefined : rest; // a non-empty VALUE is part of the grammar
 }
 
 /**

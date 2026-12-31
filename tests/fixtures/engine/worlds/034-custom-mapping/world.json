@@ -1,0 +1,119 @@
+{
+  "$comment": "Schema authority: tests/helpers/engine-harness.ts header docblock. Placeholders only (Principle III).",
+  "name": "034-custom-mapping",
+  "clock": "2026-01-01T00:00:00.000Z",
+  "teams": [
+    {
+      "key": "TEAM-A",
+      "id": "ac000000-0000-4000-8000-000000000101",
+      "projects": [
+        { "id": "proj-alpha", "name": "Project Alpha" }
+      ],
+      "workflowStates": [
+        { "id": "ac000000-0000-4000-8000-000000000201", "name": "Grooming", "type": "backlog" },
+        { "id": "ac000000-0000-4000-8000-000000000202", "name": "Waiting Room", "type": "todo" },
+        { "id": "ac000000-0000-4000-8000-000000000204", "name": "Actives", "type": "started" },
+        { "id": "ac000000-0000-4000-8000-000000000206", "name": "Blocked", "type": "started" },
+        { "id": "ac000000-0000-4000-8000-000000000203", "name": "Released", "type": "completed" },
+        { "id": "ac000000-0000-4000-8000-000000000205", "name": "Won't Do", "type": "canceled" }
+      ]
+    },
+    {
+      "key": "TEAM-B",
+      "id": "ac000000-0000-4000-8000-000000000102",
+      "projects": [
+        { "id": "proj-beta", "name": "Project Beta" }
+      ],
+      "workflowStates": [
+        { "id": "bb000000-0000-4000-8000-000000000201", "name": "Backlog", "type": "backlog" },
+        { "id": "bb000000-0000-4000-8000-000000000202", "name": "Todo", "type": "todo" },
+        { "id": "bb000000-0000-4000-8000-000000000204", "name": "In Progress", "type": "started" },
+        { "id": "bb000000-0000-4000-8000-000000000206", "name": "Review Cave", "type": "in_review" },
+        { "id": "bb000000-0000-4000-8000-000000000203", "name": "Shipped", "type": "completed" },
+        { "id": "bb000000-0000-4000-8000-000000000205", "name": "Obsolete", "type": "canceled" }
+      ]
+    },
+    {
+      "key": "TEAM-C",
+      "id": "ac000000-0000-4000-8000-000000000103",
+      "projects": [
+        { "id": "proj-gamma", "name": "Project Gamma" }
+      ],
+      "workflowStates": [
+        { "id": "cc000000-0000-4000-8000-000000000201", "name": "Backlog", "type": "backlog" },
+        { "id": "cc000000-0000-4000-8000-000000000202", "name": "Todo", "type": "todo" },
+        { "id": "cc000000-0000-4000-8000-000000000204", "name": "In Progress", "type": "started" },
+        { "id": "cc000000-0000-4000-8000-000000000203", "name": "Done", "type": "completed" }
+      ]
+    }
+  ],
+  "issues": [],
+  "attachments": [],
+  "config": {
+    "teams": {
+      "TEAM-A": {
+        "projects": ["proj-alpha"],
+        "workflowStates": {
+          "backlog": "Grooming",
+          "todo": "Waiting Room",
+          "inProgress": "Actives",
+          "done": "Released"
+        },
+        "statusMapping": {
+          "states": {
+            "backlog": "Grooming",
+            "todo": "Waiting Room",
+            "started": "Actives",
+            "review": "Blocked",
+            "done": "Released",
+            "canceled": "Won't Do"
+          },
+          "words": {
+            "under review": "review",
+            "blocked": "Blocked",
+            "deployed": "Released",
+            "wip": "backlog"
+          }
+        }
+      },
+      "TEAM-B": {
+        "projects": ["proj-beta"],
+        "workflowStates": {
+          "backlog": "Backlog",
+          "todo": "Todo",
+          "inProgress": "In Progress",
+          "done": "Shipped"
+        },
+        "statusMapping": {
+          "states": {
+            "review": "Review Cave",
+            "canceled": "Obsolete"
+          },
+          "words": {
+            "ship it": "done"
+          }
+        }
+      },
+      "TEAM-C": {
+        "projects": ["proj-gamma"],
+        "statusMapping": {
+          "states": {
+            "done": "Ghost"
+          }
+        }
+      }
+    },
+    "projectByPath": [
+      { "prefix": "specs/001-a/", "teamKey": "TEAM-A", "project": "proj-alpha" },
+      { "prefix": "specs/001-b/", "teamKey": "TEAM-B", "project": "proj-beta" },
+      { "prefix": "specs/001-c/", "teamKey": "TEAM-C", "project": "proj-gamma" }
+    ],
+    "defaultTeamKey": "TEAM-A",
+    "defaultProject": "proj-alpha",
+    "confirmationKey": "SYNC",
+    "descriptionNormalizationProfile": "default"
+  },
+  "metadata": {
+    "scenario": "034 US4: three custom boards routed by path prefix. TEAM-A — full six-class custom mapping (Grooming/Actives/Waiting Room/Blocked/Released/Won't Do) + vocabulary (bare 'blocked' shadow, 'deployed' bare name, 'wip' shadow to backlog, 'under review' class entry); TEAM-B — PARTIAL mapping (only review/canceled overridden; identity + platform defaults complete the rest) + 'ship it' word; TEAM-C — invalid configuration (done targets 'Ghost', absent from the snapshot) pinning the per-cell conflict posture. tests/integration/status-mapping-configurable.test.ts drives US4-1..8."
+  }
+}

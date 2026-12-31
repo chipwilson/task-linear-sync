@@ -123,6 +123,17 @@ export interface ClassificationInput {
    * channel behaves exactly as pre-030 (C15.4.2).
    */
   readonly carrierFeatureName?: string;
+  /**
+   * 034 A-034-0 (additive, state-ops C2/C3): the completion channel compares RESOLVED
+   * STATE NAMES when the caller supplies the pair — `completionTargetName` (the plan's
+   * resolved desired placement) versus `completionCheckpointName` (the checkpoint's
+   * last-synced target through CURRENT config, C3.2 legacy read included). Drift is the
+   * name inequality itself; the channel keeps its `checkbox-changed` taxonomy. BOTH
+   * absent (mapping inactive, unresolvable, or a pre-034 caller) ⇒ the byte-identical
+   * boolean checkbox comparison below (SC-005).
+   */
+  readonly completionTargetName?: string;
+  readonly completionCheckpointName?: string;
 }
 
 /**
@@ -266,7 +277,10 @@ export function classifyTask(input: ClassificationInput): ClassificationOutcome 
     titleChanged &&
     (input.derivedBaseTitle ?? derivedTitle) === (checkpoint.baseTitle ?? checkpoint.title);
   const checkedChanged =
-    checkpoint !== undefined && (task.checked ?? false) !== (checkpoint.checked ?? false);
+    checkpoint !== undefined &&
+    (input.completionTargetName !== undefined && input.completionCheckpointName !== undefined
+      ? input.completionTargetName !== input.completionCheckpointName
+      : (task.checked ?? false) !== (checkpoint.checked ?? false));
   const stateTypeDrift =
     checkpoint !== undefined &&
     input.liveIssueStateType !== undefined &&
