@@ -87,6 +87,23 @@ the same change as the contract doc + module + snapshot trio (three-artifact rul
   `taskStableSeed` and its frozen layout are unchanged · no migration: adapters omitting the
   member (all current ones) keep byte-identical seed inputs
 
+- 2026-12-31 · config (002 defaults) · `attachmentBaseHost` · `"https://sync.example.invalid"`
+  → `"http://localhost:8790"` · A-035-0 (feature 035): web links written into tracker
+  content must resolve for operators out of the box, so the link base defaults to the
+  address `task-linear-sync serve` binds by default (the new constant
+  `DEFAULT_SERVE_PORT`, `src/config/serve-port.ts`, a non-frozen module — the frozen
+  `config/defaults` export surface is untouched, snapshot unchanged). The release-scan
+  invariant (zero real organization identifiers in defaults) is preserved: `localhost`
+  carries none. Affected surfaces: CLI link rendering (plan/report/issue attachment
+  URLs), history routing (`parseAttachmentUrl`/`parseHistoryRoute` under the default),
+  docs (`configuration-reference.md`, `configuration.md`, `history-server.md`, `cli.md`,
+  `README.md`) · migration: none required — pairing survives the flip via the
+  non-durable signals (zero duplicates, zero orphans, 035 SC-005); the durable anchor
+  restarts a fresh page-0 chain at the new canonical URL, the stale placeholder-domain
+  attachment stays on the issue operator-deletable, and chain continuity until cutover
+  is the documented optional pin
+  (`{ "attachmentBaseHost": "https://sync.example.invalid" }`)
+
 ## Surface contract freezes (011/012) — feature 014
 
 The history server (011) and the MCP server (012) carry the same freeze regime as the 002

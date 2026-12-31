@@ -155,6 +155,8 @@ export interface CliContextLike {
   readonly makeEngine: (deps: EngineDependencies) => SyncEngine;
   readonly makeState: (config: ResolvedConfig, repositoryRoot: string) => StateStore;
   readonly queueSurface: QueueSurfaceLike;
+  /** Feature 035: structural twin of `CliContext.installSignals` (serve signal seam). */
+  readonly installSignals?: (handlers: { SIGINT: () => void; SIGTERM: () => void }) => () => void;
 }
 
 // ──────────────────────────────────────────────────────────────── RecordingQueueSurface

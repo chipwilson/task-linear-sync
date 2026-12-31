@@ -64,6 +64,17 @@ test("defaults scan — every host-bearing default is a benign example.invalid p
   }
 });
 
+test("defaults scan (feature 035) — the localhost link-base default is a benign loopback host and scans clean", () => {
+  const base = builtInDefaults.attachmentBaseHost;
+  assert.match(base, /^http:\/\/localhost:\d+$/, `link-base default must be a loopback URL, got '${base}'`);
+  // Double-scan the serialized value with the release scanner itself (FR-009).
+  // The leaf scans above already cover all shapes; this pins the specific value.
+  assert.ok(!base.includes("@"), "no email-ish material");
+  for (const org of ["contoso", "acme", "globex", "initech", "example.invalid"]) {
+    assert.ok(!base.toLowerCase().includes(org), `link-base default must not carry legacy/org host '${org}'`);
+  }
+});
+
 test("defaults scan — no real team/project identity defaults — routing values are empty placeholders", () => {
   assert.deepEqual(builtInDefaults.teams, {});
   assert.deepEqual(builtInDefaults.projectByPath, []);

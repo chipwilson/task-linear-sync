@@ -17,6 +17,7 @@ import { createDefaultSecurityScreener, createSyncEngine, envVarKeyProvider } fr
 import { createStateStore, systemClock } from "../state/index.js";
 import type { Clock, StateStore } from "../state/index.js";
 import { createLinearPort } from "../tracker/index.js";
+import type { ServeSignalHandlers } from "../history-server/serve-runner.js";
 import { createDefaultQueueSurface } from "./queue-surface.js";
 import type { QueueSurface } from "./queue-surface.js";
 
@@ -39,6 +40,12 @@ export interface CliContext {
   readonly makeEngine: (deps: EngineDependencies) => SyncEngine;
   readonly makeState: (config: ResolvedConfig, repositoryRoot: string) => StateStore;
   readonly queueSurface: QueueSurface;
+  /**
+   * Feature 035 — install SIGINT/SIGTERM for the long-running `serve` loop; the
+   * returned function releases them. Production installs on `process` here (the
+   * sole sanctioned `process` seam); tests script signals through an override.
+   */
+  readonly installSignals?: (handlers: ServeSignalHandlers) => () => void;
 }
 
 /**
@@ -72,6 +79,17 @@ export function createProductionContext(overrides: Partial<CliContext> = {}): Cl
     makeEngine: (deps) => createSyncEngine(deps, { keyProvider: envVarKeyProvider(deps.config, env) }),
     makeState: (config, repositoryRoot) => createStateStore({ repositoryRoot, config, clock }),
     queueSurface: createDefaultQueueSurface(),
+    installSignals: (handlers) => {
+      // The `src/queue/worker.ts` install/release posture (010 precedent).
+      const onSigint = (): void => handlers.SIGINT();
+      const onSigterm = (): void => handlers.SIGTERM();
+      process.on("SIGINT", onSigint);
+      process.on("SIGTERM", onSigterm);
+      return () => {
+        process.off("SIGINT", onSigint);
+        process.off("SIGTERM", onSigterm);
+      };
+    },
     ...overrides,
   };
   return context;
