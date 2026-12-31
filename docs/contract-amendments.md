@@ -1115,3 +1115,32 @@ Per explicit direction (spec Clarifications 2026-12-29) every amendment below ca
   baselines under `tests/fixtures/reports/` needed NO re-pin (unchanged runs stay
   byte-identical — the projection is absent when empty, verified by the full green
   suite) · migration: none — pre-036 readers round-trip the absent projection
+
+- 2026-12-31 · **A-037-1** — OpenSpec layout scope assertion over the 036 container
+  vocabulary (037
+  `specs/037-openspec-exclude-container-issues/contracts/openspec-container-recognition.md`) ·
+  036 `container-issue-policy.md` C2's suppression vocabulary is asserted — and now
+  regression-proven — for task files claimed by the `open-spec` adapter row: the
+  document-leading `# Tasks`-style title heading (S1 → `document-header`), the
+  SYNTHESIZED list-title rollup with base title `Tasks` for files with no heading
+  (S2 → `rollup`; with the 026 prefix it composes the reported
+  `"<change-id>: Tasks"` artifact — display-only), and id-less group headings including
+  MID-file level-1 `# Tasks` (S3 → `group`; never S1) all land on
+  `"suppressed-container"` under the default posture; ID-bearing headings (S4), every
+  checkbox (S5 — including one literally titled `Tasks`), title-heading-only files (S7),
+  fences (S8), and the `templates` exclusion (S9) stay in their shipped lanes;
+  `containerKind` presence rules, the escape hatch (`"issues"` restores the ≤ 0.14.1
+  decision set byte-for-byte), and the identity-anchor-only `cleanupCandidate` posture
+  are restated for open-spec cells unchanged · NO new keys, decisions, fields, exit
+  codes, or remediation channels — a scope extension plus proof, not a schema change ·
+  artifacts: none in `src/` (the 036 engine lanes already cover every shape; audit in
+  037 research R2) — the amendment's teeth are fixtures and suites:
+  `tests/fixtures/engine/worlds/openspec-{change-header,heading-less,groups,legacy-container}`,
+  `tests/unit/extract-openspec-containers.test.ts`,
+  `tests/contract/openspec-container-matrix.test.ts`,
+  `tests/integration/engine-037-openspec-{header,synthesized,groups,cleanup,escape-hatch}.test.ts`,
+  `tests/property/openspec-suppression-determinism.test.ts`, plus the MCP/CI
+  inherited-surface pins in `tests/integration/{mcp-stdio,ci-enforcement-conditions}.test.ts` ·
+  gate: `npm test` fully green including 036's spec-kit/kiro corpora byte-unchanged
+  (FR-010) · migration: none — reported container issues from released builds ≤ 0.14.1
+  surface as flag-only cleanup candidates on the next plan

@@ -8,6 +8,7 @@ import test from "node:test";
 
 import { hashTree } from "../helpers/cli-harness.js";
 import { withMcpServer } from "../helpers/mcp-harness.js";
+import { worldDir } from "../helpers/engine-harness.js";
 import type { JsonRpcMessage, McpFixture } from "../helpers/mcp-harness.js";
 
 const BIG = " ".repeat(1024 * 1024 + 1);
@@ -179,4 +180,30 @@ test("mcp-stdio: Scenario 5 — every negotiation row over the real line pipe", 
     fx.notify("notifications/initialized");
     assert.deepEqual((await toolsList(fx)).sort(), ["task_sync_inventory", "task_sync_plan", "task_sync_status"]);
   });
+});
+
+// ── 037 T015 — inherited-surface pin (research R9; spec FR-009): the MCP lane shows
+// OpenSpec suppression exactly as the shared engine decided it — ledger present, the
+// suppressed rollup named, and zero mutation-channel calls on a read surface. ────────
+
+test("mcp-stdio (037): OpenSpec suppression rides the plan tool unchanged; no mutation methods fire", async () => {
+  await withMcpServer(async (fx) => {
+    await fx.initialize();
+    const plan = toolPayload(await fx.request("tools/call", { name: "task_sync_plan", arguments: {} }));
+    const report = plan.report as {
+      suppressedContainers?: { containerKind: string; title: string; framework: string; cleanupCandidate: boolean }[];
+    };
+    assert.ok(report.suppressedContainers, "the ledger rides the MCP plan output (engine-inherited, no surface logic)");
+    const row = report.suppressedContainers.find((r) => r.framework === "open-spec");
+    assert.ok(row, "the open-spec container row surfaces");
+    assert.equal(row.containerKind, "rollup");
+    assert.equal(row.title, "add-tool-command-surface-capabilities: Tasks", "the reported title is display-only, never transmitted");
+    assert.equal(row.cleanupCandidate, false);
+    for (const call of fx.world.fake.callLog) {
+      assert.ok(
+        !["createIssue", "updateIssue", "archiveIssue", "upsertAttachmentByUrl", "updateAttachment"].includes(call.method),
+        `read surface fired ${call.method}`,
+      );
+    }
+  }, { profile: worldDir("openspec-heading-less") });
 });
