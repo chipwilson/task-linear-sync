@@ -38,14 +38,16 @@ a file and never echoing it into any output.
 - **Version posture**: the package is in its 0.x line — under the
   [0.x posture](docs/versioning.md) breaking changes may ride minor bumps until
   the documented 1.0.0 condition is met. Surface-level stability guarantees
-  (below) hold throughout. Current release: **v0.14.0** — task-file identity binds
-  the framework's feature folder (deepest-marker derivation, archive dated ids),
-  kiro/open-spec task files gain rollup/group container issues under the new
-  `headingTaskPolicy` (default `container`), templates and placeholders stay out of
-  trackers out of the box, and reports ship a duplicate-title census (031) — a
-  breaking default change with no automatic migration and no compatibility mode,
-  re-keying affected stable UUIDs under the existing re-bootstrap posture; every
-  release ships its own section in [CHANGELOG.md](CHANGELOG.md).
+  (below) hold throughout. Current release: **v0.14.1** — a create the tracker
+  accepts is receipted durably **before** a run may claim `confirmed-created`
+  ("no record, no claim"), tracker-lost creates surface as honest reported losses
+  with read-back verification, and every persisted multi-carrier snapshot
+  attributes its carriers — created by this run, or external and never touched
+  (032, amendments A-032-1/A-032-2) — CI condition (f) gates receipted duplicates
+  while unreceipted ones stay an environment-condition signal; the runtime floor
+  is now Node 22 (033, support policy); on top of the feature-scoped task-list
+  naming (031); every release ships its own section in
+  [CHANGELOG.md](CHANGELOG.md).
 - **Requires** Node 22 or newer wherever the tool runs; nothing else to install.
 
 > **Consumers, start here.** Install the CLI, install its git hooks, and read
