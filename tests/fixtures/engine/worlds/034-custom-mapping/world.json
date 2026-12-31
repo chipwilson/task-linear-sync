@@ -25,12 +25,12 @@
         { "id": "proj-beta", "name": "Project Beta" }
       ],
       "workflowStates": [
-        { "id": "bb000000-0000-4000-8000-000000000201", "name": "Backlog", "type": "backlog" },
-        { "id": "bb000000-0000-4000-8000-000000000202", "name": "Todo", "type": "todo" },
-        { "id": "bb000000-0000-4000-8000-000000000204", "name": "In Progress", "type": "started" },
-        { "id": "bb000000-0000-4000-8000-000000000206", "name": "Review Cave", "type": "in_review" },
-        { "id": "bb000000-0000-4000-8000-000000000203", "name": "Shipped", "type": "completed" },
-        { "id": "bb000000-0000-4000-8000-000000000205", "name": "Obsolete", "type": "canceled" }
+        { "id": "ac000000-0000-4000-8000-000000000301", "name": "Backlog", "type": "backlog" },
+        { "id": "ac000000-0000-4000-8000-000000000302", "name": "Todo", "type": "todo" },
+        { "id": "ac000000-0000-4000-8000-000000000304", "name": "In Progress", "type": "started" },
+        { "id": "ac000000-0000-4000-8000-000000000306", "name": "Review Cave", "type": "in_review" },
+        { "id": "ac000000-0000-4000-8000-000000000303", "name": "Shipped", "type": "completed" },
+        { "id": "ac000000-0000-4000-8000-000000000305", "name": "Obsolete", "type": "canceled" }
       ]
     },
     {
@@ -40,10 +40,11 @@
         { "id": "proj-gamma", "name": "Project Gamma" }
       ],
       "workflowStates": [
-        { "id": "cc000000-0000-4000-8000-000000000201", "name": "Backlog", "type": "backlog" },
-        { "id": "cc000000-0000-4000-8000-000000000202", "name": "Todo", "type": "todo" },
-        { "id": "cc000000-0000-4000-8000-000000000204", "name": "In Progress", "type": "started" },
-        { "id": "cc000000-0000-4000-8000-000000000203", "name": "Done", "type": "completed" }
+        { "id": "ac000000-0000-4000-8000-000000000401", "name": "Backlog", "type": "backlog" },
+        { "id": "ac000000-0000-4000-8000-000000000402", "name": "Todo", "type": "todo" },
+        { "id": "ac000000-0000-4000-8000-000000000404", "name": "In Progress", "type": "started" },
+        { "id": "ac000000-0000-4000-8000-000000000403", "name": "Done", "type": "completed" },
+        { "id": "ac000000-0000-4000-8000-000000000405", "name": "Canceled", "type": "canceled" }
       ]
     }
   ],
@@ -57,7 +58,8 @@
           "backlog": "Grooming",
           "todo": "Waiting Room",
           "inProgress": "Actives",
-          "done": "Released"
+          "done": "Released",
+          "lanes": null
         },
         "statusMapping": {
           "states": {
@@ -82,7 +84,8 @@
           "backlog": "Backlog",
           "todo": "Todo",
           "inProgress": "In Progress",
-          "done": "Shipped"
+          "done": "Shipped",
+          "lanes": null
         },
         "statusMapping": {
           "states": {
@@ -96,6 +99,9 @@
       },
       "TEAM-C": {
         "projects": ["proj-gamma"],
+        "workflowStates": {
+          "lanes": null
+        },
         "statusMapping": {
           "states": {
             "done": "Ghost"

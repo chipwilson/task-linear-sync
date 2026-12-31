@@ -1,0 +1,43 @@
+{
+  "$comment": "Schema authority: tests/helpers/engine-harness.ts header docblock. Placeholders only (Principle III).",
+  "name": "034-title-presentation",
+  "clock": "2026-01-01T00:00:00.000Z",
+  "teams": [
+    {
+      "key": "TEAM-D",
+      "id": "ac000000-0000-4000-8000-000000000101",
+      "projects": [
+        { "id": "proj-delta", "name": "Project Delta" }
+      ],
+      "workflowStates": [
+        { "id": "ac000000-0000-4000-8000-000000000201", "name": "Backlog", "type": "backlog" },
+        { "id": "ac000000-0000-4000-8000-000000000202", "name": "Todo", "type": "todo" },
+        { "id": "ac000000-0000-4000-8000-000000000204", "name": "In Progress", "type": "started" },
+        { "id": "ac000000-0000-4000-8000-000000000206", "name": "In Review", "type": "in_review" },
+        { "id": "ac000000-0000-4000-8000-000000000203", "name": "Done", "type": "completed" },
+        { "id": "ac000000-0000-4000-8000-000000000205", "name": "Canceled", "type": "canceled" }
+      ]
+    }
+  ],
+  "issues": [],
+  "attachments": [],
+  "config": {
+    "teams": {
+      "TEAM-D": {
+        "projects": ["proj-delta"],
+        "workflowStates": { "lanes": null }
+      }
+    },
+    "projectByPath": [
+      { "prefix": "specs/021-title/", "teamKey": "TEAM-D", "project": "proj-delta" },
+      { "prefix": ".kiro/specs/021-roll/", "teamKey": "TEAM-D", "project": "proj-delta" }
+    ],
+    "defaultTeamKey": "TEAM-D",
+    "defaultProject": "proj-delta",
+    "confirmationKey": "SYNC",
+    "descriptionNormalizationProfile": "default"
+  },
+  "metadata": {
+    "scenario": "034 US2/T023: marker-free title presentation on a default board. T001 creates clean from birth (US2-1); T002 carries the spec's mid-title glyph verbatim (US2-4); T003 is reverted in-test to the pre-fix shape (marker title + Backlog checkpoint) to prove ONE update cell carries BOTH the title and state channels (C2.4); the sibling `notes/tasks.md` collides its rollup title with the root file so the 031 qualifier proves strip-then-qualify order (C1.4). tests/integration/derived-title-rename.test.ts."
+  }
+}

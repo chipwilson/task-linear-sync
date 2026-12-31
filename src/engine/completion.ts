@@ -246,6 +246,9 @@ export interface CompletionTarget {
   readonly statusClass?: StatusClass;
   readonly signal: CompletionSignal;
   readonly statusLineUnrecognized: boolean;
+  /** The value resolved through the team's CONFIG `words` (data-model §5 — the
+   *  `status-vocabulary:config` label source; US4-3: never unrecognized-marked). */
+  readonly recognizedViaConfig: boolean;
 }
 
 const STATUS_CLASSES: readonly string[] = ["done", "started", "review", "todo", "backlog", "canceled"];
@@ -320,6 +323,7 @@ export function resolveCompletionTarget(config: ResolvedConfig, teamKey: string,
           statusClass,
           signal: "status",
           statusLineUnrecognized: false,
+          recognizedViaConfig: true,
         };
       }
       if (word.trim().length === 0) {
@@ -328,7 +332,7 @@ export function resolveCompletionTarget(config: ResolvedConfig, teamKey: string,
             `word entries must name a workflow state or a status class (blank is refused, never guessed)`,
         );
       }
-      return { stateName: word, signal: "status", statusLineUnrecognized: false }; // bare name — no class
+      return { stateName: word, signal: "status", statusLineUnrecognized: false, recognizedViaConfig: true }; // bare name — no class
     }
     // 2. The default-class table (recorded at parse time; zero config reads there).
     if (task.statusDefaultClass !== undefined) {
@@ -337,6 +341,7 @@ export function resolveCompletionTarget(config: ResolvedConfig, teamKey: string,
         statusClass: task.statusDefaultClass,
         signal: "status",
         statusLineUnrecognized: false,
+        recognizedViaConfig: false,
       };
     }
     // 3. Unrecognized in BOTH vocabularies: fall through, keep the mark (FR-017).
@@ -360,6 +365,7 @@ function contentCompletionTarget(
     statusClass: done ? "done" : "backlog",
     signal,
     statusLineUnrecognized,
+    recognizedViaConfig: false,
   };
 }
 

@@ -1,0 +1,107 @@
+{
+  "$comment": "Schema authority: tests/helpers/engine-harness.ts header docblock. Placeholders only (Principle III).",
+  "name": "034-matrix-default",
+  "clock": "2026-01-01T00:00:00.000Z",
+  "teams": [
+    {
+      "key": "TEAM-MX",
+      "id": "ac000000-0000-4000-8000-000000000101",
+      "projects": [
+        {
+          "id": "proj-mx",
+          "name": "Project Matrix"
+        }
+      ],
+      "workflowStates": [
+        {
+          "id": "ac000000-0000-4000-8000-000000000201",
+          "name": "Backlog",
+          "type": "backlog"
+        },
+        {
+          "id": "ac000000-0000-4000-8000-000000000202",
+          "name": "Todo",
+          "type": "todo"
+        },
+        {
+          "id": "ac000000-0000-4000-8000-000000000203",
+          "name": "Done",
+          "type": "completed"
+        },
+        {
+          "id": "ac000000-0000-4000-8000-000000000204",
+          "name": "In Progress",
+          "type": "started"
+        },
+        {
+          "id": "ac000000-0000-4000-8000-000000000205",
+          "name": "Canceled",
+          "type": "canceled"
+        },
+        {
+          "id": "ac000000-0000-4000-8000-000000000206",
+          "name": "In Review",
+          "type": "in_review"
+        }
+      ]
+    }
+  ],
+  "issues": [],
+  "attachments": [],
+  "config": {
+    "teams": {
+      "TEAM-MX": {
+        "projects": [
+          "proj-mx"
+        ],
+        "workflowStates": {
+          "lanes": null
+        }
+      }
+    },
+    "projectByPath": [
+      {
+        "prefix": "specs/010-mx/",
+        "teamKey": "TEAM-MX",
+        "project": "proj-mx"
+      },
+      {
+        "prefix": ".kiro/specs/010-mx/",
+        "teamKey": "TEAM-MX",
+        "project": "proj-mx"
+      },
+      {
+        "prefix": "openspec/010-mx/",
+        "teamKey": "TEAM-MX",
+        "project": "proj-mx"
+      },
+      {
+        "prefix": "bmad/010-mx/",
+        "teamKey": "TEAM-MX",
+        "project": "proj-mx"
+      },
+      {
+        "prefix": "docs/superpowers/plans/",
+        "teamKey": "TEAM-MX",
+        "project": "proj-mx"
+      },
+      {
+        "prefix": "work/010-mx/",
+        "teamKey": "TEAM-MX",
+        "project": "proj-mx"
+      },
+      {
+        "prefix": "kitty-specs/010-mx/",
+        "teamKey": "TEAM-MX",
+        "project": "proj-mx"
+      }
+    ],
+    "defaultTeamKey": "TEAM-MX",
+    "defaultProject": "proj-mx",
+    "confirmationKey": "SYNC",
+    "descriptionNormalizationProfile": "default"
+  },
+  "metadata": {
+    "scenario": "034 US4-9/10 (FR-024/SC-008): the SAME status-line corpus detected under all seven FrameworkId profiles. 034-matrix-default — DEFAULT configuration half of the matrix. tests/integration/status-mapping-adapter-matrix.test.ts."
+  }
+}

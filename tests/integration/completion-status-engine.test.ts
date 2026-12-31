@@ -248,8 +248,9 @@ test("034-US1 moves: stranded backlog recovers in one apply, re-open returns to 
       );
     }
     assert.ok(
-      c.entry("T004", plan2).changedFields.includes("title"),
-      "marker add + state move land in ONE cell — the C2.4 orthogonality pin",
+      c.entry("T004", plan2).changedFields.includes("state") &&
+        !c.entry("T004", plan2).changedFields.includes("title"),
+      "marker add rides the state channel ONLY — 034 US2 presentation keeps the title stable (the one-cell title+state pin for a REAL title drift lives in derived-title-rename.test.ts)",
     );
     assert.equal((await engine.applySyncPlan(plan2, gates(w, plan2))).status, "applied");
     for (const id of ["T003", "T004"] as const) {

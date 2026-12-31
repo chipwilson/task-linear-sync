@@ -56,9 +56,10 @@
  *
  * Title presentation (026 supersedes the pre-026 "undecorated comparison title"
  * decision note): the tracker-facing title is the PRESENTED title —
- * `presented = applyTitlePreset(adapterDerivedTitle(deriveTitle(task).baseTitle),
+ * `presented = applyTitlePreset(derivedPresentationTitle(deriveTitle(task).baseTitle, …),
  * task.featureName, config.issueTitlePreset)` screened through the `SecurityScreener`
- * (contracts/tracker-title-presentation.md C1; research R1/R3). Classification compares
+ * (contracts/tracker-title-presentation.md C1; research R1/R3; 034 C1: the presentation
+ * base composes the 017 tag strip THEN the 034 marker strip in one seam). Classification compares
  * the screened presented title against `Checkpoint.title`; the prefix-vs-text taxonomy
  * (data-model §4, contract C3) uses the screened UNDECORATED title against
  * `checkpoint.baseTitle ?? checkpoint.title` to pick `title-prefix-changed` vs
@@ -106,7 +107,7 @@ import type { TaskFileAdapter } from "../parsing/index.js";
 import { resolveRouting } from "../routing/index.js";
 import { deriveTitle } from "../titles/index.js";
 import { applyTitlePreset, parseFeatureDecoration } from "../titles/decorate.js";
-import { adapterDerivedTitle } from "./derived-title.js";
+import { derivedPresentationTitle } from "./derived-title.js";
 import { collectPersistingContainments } from "./containment.js";
 import {
   DurableIdentityCollisionError,
@@ -568,7 +569,23 @@ function buildEntry(unit: TaskUnit, context: EntryContext): EntryBuild {
     if (completionTarget.signal === "status" && completionTarget.statusClass !== undefined) {
       labels.push(`status-class:${completionTarget.statusClass}`);
     }
+    // US4-3 (data-model §5): a value recognized through the team's CONFIG vocabulary is
+    // visible as such — and carries NO unrecognized label (the mark only ever pairs with
+    // a miss in BOTH vocabularies).
+    if (completionTarget.signal === "status" && completionTarget.recognizedViaConfig) {
+      labels.push("status-vocabulary:config");
+    }
     if (completionTarget.statusLineUnrecognized) labels.push("status-line-unrecognized");
+  } else if (
+    !outcome.unresolvedConflict &&
+    !mappingActive &&
+    (task.checked !== undefined || task.statusValue !== undefined || task.completionSignal !== undefined) &&
+    !labels.includes("state-mapping-disabled")
+  ) {
+    // FR-023 honesty on every fact-bearing cell while mapping is OFF — the drift branch
+    // labels its own cells; this arm extends the visibility to creates and no-change
+    // confirmations so the report always explains the absence of a state channel.
+    labels.push("state-mapping-disabled");
   }
 
   // 034 A-034-0 (state-ops C2.4 channel-bound lesson, generalized; FR-006/AC5, matrix §5):
@@ -597,9 +614,12 @@ function buildEntry(unit: TaskUnit, context: EntryContext): EntryBuild {
       const stateId = resolveWorkflowStateId(context.snapshot, unit.routing.teamKey, completionTarget.stateName);
       labels.push(`completion:state-name:${completionTarget.stateName}`, `completion:state-id:${stateId}`);
       changedFields.push("state");
-    } catch {
-      // Unresolvable target beside a conflict: the conflict posture already stands — the
-      // state channel adds no label and no field (the plan stays a conflict cell).
+    } catch (error) {
+      if (!(error instanceof EngineError)) throw error;
+      // C2.3: the validation posture holds for EVERY class beside a conflict too —
+      // sanitized label + FAIL assertion (the cell is already a conflict decision).
+      labels.push("validation:completion-state", `reason:${error.message}`);
+      assertions.push({ guarantee: "completion-state-validation", status: "fail", detail: error.message });
     }
   }
 
@@ -719,7 +739,7 @@ export async function buildSyncPlan(
     const parsed = parseTaskFile(file.filePath, content, parseAdapter, config);
     const routing = resolveRouting(file.filePath, config);
     for (const task of parsed.file.tasks) {
-      const derivedBase = adapterDerivedTitle(deriveTitle(task, config).baseTitle, task, adapter, config);
+      const derivedBase = derivedPresentationTitle(deriveTitle(task, config).baseTitle, task, adapter, config);
       units.push({
         task,
         filePath: file.filePath,

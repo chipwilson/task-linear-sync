@@ -144,7 +144,7 @@ import {
 } from "./containment.js";
 import { deriveTitle } from "../titles/index.js";
 import { applyTitlePreset, parseFeatureDecoration } from "../titles/decorate.js";
-import { adapterDerivedTitle } from "./derived-title.js";
+import { derivedPresentationTitle } from "./derived-title.js";
 import { discoverTaskFiles } from "../discovery/index.js";
 import type { MatchCandidate, TaskMatchInput } from "../matching/index.js";
 import { matchAllTasks } from "../matching/index.js";
@@ -708,7 +708,9 @@ async function deriveFlows(
     const routing = resolveRouting(file.filePath, config);
     for (const task of parsed.file.tasks) {
       const rawBaseTitle = deriveTitle(task, config).baseTitle;
-      const baseTitle = adapterDerivedTitle(rawBaseTitle, task, adapter, config);
+      // 034 C1: the PRESENTED base runs the tag strip then the marker strip; the raw
+      // render span above stays byte-untouched (C3 — repository lines keep the marker).
+      const baseTitle = derivedPresentationTitle(rawBaseTitle, task, adapter, config);
       units.push({
         task,
         filePath: file.filePath,
@@ -2944,12 +2946,20 @@ async function runUpdateFlow(context: RunContext, flow: TaskFlow, ledger: StepLe
     // Lane-driven state cells append `lane-changed` (A-023-3 additive kind); every other
     // field keeps its frozen mapping — a combined patch still names one primary field.
     const kind = primary === "stateTypeId" ? historyKindForStateChange(laneDriven) : historyKindForUpdatedField(primary);
+    // 034 T030: the landed state NAME for the honest journal wording (snapshot lookup,
+    // same source as the `stateName:` event reference below).
+    const landedStateName =
+      patch.stateTypeId === undefined
+        ? undefined
+        : context.snapshot
+            .find((c) => c.teamKey === flow.routing.teamKey)
+            ?.workflowStates.find((s) => s.id === patch.stateTypeId)?.name;
     await landPageZeroAndEvent(
       context,
       flow,
       issue.id,
       ledger,
-      (landedHash) => historyEvent(context, flow, kind, eventReferences(context, flow, landedHash, patch)),
+      (landedHash) => historyEvent(context, flow, kind, eventReferences(context, flow, landedHash, patch), landedStateName),
     );
     advanceCheckpoint(context, flow, updated);
     context.outcomes.set(uuid, {
@@ -3258,17 +3268,18 @@ function historyEvent(
   flow: TaskFlow,
   kind: SyncHistoryEventKind,
   references?: readonly string[],
+  stateName?: string,
 ): SyncHistoryEvent {
   const event: SyncHistoryEvent = {
     kind,
     at: context.nowIso,
-    description: historyDescription(kind, flow),
+    description: historyDescription(kind, flow, stateName),
     ...(references !== undefined && references.length > 0 ? { references } : {}),
   };
   return event;
 }
 
-function historyDescription(kind: SyncHistoryEventKind, flow: TaskFlow): string {
+function historyDescription(kind: SyncHistoryEventKind, flow: TaskFlow, stateName?: string): string {
   switch (kind) {
     case "issue-created":
       return `issue created${flow.presentedTitle.length > 0 ? ` for '${flow.presentedTitle}'` : ""}`;
@@ -3276,8 +3287,24 @@ function historyDescription(kind: SyncHistoryEventKind, flow: TaskFlow): string 
       return `title updated to '${flow.presentedTitle}'`;
     case "description-updated":
       return "description updated by the configured conflict action";
-    case "checkbox-changed":
+    case "checkbox-changed": {
+      // 034 T030 (data-model §5, FR-013): the journal names WHAT moved the state.
+      // The event kind stays `checkbox-changed` (research R7 — taxonomy unchanged);
+      // the wording distinguishes status-driven moves, derived completions, and the
+      // legacy pure-checkbox cells (wording byte-identical).
+      const derived = flow.entry.reasons.find((r) => r.startsWith("completion-derived:"));
+      const statusClass = flow.entry.reasons.find((r) => r.startsWith("status-class:"));
+      if (derived === "completion-derived:status" && statusClass !== undefined) {
+        const fromLabel = flow.entry.reasons
+          .find((r) => r.startsWith("completion:state-name:"))
+          ?.slice("completion:state-name:".length);
+        return `status moved to ${stateName ?? fromLabel ?? "?"} (class ${statusClass.slice("status-class:".length)})`;
+      }
+      if (derived === "completion-derived:marker" || derived === "completion-derived:criteria") {
+        return `completion changed to done (derived: ${derived.slice("completion-derived:".length)})`;
+      }
       return `completion checkbox changed to ${flow.task.checked === true ? "done" : "not-done"}`;
+    }
     case "lane-changed":
       return `workflow state moved by the mission status-event log (${flow.entry.reasons.find((r) => r.startsWith("lane:")) ?? "lane"})`;
     case "conflict-detected":
