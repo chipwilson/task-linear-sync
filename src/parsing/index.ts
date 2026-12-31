@@ -33,6 +33,19 @@ export { parseTaskFile, rollupTitleQualifiers } from "./taskfile.js";
 // ── Task-depth fold (020): typed lane-entry refusal for `maxTaskIssueDepth` (C6/C10) ─
 export { TaskDepthConfigError } from "./depth.js";
 
+// ── Completion derivation (034, A-034-0): THE single recognition home (FR-024) ──────
+// The marker grammar constant is shared with `src/titles/decorate.ts` (one grammar, no
+// drift seam); the status-line grammar/normalization/classifier are exported for
+// verification and for the config load pass (words-key normalization).
+export type { CompletionFacts } from "./completion.js";
+export {
+  TRAILING_MARKER_RE,
+  matchesTrailingMarker,
+  matchStatusLine,
+  normalizeStatusValue,
+  classifyStatusValue,
+} from "./completion.js";
+
 // ── Title cleaning + in-place line rendering (US2: FR-011…FR-013) ─────────────────
 export type { CleanTitleOptions } from "./title.js";
 export { cleanTitle } from "./title.js";

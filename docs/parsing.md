@@ -136,3 +136,53 @@ The public export set is snapshot-gated (`tests/contract/parsing-surface.test.ts
 compile-checked (`tests/types/parsing.test-d.ts`). 005/008/009 consumers get a failing
 suite — not a surprise — whenever the surface moves; amend the snapshot deliberately with
 `UPDATE_PARSING_SNAPSHOT=1 npm run test:contract`.
+
+## Completion signals (034)
+
+Parsing records completion FACTS — it never reads the team's status mapping and never
+decides a workflow state (`src/parsing/completion.ts`, wired inside `parseTaskFile`
+AFTER 020 depth folding so it sees only surviving drafts). Three facts, all optional:
+
+- **Trailing-marker signal** — a heading task whose title ends with the single grammar
+  token `/[ \t]✅$/u` (`TRAILING_MARKER_RE`, exported — the SAME regex the title
+  presentation strip consumes, so "marker consumed as completion" and "marker stripped
+  from the tracker title" can never disagree). Mid-title glyphs are inert; the token is
+  tested against the title only, never the body.
+- **Folded-criteria conjunction** — a heading task whose immediate child checklist
+  criteria (its own nested box lines, surviving the fold) are ALL checked, with
+  nearest-surviving-ancestor attribution: criteria folded away with a pruned ancestor
+  never fire for a task that no longer owns them. An EMPTY criteria set completes
+  nothing.
+- **Status line** — a body-region line `[[-*+] ]Status:` (bullet optional; `**Status:**`
+  emphasis renders on either side of the colon; first occurrence within the task's own
+  body wins; child tasks own their own lines). The value follows the colon.
+  The normalized value is recorded as `statusValue`; the DEFAULT six-class wordlist
+  (`DEFAULT_STATUS_WORD_CLASS`, overridable per team via `statusMapping.words` — see
+  `docs/configuration.md`) additionally records `statusDefaultClass` on a hit.
+  Normalization (`normalizeStatusValue`, shared with the config-key normalization so
+  word lookup is normalization-insensitive on BOTH sides): emoji
+  (`\p{Extended_Pictographic}`) and variation selectors become spaces, emphasis
+  characters (`*`/`_`) drop, whitespace collapses, trailing punctuation drops, the
+  value lowercases; a RAW value containing `U+2705` claims `done` before the wordlist
+  runs. A grammar-recognized line whose value matches NO vocabulary entry records the
+  value with NO class — the engine falls through and marks the cell.
+
+Wordlist (default, `DEFAULT_STATUS_WORD_CLASS`; an exact `✅` value also maps to done
+through the grammar rule in `classifyStatusValue`):
+`complete`/`completed`/`done` → done · `in progress`/`in-progress`/`wip`/`blocked` →
+started · `in review`/`review`/`under review` → review · `todo`/`to do` → todo ·
+`pending`/`not started`/`backlog` → backlog · `cancelled`/`canceled`/`failed` → canceled.
+
+Authority matrix (which fact decides, per kind — the engine receives only the winner's
+signal):
+
+| kind | precedence |
+| --- | --- |
+| `checklist` | status line → own checkbox |
+| `heading` | status line → trailing marker → folded criteria → open (backlog class) |
+| `document` | NONE — the 023 mission lane-event log is the SOLE status authority; `statusMapping`, markers, and criteria never touch document tasks |
+
+A `- Status: ✅ Complete` line overrides every other mechanism (unchecked criteria,
+open boxes); a `started`-class line overrides a completed-looking title. The round trip
+is byte-safe by construction: the marker and status lines are ordinary source bytes —
+`render(parse(...))` never removes them (`tests/property/marker-round-trip.test.ts`).
