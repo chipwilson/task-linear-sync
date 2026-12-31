@@ -676,7 +676,7 @@ export async function buildSyncPlan(
     const content = bytes.toString("utf8");
     const rawLines = content.split(/\r\n|\r|\n/);
     const parseAdapter = adapter as TaskFileAdapter; // `id` narrowed to the frozen literal above
-    const parsed = parseTaskFile(file.filePath, content, parseAdapter, config);
+    const parsed = parseTaskFile(file.filePath, content, parseAdapter, config, file.identityQualifier);
     const routing = resolveRouting(file.filePath, config);
     for (const task of parsed.file.tasks) {
       const derivedBase = adapterDerivedTitle(deriveTitle(task, config).baseTitle, task, adapter, config);
@@ -693,6 +693,33 @@ export async function buildSyncPlan(
       });
     }
   }
+  // ── 038 T016 (contract superpowers-archive-root.md C4.2): same-stem title
+  // qualification. Files carrying the discovery-computed `identityQualifier` (a stem
+  // claimed under BOTH recognized roots — all but the first, ascending path order)
+  // present `<title> (<claiming base-directory>)`. Derived-title only (031 posture):
+  // the RAW task title render span is untouched, re-parse re-derives the identical
+  // qualifier every run, checkpoints/desiredTitle/census carry it, and single-
+  // occurrence stems — every other file — stay byte-identical (SC-005). ──
+  {
+    const fileQualifiers = new Map(
+      discovery.files
+        .filter((file) => file.identityQualifier !== undefined)
+        .map((file) => [file.filePath, file.identityQualifier as string]),
+    );
+    if (fileQualifiers.size > 0) {
+      units = units.map((unit) => {
+        const qualifier = fileQualifiers.get(unit.filePath);
+        if (qualifier === undefined) return unit;
+        const derivedTitle = `${unit.derivedTitle} (${qualifier})`;
+        return {
+          ...unit,
+          derivedTitle,
+          presentedTitle: applyTitlePreset(derivedTitle, unit.task.featureName, config.issueTitlePreset),
+        };
+      });
+    }
+  }
+
   // 031 T027 (structural-issue-tree C3.2/R9): same-title rollup qualification within a
   // feature — every same-title file after the first (ascending path order) presents its
   // rollup as `<title> (<basename>)`. The RAW task title (the render span) is untouched;
@@ -937,6 +964,17 @@ export async function buildSyncPlan(
     lowConfidencePresent: entries.some((entry) => entry.lowConfidenceGateStatus === "failed"),
     entries,
     unmappedIssues,
+    // 038 T021 (contract archive-exclusion-report.md C1.2): the discovery observation
+    // rides the plan verbatim, present iff non-empty — every surface (plan reports and
+    // apply run reports, which rebuild from this plan) renders it identically.
+    ...(discovery.excludedArchivedPlans !== undefined && discovery.excludedArchivedPlans.length > 0
+      ? {
+          archivedPlanExclusions: {
+            count: discovery.excludedArchivedPlans.length,
+            files: discovery.excludedArchivedPlans,
+          },
+        }
+      : {}),
   };
   const plan: Plan = { planId: derivePlanId(planWithoutId), ...planWithoutId };
 

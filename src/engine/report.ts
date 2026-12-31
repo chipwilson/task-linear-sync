@@ -172,6 +172,22 @@ export interface PlanReportJson {
    * tracker (FR-007: cleanup is operator-driven).
    */
   readonly suppressedContainers?: readonly SuppressedContainerRow[];
+  /**
+   * 038 T022 (A-038-2, contract archive-exclusion-report.md C1) — the declared archive-
+   * exclusion projection (`spec-superpower` documents removed by
+   * `archivedPlansPolicy: "exclude"`; `count === files.length`). PRESENT iff the run
+   * excluded >=1 archived plan; ABSENT (not empty — no `count: 0`, no empty array)
+   * otherwise, so "archived plans excluded" and "no plans exist" stay distinguishable
+   * (C2). Copied verbatim from the plan; read-only — nothing reaches the tracker.
+   */
+  readonly archivedPlanExclusions?: ArchivedPlanExclusions;
+}
+
+/** 038: the `archivedPlanExclusions` projection shape (data-model §5). */
+export interface ArchivedPlanExclusions {
+  readonly count: number;
+  /** Repository-relative POSIX paths, ascending byte order. */
+  readonly files: readonly string[];
 }
 
 /** One `suppressedContainers` ledger row (036 data-model E3). */
@@ -592,6 +608,14 @@ export function buildPlanReportJson(plan: Plan, options?: PlanReportBuildOptions
       }
       return rows.length > 0 ? { suppressedContainers: rows } : {};
     })(),
+    // 038 T022 (contract archive-exclusion-report.md C1.2/C2) — the declared archive-
+    // exclusion projection copied VERBATIM from the plan; ABSENT (not empty) when nothing
+    // was excluded, so every other report stays byte-identical and the two zero-signal
+    // states remain distinguishable (C2.1/C2.2). Derived from the plan so every surface
+    // (plan reports and apply run reports, which rebuild from the same plan) carries it.
+    ...(plan.archivedPlanExclusions !== undefined && plan.archivedPlanExclusions.count > 0
+      ? { archivedPlanExclusions: plan.archivedPlanExclusions }
+      : {}),
   };
 }
 
@@ -884,6 +908,21 @@ export function renderPlanReportMarkdown(report: PlanReportJson): string {
           row.teamKey !== undefined && row.project !== undefined ? `team \`${row.teamKey}\` · project \`${row.project}\`` : "";
         lines.push(`  - **Cleanup candidate** — an existing issue \`${row.issueId}\`${where === "" ? "" : ` (${where})`} is never updated again; close or delete it by hand if desired`);
       }
+    }
+    lines.push("");
+  }
+
+  // 038 T022 (contract archive-exclusion-report.md C1.1/C2) — the declared exclusion
+  // renders IFF present: the count and the filenames make "archived plans excluded" a
+  // self-explanatory report state instead of a silent zero. Read-only; transmits nothing.
+  if (report.archivedPlanExclusions !== undefined) {
+    lines.push("## Archived Plan Exclusions", "");
+    lines.push(
+      `_${report.archivedPlanExclusions.count} archived plan${report.archivedPlanExclusions.count === 1 ? "" : "s"} excluded by \`archivedPlansPolicy: "exclude"\` (038)._`,
+    );
+    lines.push("_Documents beneath `docs/archive/plans/` only — live plans, every other adapter,_", "_and tracker behavior are unaffected._", "");
+    for (const file of report.archivedPlanExclusions.files) {
+      lines.push(`- \`${file}\``);
     }
     lines.push("");
   }

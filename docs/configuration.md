@@ -122,7 +122,12 @@ await discoverTaskFiles({
 ```
 
 With `taskFilePatterns: ["*.md"]` the plans-root gate stays — files above
-`baseDirectories` remain unclaimed (feature 018, research R8). Precedence and
+`baseDirectories` remain unclaimed (feature 018, research R8). By default the row binds
+TWO roots — the live `docs/superpowers/plans/` and the archive `docs/archive/plans/`
+(feature 038): completed plans moved to the archive keep syncing with unchanged identity,
+and `archivedPlansPolicy: "exclude"` opts out with a counted, declared
+`archivedPlanExclusions` report observation instead of a silent zero. Replacing
+`baseDirectories` overrides decide for themselves whether an archive root exists. Precedence and
 selection overrides (`overrides.precedence`, `overrides.selection`) short-circuit
 detection entirely; see [framework-adapters.md](./framework-adapters.md).
 

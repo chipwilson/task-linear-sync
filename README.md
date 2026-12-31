@@ -184,7 +184,7 @@ all enabled by default through the `frameworkAdapters` config key:
 | `spec-kit` | GitHub Spec Kit | beneath `specs/`/`spec/` **and** a sibling `spec.md`/`plan.md` | `specs/`, `spec/` | feature dir under a base |
 | `open-spec` | OpenSpec | path contains `openspec/`/`open-spec/` **or** sibling `openspec.json`/`proposal.md` | `openspec/`, `open-spec/` | segment after `openspec/`, `changes/`, or `specs/` |
 | `bmad` | BMAD | path contains `bmad/`/`bmad-method/` **or** sibling `prd.md`/`architecture.md` | `bmad/`, `bmad-method/`, `docs/` | parent dir, else task-file basename |
-| `spec-superpower` | Spec Superpowers | path beneath `docs/superpowers/plans/` | `docs/superpowers/plans/` | date-stripped plan filename |
+| `spec-superpower` | Spec Superpowers | path beneath `docs/superpowers/plans/` or `docs/archive/plans/` | `docs/superpowers/plans/`, `docs/archive/plans/` | date-stripped plan filename |
 | `spec-kitty` | Spec Kitty | path beneath `kitty-specs/` (no sibling requirement) — tasks are the work-package documents that are direct children of `kitty-specs/<mission>/tasks/` (or of a legacy lane folder beneath it); deeper artifact files and the roll-up yield none | `kitty-specs/` | immediate parent dir beneath `kitty-specs/` (the mission) |
 | `generic` | any Markdown layout | fallback — never claims a file by marker | configured base dirs | parent dir under a base |
 
@@ -282,8 +282,9 @@ directory, not a BMAD marker: a `docs/**` task file without BMAD siblings is
 
 ### Spec Superpowers (`spec-superpower`)
 
-Dated plan files under the plans root: a Markdown file beneath
-`docs/superpowers/plans/` (at any depth) whose basename starts with a
+Dated plan files under the plans roots: a Markdown file beneath
+`docs/superpowers/plans/` **or the archive root `docs/archive/plans/`** (at any
+depth) whose basename starts with a
 `YYYY-MM-DD-` date is a plan, one task per `Task N:` heading (levels 2–4),
 and every `- [ ] **Step N: …**` checkbox is mirrored verbatim into the
 task's issue description — steps, file lists, commands, and fenced code
@@ -297,6 +298,13 @@ cross-match each other's issues (a renamed or re-dated plan file is a new
 feature — there is no rename tracking). Files above the plans root and non-dated
 filenames are never claimed (widen `taskFilePatterns` for that); there is no
 agent-hook scaffold for this framework.
+
+Completed plans move to `docs/archive/plans/` (filename unchanged) in the
+superpowers workflow — archived plans are plans: identity comes from the
+filename stem, so a live→archive move updates the existing tracker rows
+instead of orphaning them. `archivedPlansPolicy: "exclude"` opts out; excluded
+documents are then listed as a counted `archivedPlanExclusions` report
+observation — never a silent zero.
 ### Spec Kitty (`spec-kitty`)
 
 Spec Kitty keeps one mission per directory, and the sync unit is the

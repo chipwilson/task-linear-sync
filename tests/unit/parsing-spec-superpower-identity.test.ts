@@ -117,3 +117,43 @@ test("spec-superpower identity — SC-005 regression: kiro/generic seeds recompu
     assert.ok(result.file.tasks.length > 0);
   }
 });
+
+// ── 038 T010 [US2] — move stability (contract superpowers-archive-root.md C3.1/C3.2) ──
+
+const authBytes = readFileSync(join(PLANS, "2026-11-02-auth.md"), "utf8");
+
+/** The same content served from the ARCHIVE root (the only difference: the directory). */
+function parsePlanArchived(name: string, content: string) {
+  return parseTaskFile(`docs/archive/plans/${name}`, content, superpower, cfg);
+}
+
+test("038 C3.1 — the same stem served LIVE and ARCHIVED yields PAIRWISE-IDENTICAL stableUuids: a move is updates, never re-keys (US2-AC1/AC2)", () => {
+  for (const [name, bytes] of [
+    ["2026-11-01-sync.md", sync01],
+    ["2026-11-02-auth.md", authBytes],
+  ] as const) {
+    const live = parsePlan(name, bytes);
+    const archived = parsePlanArchived(name, bytes);
+    assert.ok(live.file.tasks.length >= 3, "fixture plans carry real Task N headings");
+    assert.equal(archived.featureName, live.featureName, "feature naming is filename-only — identical across roots (C2.1)");
+    assert.deepEqual(
+      archived.file.tasks.map((t) => t.stableUuid),
+      live.file.tasks.map((t) => t.stableUuid),
+      `${name}: every task's Stable_UUID survives the root change — durable identity matches the existing carrier after a move (constitution II)`,
+    );
+    assert.deepEqual(
+      archived.file.tasks.map((t) => t.localTaskId),
+      live.file.tasks.map((t) => t.localTaskId),
+      `${name}: local ids stay the bare Task N (A-018-2 posture preserved)`,
+    );
+  }
+});
+
+test("038 C3.2 — different stems stay pairwise-DISJOINT across the two roots", () => {
+  const liveSync = parsePlan("2026-11-01-sync.md", sync01);
+  const archivedAuth = parsePlanArchived("2026-11-02-auth.md", authBytes);
+  const syncUuids = new Set(liveSync.file.tasks.map((t) => t.stableUuid));
+  for (const task of archivedAuth.file.tasks) {
+    assert.ok(!syncUuids.has(task.stableUuid), `archived auth task ${task.localTaskId} must not collide with live sync`);
+  }
+});
