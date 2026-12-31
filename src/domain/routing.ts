@@ -2,6 +2,7 @@
  * Routing entry / workspace identity shapes (frozen). Consumer-required; no defaults
  * (constitution III). Mirror: data-model.md §4, contracts/task-model.md.
  */
+import type { StatusClass } from "./task.js";
 
 /** ProjectByPath map entry: both teamKey and project required (project-only shape unsupported). */
 export interface ProjectByPathEntry {
@@ -59,11 +60,29 @@ export interface WorkflowStateIdentities {
   readonly mappingEnabled?: boolean;
 }
 
+/**
+ * 034 A-034-0 (docs/contract-amendments.md, additive): the per-team, fully configurable
+ * status mapping (specs/034-fix-done-status-derivation/data-model.md §1, contracts/
+ * completion-derivation.md C4.4). ABSENT ⇒ the platform defaults apply (aligned classes
+ * resolve through the EXISTING `workflowStates` identities; `review`/`canceled` carry
+ * the platform-name defaults) — the loader never materializes defaults here, so a
+ * partial config keeps platform defaults PER ENTRY (FR-019) and legacy configs stay
+ * byte-stable (SC-005). Deep-merged per class key and per word entry.
+ */
+export interface StatusMappingConfig {
+  /** Class → workflow-state NAME (any name the team defines; validated against the live snapshot at plan time). */
+  readonly states?: Readonly<Partial<Record<StatusClass, string | null>>>;
+  /** NORMALIZED value → class key OR bare state name (a user entry SHADOWS the default wordlist for the same value, FR-020). */
+  readonly words?: Readonly<Record<string, string | null>>;
+}
+
 /** teamKey → { projects, workflowStates } identity (consumer-required, no defaults). */
 export interface TeamIdentity {
   /** >= 1 project identity required (FR-007). */
   readonly projects: readonly string[];
   readonly workflowStates: WorkflowStateIdentities;
+  /** 034 A-034-0 (additive): the optional per-team status mapping (see `StatusMappingConfig`). */
+  readonly statusMapping?: StatusMappingConfig;
 }
 
 /**

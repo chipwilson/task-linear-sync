@@ -144,7 +144,7 @@ import {
 } from "./containment.js";
 import { deriveTitle } from "../titles/index.js";
 import { applyTitlePreset, parseFeatureDecoration } from "../titles/decorate.js";
-import { adapterDerivedTitle } from "./derived-title.js";
+import { derivedPresentationTitle } from "./derived-title.js";
 import { discoverTaskFiles } from "../discovery/index.js";
 import type { MatchCandidate, TaskMatchInput } from "../matching/index.js";
 import { matchAllTasks } from "../matching/index.js";
@@ -190,7 +190,7 @@ import {
   type ReconciliationEntry,
   type RunDegradations,
 } from "./report.js";
-import { desiredCompletionStateName, resolveCompletionState, resolveLaneState, resolveWorkflowStateId, stateMappingActive } from "./completion.js";
+import { desiredCompletionStateName, resolveCompletionStateByName, resolveCompletionTarget, resolveLaneState, resolveWorkflowStateId, stateMappingActive } from "./completion.js";
 import { resolveConfiguredNormalizer } from "./classify.js";
 import { normalizedContentHash } from "./normalize.js";
 import { synthesizeConflictMarkerBlock } from "./markers.js";
@@ -708,7 +708,9 @@ async function deriveFlows(
     const routing = resolveRouting(file.filePath, config);
     for (const task of parsed.file.tasks) {
       const rawBaseTitle = deriveTitle(task, config).baseTitle;
-      const baseTitle = adapterDerivedTitle(rawBaseTitle, task, adapter, config);
+      // 034 C1: the PRESENTED base runs the tag strip then the marker strip; the raw
+      // render span above stays byte-untouched (C3 — repository lines keep the marker).
+      const baseTitle = derivedPresentationTitle(rawBaseTitle, task, adapter, config);
       units.push({
         task,
         filePath: file.filePath,
@@ -1387,6 +1389,23 @@ async function runCreateFlow(context: RunContext, flow: TaskFlow, ledger: StepLe
     if (row.status !== "confirmed-created") continue;
     const receipt = await readReceipt(context.deps.state, row.intentId);
     if (receipt === null) continue;
+    // 034 (SC-006; state-ops C2): "the tracker no longer shows it" must be TRUE before
+    // the loss fires — an issue parked in an IGNORED workflow state (the canceled
+    // class's default target, spec scenario 10) is invisible to SYNC but very present
+    // on the tracker. A canonical-URL carrier probe distinguishes the two: a carrier
+    // exists ⇒ the identity is durable and the cell SKIPS exactly like the 024
+    // durable-anchor guard below (converged, zero mutation, no finding — stable status
+    // yields zero further changes); no carrier ⇒ the honest 032 FR-004 loss cell,
+    // never a re-dispatch.
+    const carriers = await carriersFor(context.deps.port, context.config, uuid);
+    if (carriers.length > 0) {
+      skipOutcome(
+        context,
+        flow,
+        `durable identity already held by ${carriers.length === 1 ? "an issue" : `${carriers.length} issues`} outside the sync scope (ignored workflow state) — no new issue created (Principle II)`,
+      );
+      return;
+    }
     context.outcomes.set(uuid, {
       taskUuid: uuid,
       decision: "create",
@@ -1874,10 +1893,23 @@ function resolveCreateStateType(
       return { failure: "lane-state mapping: the live workflow snapshot does not resolve the mapped lane state — no issue was created" };
     }
   }
+  // 034 (state-ops C4.1): a task carrying ANY completion/status fact resolves its target
+  // through the six-class seam; every target BESIDES the backlog-class name creates
+  // directly in its snapshot-resolved REAL state type — never a literal, never
+  // backlog-then-move. Open checkbox tasks (fact `false`) keep the unchanged create
+  // posture; the fact gate also preserves the legacy posture for tasks routed to an
+  // unusable team without completion intent (only intended placements can fail loud).
+  const hasCompletionFact =
+    flow.task.checked !== undefined ||
+    flow.task.completionSignal !== undefined ||
+    flow.task.statusValue !== undefined;
   let checkedStateType: string | undefined;
-  if (flow.task.checked === true && createLaneLabel === undefined && stateMappingActive(context.config, teamKey)) {
+  if (hasCompletionFact && createLaneLabel === undefined && stateMappingActive(context.config, teamKey)) {
     try {
-      checkedStateType = resolveCompletionState(context.config, context.snapshot, teamKey, true).stateType;
+      const target = resolveCompletionTarget(context.config, teamKey, flow.task);
+      if (target.stateName !== desiredCompletionStateName(context.config, teamKey, false)) {
+        checkedStateType = resolveCompletionStateByName(context.config, context.snapshot, teamKey, target.stateName).stateType;
+      }
     } catch {
       return { failure: "completion mapping: the live workflow snapshot does not resolve the configured completion state — no issue was created" };
     }
@@ -2930,12 +2962,20 @@ async function runUpdateFlow(context: RunContext, flow: TaskFlow, ledger: StepLe
     // Lane-driven state cells append `lane-changed` (A-023-3 additive kind); every other
     // field keeps its frozen mapping — a combined patch still names one primary field.
     const kind = primary === "stateTypeId" ? historyKindForStateChange(laneDriven) : historyKindForUpdatedField(primary);
+    // 034 T030: the landed state NAME for the honest journal wording (snapshot lookup,
+    // same source as the `stateName:` event reference below).
+    const landedStateName =
+      patch.stateTypeId === undefined
+        ? undefined
+        : context.snapshot
+            .find((c) => c.teamKey === flow.routing.teamKey)
+            ?.workflowStates.find((s) => s.id === patch.stateTypeId)?.name;
     await landPageZeroAndEvent(
       context,
       flow,
       issue.id,
       ledger,
-      (landedHash) => historyEvent(context, flow, kind, eventReferences(context, flow, landedHash, patch)),
+      (landedHash) => historyEvent(context, flow, kind, eventReferences(context, flow, landedHash, patch), landedStateName),
     );
     advanceCheckpoint(context, flow, updated);
     context.outcomes.set(uuid, {
@@ -3040,7 +3080,9 @@ async function completionStateId(context: RunContext, flow: TaskFlow): Promise<s
   if (!stateMappingActive(context.config, teamKey)) return null;
   let stateName: string;
   try {
-    stateName = desiredCompletionStateName(context.config, teamKey, flow.task.checked ?? false);
+    // 034 (state-ops C1.3): the move targets the RESOLVED six-class placement; an
+    // unresolvable target keeps this seam's conflict posture.
+    stateName = resolveCompletionTarget(context.config, teamKey, flow.task).stateName;
   } catch {
     return "conflict";
   }
@@ -3242,17 +3284,18 @@ function historyEvent(
   flow: TaskFlow,
   kind: SyncHistoryEventKind,
   references?: readonly string[],
+  stateName?: string,
 ): SyncHistoryEvent {
   const event: SyncHistoryEvent = {
     kind,
     at: context.nowIso,
-    description: historyDescription(kind, flow),
+    description: historyDescription(kind, flow, stateName),
     ...(references !== undefined && references.length > 0 ? { references } : {}),
   };
   return event;
 }
 
-function historyDescription(kind: SyncHistoryEventKind, flow: TaskFlow): string {
+function historyDescription(kind: SyncHistoryEventKind, flow: TaskFlow, stateName?: string): string {
   switch (kind) {
     case "issue-created":
       return `issue created${flow.presentedTitle.length > 0 ? ` for '${flow.presentedTitle}'` : ""}`;
@@ -3260,8 +3303,24 @@ function historyDescription(kind: SyncHistoryEventKind, flow: TaskFlow): string 
       return `title updated to '${flow.presentedTitle}'`;
     case "description-updated":
       return "description updated by the configured conflict action";
-    case "checkbox-changed":
+    case "checkbox-changed": {
+      // 034 T030 (data-model §5, FR-013): the journal names WHAT moved the state.
+      // The event kind stays `checkbox-changed` (research R7 — taxonomy unchanged);
+      // the wording distinguishes status-driven moves, derived completions, and the
+      // legacy pure-checkbox cells (wording byte-identical).
+      const derived = flow.entry.reasons.find((r) => r.startsWith("completion-derived:"));
+      const statusClass = flow.entry.reasons.find((r) => r.startsWith("status-class:"));
+      if (derived === "completion-derived:status" && statusClass !== undefined) {
+        const fromLabel = flow.entry.reasons
+          .find((r) => r.startsWith("completion:state-name:"))
+          ?.slice("completion:state-name:".length);
+        return `status moved to ${stateName ?? fromLabel ?? "?"} (class ${statusClass.slice("status-class:".length)})`;
+      }
+      if (derived === "completion-derived:marker" || derived === "completion-derived:criteria") {
+        return `completion changed to done (derived: ${derived.slice("completion-derived:".length)})`;
+      }
       return `completion checkbox changed to ${flow.task.checked === true ? "done" : "not-done"}`;
+    }
     case "lane-changed":
       return `workflow state moved by the mission status-event log (${flow.entry.reasons.find((r) => r.startsWith("lane:")) ?? "lane"})`;
     case "conflict-detected":
@@ -3506,7 +3565,8 @@ function planOps(
 
 function safeDesiredStateName(config: ResolvedConfig, flow: TaskFlow): string | null {
   try {
-    return desiredCompletionStateName(config, flow.routing.teamKey, flow.task.checked ?? false);
+    // 034 (state-ops C1.3): the journal/rollback before-snapshot names the RESOLVED target.
+    return resolveCompletionTarget(config, flow.routing.teamKey, flow.task).stateName;
   } catch {
     return null;
   }
@@ -3555,10 +3615,39 @@ function advanceCheckpoint(context: RunContext, flow: TaskFlow, view: IssueView)
     featureName !== undefined &&
     featureName !== "" &&
     flow.presentedTitle.trim() !== "";
+  // 034 A-034-0 (data-model §4; state-ops C3.1): a task carrying ANY completion/status
+  // fact records the RESOLVED placement — `checked` = done-class boolean
+  // (`effectiveCompletion`) AND `completionState` = the resolved workflow-state NAME
+  // (stored NAME makes author edits AND operator retargets drift-detectable, FR-017a).
+  // Fact-free tasks write nothing new (byte-stable stores, SC-005); a mapping-INACTIVE
+  // run keeps the legacy boolean write verbatim (024 disabled posture). Defensive: a
+  // resolution failure AFTER a landed mutation must never throw — legacy write stands.
+  const hasCompletionFact =
+    flow.task.checked !== undefined ||
+    flow.task.completionSignal !== undefined ||
+    flow.task.statusValue !== undefined;
+  let completionWrite: { checked: boolean; completionState?: string } | undefined;
+  if (hasCompletionFact && stateMappingActive(context.config, flow.routing.teamKey)) {
+    try {
+      const target = resolveCompletionTarget(context.config, flow.routing.teamKey, flow.task);
+      completionWrite = { checked: target.statusClass === "done", completionState: target.stateName };
+    } catch {
+      completionWrite = flow.task.checked !== undefined ? { checked: flow.task.checked } : undefined;
+    }
+  }
+  const completionFields =
+    completionWrite !== undefined
+      ? {
+          checked: completionWrite.checked,
+          ...(completionWrite.completionState !== undefined ? { completionState: completionWrite.completionState } : {}),
+        }
+      : hasCompletionFact && flow.task.checked !== undefined && completionWrite === undefined
+        ? { checked: flow.task.checked }
+        : {};
   context.checkpointMap[uuid] = {
     taskUuid: uuid,
     issueId: view.id,
-    ...(flow.task.checked !== undefined ? { checked: flow.task.checked } : {}),
+    ...completionFields,
     // 026 C2.1: a title-advancing write sets all three title fields ATOMICALLY —
     // title/baseTitle/featureName together (a partial update is a defect).
     // The SCREENED PRESENTED title — what the tracker actually holds (R12; C2.3).

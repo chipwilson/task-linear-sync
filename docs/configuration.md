@@ -144,3 +144,59 @@ Full per-key catalogue with every intelligent default:
 [configuration-reference.md](./configuration-reference.md); grouped data-model
 view: `specs/002-core-domain-contracts/data-model.md` §17; defaults source:
 `src/config/defaults.ts` (release-scan target).
+
+## `statusMapping` — the six-class status mapping (034)
+
+Every SDD framework's status vocabulary maps onto the team's real Linear workflow
+through ONE per-team surface, `teams[<key>].statusMapping` (`StatusMappingConfig`,
+amendment **A-034-0**). It decides ONLY tracker state — never titles, never
+descriptions, never document tasks (the 023 lane-event log stays the sole authority
+there).
+
+```jsonc
+"teams": {
+  "ACME": {
+    "projects": ["proj-a"],
+    "workflowStates": { "backlog": "Icebox", "done": "Shipped", "lanes": null },
+    "statusMapping": {
+      "states": {                       // class → workflow-state NAME (034 FR-019)
+        "review": "QA Cave",            //   unlisted classes keep their defaults
+        "canceled": null                //   explicit null = class deliberately unmapped
+      },
+      "words": {                        // NORMALIZED status value → target (FR-020)
+        "under review": "review",       //   a class key: routes through states[class]
+        "deployed": "Shipped",          //   a bare state name: direct target, no class
+        "wip": null                     //   explicit null: SHADOW the default wordlist
+      }                                 //   entry out — value falls through, marked
+    }
+  }
+}
+```
+
+- **Six classes** — `started`, `review`, `todo`, `backlog`, `done`, `canceled` — each
+  resolving to a workflow-state NAME. Resolution order per class: `statusMapping.states
+  [class]` override → the team's EXISTING aligned identity (`done`/`started`/`todo`/
+  `backlog` come from `workflowStates.done/inProgress/todo/backlog`, always materialized
+  from platform defaults when unset) → the platform defaults `review → "In Review"` /
+  `canceled → "Canceled"`. Every resolved NAME is validated against the LIVE team
+  workflow at plan time: unresolvable ⇒ per-cell `validation:completion-state` conflict,
+  never a silent fallback (FR-022).
+- **Vocabulary** — the recognized `- Status:` value (post-normalization) first meets the
+  team's `words`, then the built-in default wordlist. A user entry SHADOWS the default
+  wordlist for the same normalized value; a `null` value SHADOWS it into nothing — the
+  value then behaves as unrecognized. A miss in BOTH vocabularies applies no status
+  override: the content mechanisms (marker/criteria/checkbox) decide and the cell is
+  marked `status-line-unrecognized` (FR-017) — an explicit `null` never means "done".
+- **Defaults and deep merge** — the section is entirely optional: ABSENT ⇒ platform
+  defaults; PARTIAL ⇒ only the listed entries override (per class key and per word
+  entry, FR-019). The loader never materializes defaults here, so untouched teams stay
+  byte-stable (SC-005). `words` keys are normalized at load (`normalizeStatusMappingWords`)
+  and a key that normalizes into a COLLISION with another key is a load-time refusal,
+  never a silent merge.
+- **Per-team scoping and gating** — the mapping is read ONLY through the team the task
+  routes to (the same task under two teams resolves twice, FR-021). The global
+  `stateMappingEnabled: false` or a per-team `workflowStates.mappingEnabled: false`
+  disables ALL of it: zero state mutations across every class (creates stay in the
+  legacy posture, updates never carry `stateTypeId`), while title/description channels
+  keep syncing — the cells carry `state-mapping-disabled` so the report says why
+  (FR-023).

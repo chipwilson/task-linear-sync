@@ -11,6 +11,18 @@ export interface Checkpoint {
   readonly issueId: string;
   /** Last known. */
   readonly checked?: boolean;
+  /**
+   * 034 A-034-0 (docs/contract-amendments.md, additive, optional): the last-synced resolved
+   * target workflow-state NAME — necessary because ANY of the six status classes (and any
+   * configuration change to the status mapping) must be drift-detectable (contracts/
+   * derived-completion-state-ops.md C3, FR-017a): a stored class enum would read
+   * "unchanged" after a retarget and strand issues on the old state, while a stored
+   * resolved NAME makes both author edits and operator reconfiguration converge. Legacy
+   * records lacking the field read through `checked` via CURRENT configuration
+   * (`completionState ?? (checked === true ? doneName : backlogName)`); no migration pass.
+   * Written whenever `checked` is written (the task carried a completion/status fact).
+   */
+  readonly completionState?: string;
   /** Last known derived title. */
   readonly title: string;
   /**

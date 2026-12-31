@@ -8,6 +8,8 @@
  * different title — R4 alternatives).
  */
 import type { IssueTitlePreset } from "./types.js";
+import type { Task } from "../domain/task.js";
+import { TRAILING_MARKER_RE } from "../parsing/completion.js";
 
 /**
  * When `featureName` is present: if `baseTitle` already begins with the exact
@@ -74,4 +76,25 @@ export function applyTitlePreset(
     return baseTitle; // no prefix-only title, ever (data-model §2)
   }
   return decorateFeaturePrefix(baseTitle, featureName);
+}
+
+/**
+ * `stripConsumedMarker` — the 034 presentation strip (contracts/title-marker-presentation.md
+ * C1; FR-008/FR-009). Removes the trailing `✅` completion marker from the PRESENTED
+ * title iff the task is a heading task and the title ends with the grammar token —
+ * exactly the marker plus its single separating whitespace, applied ONCE (C1.1). The
+ * grammar constant is IMPORTED from `src/parsing/completion.ts`: the predicate that
+ * consumes the marker as a completion signal and the predicate that strips it are the
+ * same regex, so the two can never disagree (C1.2 — one grammar, no drift seam).
+ *
+ * Inert for checklist and document kinds and for every title without the trailing
+ * token (C1.3); mid-title glyphs survive verbatim (C1.5); idempotent (C1.6). The
+ * predicate is INDEPENDENT of the derived status class (data-model §3): the state
+ * comes from the status line, the clean title from the grammar. Render input
+ * (`rawBaseTitle`) never passes through here — repository bytes keep the marker (C3).
+ */
+export function stripConsumedMarker(title: string, task: Task): string {
+  if (task.kind !== "heading") return title; // checklist/document kinds are inert (C1.3)
+  if (!TRAILING_MARKER_RE.test(title)) return title;
+  return title.replace(TRAILING_MARKER_RE, ""); // exact bytes, applied ONCE (C1.1)
 }

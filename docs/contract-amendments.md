@@ -1013,6 +1013,54 @@ Per explicit direction (spec Clarifications 2026-12-29) every amendment below ca
   A-032-1 registered names (no new frozen-surface exports) · migration: none —
   pre-amendment snapshots and report readers round-trip the absent fields
 
+- 2026-12-31 · **A-034-0** — six-class derived completion: `Task.completionSignal?` +
+  `Task.statusValue?` + `Task.statusDefaultClass?` + `Checkpoint.completionState?`
+  (amends the 002 task-model contract; `specs/034-fix-done-status-derivation/`
+  data-model §1–§4 + `contracts/derived-completion-state-ops.md`) · `Task` gains three
+  PURE-FACT fields recorded by parsing with zero config reads: `completionSignal?:
+  "marker" | "criteria"` (trailing-`✅` marker heading or all-checked folded criteria),
+  `statusValue?` (normalized `- Status:` line value, first-line-wins), and
+  `statusDefaultClass?: StatusClass` (the DEFAULT six-class wordlist's class for that
+  value: `started | review | todo | backlog | done | canceled`) — a recognized status
+  line with an unrecognized value records `statusValue` with NO class · `Checkpoint`
+  gains `completionState?: string` — the resolved target state NAME of the last landed
+  completion placement; the legacy read
+  `completionState ?? (checked === true ? doneName : backlogName)` runs through CURRENT
+  configuration, so pre-034 stores need no migration (no migration pass, ever) and
+  drift compares resolved NAMES (stable task + stable config ⇒ equal names ⇒ zero
+  cells) · `statusMapping` (root + per-team, deep-merged): `states` maps each class to
+  a workflow-state NAME (aligned classes default to the team's existing
+  `workflowStates` identities; `review`/`canceled` default to "In Review"/"Canceled")
+  and `words` maps a normalized status value to a class, a bare state name, or `null`
+  (explicit unmapped shadow); a config word SHADOWS the default wordlist for the same
+  normalized value, and an unrecognized value in BOTH vocabularies applies no override,
+  falls through to the content mechanisms, and marks the cell
+  `status-line-unrecognized` · the mapping NEVER applies to document tasks (the 023
+  lane-event log stays the SOLE status authority) and the `✅` marker is consumed for
+  STATE only — presentation strips it from tracker titles through one shared grammar
+  (`src/parsing/completion.ts` ⇄ `src/titles/decorate.ts`, "one grammar, no drift
+  seam") while repository bytes stay byte-identical (round-trip property
+  `tests/property/marker-round-trip.test.ts`) · recognition lives ONLY in parsing,
+  resolution ONLY in the engine (`resolveCompletionTarget`); `frameworkId` is never an
+  input to either, so all seven FrameworkId profiles derive identical facts, labels,
+  and dispatches (FR-024/SC-008 seven-profile matrix) · artifacts:
+  `src/domain/task.ts`, `src/domain/checkpoint.ts`, `src/parsing/{completion,taskfile,index}.ts`,
+  `src/config/{schema,defaults,status-mapping-normalization}.ts`,
+  `src/engine/{completion,classify,build,apply,derived-title}.ts`, `src/titles/decorate.ts` ·
+  gate: `tests/unit/{parsing-completion-marker,parsing-completion-criteria,parsing-completion-statusline,config-status-mapping,engine-resolve-status-target,titles-marker-strip}.test.ts`,
+  `tests/integration/{completion-status-engine,status-mapping-configurable,status-mapping-adapter-matrix,derived-title-rename,derived-completion-reporting}.test.ts`,
+  `tests/e2e/cli-derived-completion.test.ts`, `tests/property/marker-round-trip.test.ts` ·
+  snapshot: `tests/contract/snapshots/frozen-surface.json` regenerated for the
+  A-034-0 frozen names (`StatusClass` on `domain/task`, `StatusMappingConfig` on
+  `domain/routing`, `StatusMappingConfigError` on `config/schema`,
+  `normalizeStatusMappingWords` on `config/load`, `DEFAULT_STATUS_WORD_CLASS`) and
+  `parsing-surface.json` for `TRAILING_MARKER_RE` — the resolution seam
+  (`resolveCompletionTarget` and friends) rides the non-frozen `./engine` subpath and
+  the presentation seam (`stripConsumedMarker`, `derivedPresentationTitle`) the
+  `src/titles` / `src/engine` module barrels ·
+  migration: none — pre-034 checkpoints round-trip the absent `completionState` through
+  the legacy read; fact-free tasks keep byte-stable checkpoints and repository bytes
+  (SC-005)
 - 2026-12-31 · **A-036-1** — `containerIssuePolicy` config key (036
   `specs/036-exclude-container-issues/contracts/container-issue-policy.md` C1) ·
   new workspace-wide key `containerIssuePolicy: "suppress" | "issues"` (built-in
@@ -1067,6 +1115,35 @@ Per explicit direction (spec Clarifications 2026-12-29) every amendment below ca
   baselines under `tests/fixtures/reports/` needed NO re-pin (unchanged runs stay
   byte-identical — the projection is absent when empty, verified by the full green
   suite) · migration: none — pre-036 readers round-trip the absent projection
+
+- 2026-12-31 · **A-037-1** — OpenSpec layout scope assertion over the 036 container
+  vocabulary (037
+  `specs/037-openspec-exclude-container-issues/contracts/openspec-container-recognition.md`) ·
+  036 `container-issue-policy.md` C2's suppression vocabulary is asserted — and now
+  regression-proven — for task files claimed by the `open-spec` adapter row: the
+  document-leading `# Tasks`-style title heading (S1 → `document-header`), the
+  SYNTHESIZED list-title rollup with base title `Tasks` for files with no heading
+  (S2 → `rollup`; with the 026 prefix it composes the reported
+  `"<change-id>: Tasks"` artifact — display-only), and id-less group headings including
+  MID-file level-1 `# Tasks` (S3 → `group`; never S1) all land on
+  `"suppressed-container"` under the default posture; ID-bearing headings (S4), every
+  checkbox (S5 — including one literally titled `Tasks`), title-heading-only files (S7),
+  fences (S8), and the `templates` exclusion (S9) stay in their shipped lanes;
+  `containerKind` presence rules, the escape hatch (`"issues"` restores the ≤ 0.14.1
+  decision set byte-for-byte), and the identity-anchor-only `cleanupCandidate` posture
+  are restated for open-spec cells unchanged · NO new keys, decisions, fields, exit
+  codes, or remediation channels — a scope extension plus proof, not a schema change ·
+  artifacts: none in `src/` (the 036 engine lanes already cover every shape; audit in
+  037 research R2) — the amendment's teeth are fixtures and suites:
+  `tests/fixtures/engine/worlds/openspec-{change-header,heading-less,groups,legacy-container}`,
+  `tests/unit/extract-openspec-containers.test.ts`,
+  `tests/contract/openspec-container-matrix.test.ts`,
+  `tests/integration/engine-037-openspec-{header,synthesized,groups,cleanup,escape-hatch}.test.ts`,
+  `tests/property/openspec-suppression-determinism.test.ts`, plus the MCP/CI
+  inherited-surface pins in `tests/integration/{mcp-stdio,ci-enforcement-conditions}.test.ts` ·
+  gate: `npm test` fully green including 036's spec-kit/kiro corpora byte-unchanged
+  (FR-010) · migration: none — reported container issues from released builds ≤ 0.14.1
+  surface as flag-only cleanup candidates on the next plan
 
 - 2026-12-31 · **A-038-0** — `archivedPlansPolicy` config key (038
   `specs/038-superpowers-archived-plans/contracts/archived-plans-policy.md` C1) ·

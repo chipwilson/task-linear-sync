@@ -3,6 +3,7 @@
     "FrameworkId",
     "FrameworkMetadata",
     "IssueRef",
+    "StatusClass",
     "Task",
     "TaskBodyExtent",
     "TaskFile",
@@ -19,6 +20,7 @@
     "LaneName",
     "ProjectByPathEntry",
     "RoutingResolution",
+    "StatusMappingConfig",
     "TeamIdentity",
     "WorkflowStateIdentities"
   ],
@@ -94,11 +96,14 @@
     "MissingIdentityError",
     "ResolvedConfig",
     "ScoringWeights",
+    "StatusMappingConfigError",
     "WebSurfaceConfig",
     "WorkerConfig"
   ],
   "config/defaults": [
     "DEFAULT_LANE_STATE_MAP",
+    "DEFAULT_STATUS_CLASS_STATE_NAMES",
+    "DEFAULT_STATUS_WORD_CLASS",
     "DEFAULT_WORKFLOW_STATE_NAMES",
     "DERIVATIONS",
     "builtInDefaults",
@@ -110,7 +115,8 @@
   ],
   "config/load": [
     "applyStateMappingDefaults",
-    "loadConfig"
+    "loadConfig",
+    "normalizeStatusMappingWords"
   ],
   "config/validate": [
     "validateWorkspaceIdentity"

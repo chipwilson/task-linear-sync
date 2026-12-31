@@ -44,6 +44,12 @@ Notes:
   `templates` (any `…/templates/…` subtree), `kiro` the prefix `.kiro/settings/templates/` —
   active while the owning adapter is enabled and additive alongside consumer
   `skipDirectories`. See [framework naming conventions](framework-naming-conventions.md).
+- Feature 037 (036 posture extended): the `open-spec` row is the reference layout for
+  container suppression — its `# Tasks` document header, the synthesized `Tasks` list title
+  (files opening directly at numbered sections), and id-less group headings never reach the
+  tracker under `containerIssuePolicy: "suppress"` (the shipped default), while ID-bearing
+  headings and checkbox tasks keep their issues. See
+  [feature 037's contract](../specs/037-openspec-exclude-container-issues/contracts/openspec-container-recognition.md).
 - Base directories are **discovery hints**, not selection markers. `docs/` is a `bmad` base
   directory, but a `docs/**` task file with no bmad markers resolves to `generic` — directory
   names are generic discovery defaults, never routing values (001 R7.8).
