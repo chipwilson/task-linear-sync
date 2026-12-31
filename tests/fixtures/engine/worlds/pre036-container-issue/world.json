@@ -1,0 +1,60 @@
+{
+  "$comment": "036 T021 (quickstart scenario C) — the pre-036 board: the header entry's issue EXISTS (created before this feature) carrying the canonical page-0 carrier whose payload names the header task's durable UUID. Under the default 'suppress' posture the cell must surface as a cleanup candidate and receive ZERO mutations.",
+  "name": "pre036-container-issue",
+  "clock": "2026-01-01T00:00:00.000Z",
+  "teams": [
+    {
+      "key": "TEAM-A",
+      "id": "ac000000-0000-4000-8000-000000000101",
+      "projects": [{ "id": "proj-alpha", "name": "Project Alpha" }],
+      "workflowStates": [
+        { "id": "ac000000-0000-4000-8000-000000000201", "name": "Backlog", "type": "backlog" },
+        { "id": "ac000000-0000-4000-8000-000000000202", "name": "Todo", "type": "todo" },
+        { "id": "ac000000-0000-4000-8000-000000000203", "name": "Done", "type": "completed" },
+        { "id": "ac000000-0000-4000-8000-000000000204", "name": "In Progress", "type": "started" },
+        { "id": "ac000000-0000-4000-8000-000000000205", "name": "Canceled", "type": "canceled" }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "ac000000-0000-4000-8000-000000000301",
+      "key": "SYNC-1",
+      "teamKey": "TEAM-A",
+      "projectId": "proj-alpha",
+      "title": "001-tasks-to-issues: Tasks: Tasks to Tracker Issues",
+      "description": "Spec: 001-tasks-to-issues\nCreated: 2026-01-20\nTotal Tasks: 35\nEstimated Time: 6-8 hours\n",
+      "stateType": "todo",
+      "updatedAt": "2026-01-01T00:00:01.000Z"
+    }
+  ],
+  "attachments": [
+    {
+      "issueId": "ac000000-0000-4000-8000-000000000301",
+      "id": "att-header",
+      "url": "https://sync.example.invalid/task-linear-sync/fc6fa1a7-1887-5f9e-8af5-0b0658e6e769",
+      "title": "task-linear-sync sync state",
+      "metadata": {
+        "__task-linear-sync": "{\"cursors\":{\"lastSyncAt\":\"2026-01-01T00:00:01.000Z\"},\"descriptionContentHash\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"frameworkMetadata\":{\"featureName\":\"001-tasks-to-issues\",\"filePath\":\"specs/001-tasks-to-issues/tasks.md\",\"frameworkId\":\"spec-kit\"},\"history\":[{\"at\":\"2026-01-01T00:00:01.000Z\",\"description\":\"Placeholder carrier seeded by the fixture.\",\"kind\":\"matched\"}],\"taskUuid\":\"fc6fa1a7-1887-5f9e-8af5-0b0658e6e769\"}"
+      }
+    }
+  ],
+  "config": {
+    "teams": {
+      "TEAM-A": {
+        "projects": ["proj-alpha"],
+        "workflowStates": {
+          "backlog": "Backlog",
+          "todo": "Todo",
+          "done": "Done",
+          "completedTypes": ["completed"],
+          "ignoredTypes": ["canceled", "duplicate"]
+        }
+      }
+    },
+    "defaultTeamKey": "TEAM-A",
+    "defaultProject": "proj-alpha",
+    "confirmationKey": "SYNC",
+    "descriptionNormalizationProfile": "default"
+  }
+}

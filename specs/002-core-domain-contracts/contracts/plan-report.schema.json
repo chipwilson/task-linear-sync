@@ -302,6 +302,27 @@
           }
         }
       }
+    },
+    "suppressedContainers": {
+      "type": "array",
+      "description": "Feature-036 amendment A-036-3 (specs/036-exclude-container-issues/contracts/suppressed-cell-plan-report.md C5): ledger of container entries the run keeps OUT of the tracker — one row per suppressed plan cell, in plan-entry order. ABSENT (not empty) when nothing is suppressed. Informational only: it never changes exit semantics, arms no gate, and transmits nothing; cleanup candidates are operator-driven (the tool never closes, deletes, or updates them).",
+      "items": {
+        "type": "object",
+        "required": ["filePath", "taskUuid", "containerKind", "title", "framework", "cleanupCandidate"],
+        "additionalProperties": false,
+        "properties": {
+          "filePath": { "type": "string" },
+          "taskUuid": { "type": "string", "description": "Durable identity of the suppressed entry — the join key to any pre-existing issue (never a similarity pairing)." },
+          "containerKind": { "enum": ["document-header", "rollup", "group"] },
+          "title": { "type": "string", "description": "Screened presentation title (display-only)." },
+          "framework": { "type": "string" },
+          "featureName": { "type": "string" },
+          "issueId": { "type": "string", "description": "Present iff the durable identity anchor located an existing tracker issue." },
+          "teamKey": { "type": "string" },
+          "project": { "type": "string" },
+          "cleanupCandidate": { "type": "boolean", "description": "True ⇒ an issue EXISTS for the now-suppressed container: listed for operator cleanup, never auto-mutated (FR-007)." }
+        }
+      }
     }
   },
   "$defs": {
@@ -317,7 +338,7 @@
       "properties": {
         "taskUuid": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
         "issueId": { "type": ["string", "null"] },
-        "decision": { "enum": ["create", "update", "no-change", "conflict", "skip-unresolved", "archive"] },
+        "decision": { "enum": ["create", "update", "no-change", "conflict", "skip-unresolved", "archive", "suppressed-container"], "description": "Feature-036 amendment A-036-3 (specs/036-exclude-container-issues/contracts/suppressed-cell-plan-report.md C1): \"suppressed-container\" is the container-entry disposition under containerIssuePolicy 'suppress' — cell present for honest accounting, permanently mutation-free (zero port calls, zero repo writes, never journaled)." },
         "framework": { "enum": ["bmad", "spec-kit", "open-spec", "kiro", "spec-superpower", "spec-kitty", "generic"] },
         "featureName": { "type": ["string", "null"] },
         "filePath": { "type": "string", "description": "Repository-relative POSIX path." },
