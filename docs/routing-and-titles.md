@@ -140,3 +140,38 @@ integration; consumers use the frozen `RoutingResolution` plus the 005-local val
 `specs/005-routing-title-derivation/contracts/` — never module internals. The final
 `Feature_Name`-prefixed title is screened by the propagation owner (008/009) via the
 `SecurityScreener` before leaving the process.
+
+## Checkmark-free presentation (034)
+
+The tracker never sees the authored `✅` completion marker; the repository never loses
+it. One seam owns the split (feature 034, `contracts/title-marker-presentation.md`):
+
+```text
+rawBaseTitle   = deriveTitle(task, config).baseTitle                  # render span — marker KEPT
+baseTitle      = stripConsumedMarker(adapterDerivedTitle(raw, …), task)  # 017 tag strip, THEN 034 strip
+presentedTitle = applyTitlePreset(baseTitle [+ rollup qualifier], featureName, preset)
+```
+
+- `stripConsumedMarker(title, task)` (`src/titles/decorate.ts`) removes the trailing
+  marker iff the task is a HEADING task and the title ends with the grammar token — the
+  constant is IMPORTED from `src/parsing/completion.ts`, so the predicate that consumes
+  the marker as a completion signal and the predicate that strips it are one regex
+  ("one grammar, no drift seam"). Removal is exactly the marker plus its single
+  separating whitespace, applied ONCE; checklist and document kinds, criteria-complete
+  titles without a marker, and every mid-title glyph (`T009: ✅ is not a valid prefix
+  here`) pass through byte-identically; the strip is INDEPENDENT of the derived status
+  class — a `started`/`review`/`canceled` status-class heading still presents clean
+  ("the state comes from the status line, the clean title from the grammar").
+- The 031 rollup qualifier appends AFTER the strip, so a `## Tasks ✅` rollup presents
+  `Tasks (follow-ups)` — the qualifier never has to see a mid-string marker.
+- `derivedPresentationTitle` (`src/engine/derived-title.ts`) is the ONLY composition and
+  BOTH lanes (plan and apply, incl. the 031 re-composition) run through it — SC-005
+  byte-equality by single code path. Creates carry the marker-free title from birth; a
+  pre-034 checkpoint written with the marker converges through exactly ONE update cell
+  whose `changedFields` carry BOTH `"title"` and `"state"` (a state move never drops the
+  title channel), through the SAME durable pair (identity seeds exclude title text — a
+  rename never orphans or duplicates).
+- Render input is `rawBaseTitle`, never the stripped form: repository task lines keep
+  the marker byte forever (FR-010), round-trip-pinned by
+  `tests/property/marker-round-trip.test.ts`; `stripTitleForRender` gains no marker
+  logic, and descriptions mirror their `✅` body lines untouched (FR-011).

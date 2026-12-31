@@ -56,9 +56,10 @@
  *
  * Title presentation (026 supersedes the pre-026 "undecorated comparison title"
  * decision note): the tracker-facing title is the PRESENTED title —
- * `presented = applyTitlePreset(adapterDerivedTitle(deriveTitle(task).baseTitle),
+ * `presented = applyTitlePreset(derivedPresentationTitle(deriveTitle(task).baseTitle, …),
  * task.featureName, config.issueTitlePreset)` screened through the `SecurityScreener`
- * (contracts/tracker-title-presentation.md C1; research R1/R3). Classification compares
+ * (contracts/tracker-title-presentation.md C1; research R1/R3; 034 C1: the presentation
+ * base composes the 017 tag strip THEN the 034 marker strip in one seam). Classification compares
  * the screened presented title against `Checkpoint.title`; the prefix-vs-text taxonomy
  * (data-model §4, contract C3) uses the screened UNDECORATED title against
  * `checkpoint.baseTitle ?? checkpoint.title` to pick `title-prefix-changed` vs
@@ -106,7 +107,7 @@ import type { TaskFileAdapter } from "../parsing/index.js";
 import { resolveRouting } from "../routing/index.js";
 import { deriveTitle } from "../titles/index.js";
 import { applyTitlePreset, parseFeatureDecoration } from "../titles/decorate.js";
-import { adapterDerivedTitle } from "./derived-title.js";
+import { derivedPresentationTitle } from "./derived-title.js";
 import { collectPersistingContainments } from "./containment.js";
 import {
   DurableIdentityCollisionError,
@@ -120,7 +121,8 @@ import { readCheckpointStore, selectMode } from "./mode.js";
 import type { ModeSelection } from "./mode.js";
 import { assertBootstrapStateMapping } from "./state-validation.js";
 import { appliedAction, resolveConflictAction } from "./actions.js";
-import { desiredCompletionStateName, resolveLaneState, resolveWorkflowStateId, stateMappingActive } from "./completion.js";
+import { desiredCompletionStateName, resolveCompletionTarget, resolveLaneState, resolveWorkflowStateId, stateMappingActive } from "./completion.js";
+import type { CompletionTarget } from "./completion.js";
 import { loadMissionStatuses, missionDirectory } from "./status-load.js";
 import type { MissionStatus } from "./status-load.js";
 import { normalizedContentHash } from "./normalize.js";
@@ -372,6 +374,30 @@ function buildEntry(unit: TaskUnit, context: EntryContext): EntryBuild {
   const desiredTitle = context.screener.screen(unit.presentedTitle).output;
   const screenedBaseTitle = context.screener.screen(unit.derivedTitle).output;
 
+  // 034 A-034-0 (state-ops C1/C3): resolve the desired placement ONCE per cell and read
+  // the checkpoint's last-synced target NAME (C3.2 legacy read through CURRENT config — a
+  // team that only reconfigures still converges). A resolution failure leaves both
+  // undefined ⇒ classification falls back to the byte-identical pre-034 boolean checkbox
+  // comparison and the drift branch below re-surfaces the error through the existing
+  // validation-conflict posture.
+  const mappingActive = stateMappingActive(context.config, unit.routing.teamKey);
+  let completionTarget: CompletionTarget | undefined;
+  let completionCheckpointName: string | undefined;
+  if (mappingActive && (matched || isCreate)) {
+    try {
+      completionTarget = resolveCompletionTarget(context.config, unit.routing.teamKey, task);
+      if (checkpoint !== undefined) {
+        completionCheckpointName =
+          checkpoint.completionState ??
+          desiredCompletionStateName(context.config, unit.routing.teamKey, checkpoint.checked === true);
+      }
+    } catch (error) {
+      if (!(error instanceof EngineError)) throw error;
+      completionTarget = undefined;
+      completionCheckpointName = undefined;
+    }
+  }
+
   const outcome = classifyTask({
     mode: context.mode.mode,
     task,
@@ -385,6 +411,9 @@ function buildEntry(unit: TaskUnit, context: EntryContext): EntryBuild {
     ...(issue !== undefined ? { liveIssueStateType: issue.stateType } : {}),
     ...(issue !== undefined && context.carrierFeatureByIssueId.has(issue.id)
       ? { carrierFeatureName: context.carrierFeatureByIssueId.get(issue.id) }
+      : {}),
+    ...(completionTarget !== undefined && completionCheckpointName !== undefined
+      ? { completionTargetName: completionTarget.stateName, completionCheckpointName }
       : {}),
   });
 
@@ -462,11 +491,12 @@ function buildEntry(unit: TaskUnit, context: EntryContext): EntryBuild {
         labels.push("state-mapping-disabled");
       } else {
         try {
-          const stateName = desiredCompletionStateName(
-            context.config,
-            unit.routing.teamKey,
-            task.checked ?? false,
-          );
+          // 034 (state-ops C1.3): the RESOLVED target name when available (six classes);
+          // a failed resolution falls back to the legacy boolean arm so the EngineError
+          // lands in the unchanged validation-conflict posture below.
+          const stateName =
+            completionTarget?.stateName ??
+            desiredCompletionStateName(context.config, unit.routing.teamKey, task.checked ?? false);
           const stateId = resolveWorkflowStateId(context.snapshot, unit.routing.teamKey, stateName);
           labels.push(`completion:state-name:${stateName}`, `completion:state-id:${stateId}`);
           changedFields.push("state");
@@ -525,6 +555,71 @@ function buildEntry(unit: TaskUnit, context: EntryContext): EntryBuild {
         assertions.push({ guarantee: "lane-state-validation", status: "fail", detail: error.message });
       }
       }
+    }
+  }
+
+  // 034 A-034-0 (state-ops C4.4; data-model §5): derivation honesty — derived cells carry
+  // `completion-derived:<signal>`, status-driven cells add `status-class:<class>`, and an
+  // UNRECOGNIZED status line rides the task's row even on an otherwise no-change cell
+  // (observability without any status decision of its own — FR-013/FR-017). Frozen cells
+  // gain nothing (matrix §4); a disabled mapping keeps the 024 byte-identical disabled
+  // posture (C2.2: zero state semantics, this module included).
+  if (!outcome.unresolvedConflict && mappingActive && completionTarget !== undefined) {
+    if (completionTarget.signal !== "checkbox") labels.push(`completion-derived:${completionTarget.signal}`);
+    if (completionTarget.signal === "status" && completionTarget.statusClass !== undefined) {
+      labels.push(`status-class:${completionTarget.statusClass}`);
+    }
+    // US4-3 (data-model §5): a value recognized through the team's CONFIG vocabulary is
+    // visible as such — and carries NO unrecognized label (the mark only ever pairs with
+    // a miss in BOTH vocabularies).
+    if (completionTarget.signal === "status" && completionTarget.recognizedViaConfig) {
+      labels.push("status-vocabulary:config");
+    }
+    if (completionTarget.statusLineUnrecognized) labels.push("status-line-unrecognized");
+  } else if (
+    !outcome.unresolvedConflict &&
+    !mappingActive &&
+    (task.checked !== undefined || task.statusValue !== undefined || task.completionSignal !== undefined) &&
+    !labels.includes("state-mapping-disabled")
+  ) {
+    // FR-023 honesty on every fact-bearing cell while mapping is OFF — the drift branch
+    // labels its own cells; this arm extends the visibility to creates and no-change
+    // confirmations so the report always explains the absence of a state channel.
+    labels.push("state-mapping-disabled");
+  }
+
+  // 034 A-034-0 (state-ops C2.4 channel-bound lesson, generalized; FR-006/AC5, matrix §5):
+  // a description conflict freezes DESCRIPTION semantics only — a completion drift on a
+  // conflict cell whose action PUSHES to the issue (`overwrite-linear`/`linear-wins`/
+  // `prefer-newer` — 025 R6/T017's push classification) rides the SAME updateIssue patch.
+  // Without it, the feature's core flow — a STATUS LINE or CRITERIA edit, which lives in
+  // the mirrored body region — would resolve to `spec-changed`/`overwrite-linear` and have
+  // its state move silently dropped (the fleet's channel-drop defect class; spec
+  // scenarios 4/5/12 mandate the move lands). The move never rides frozen, skipped,
+  // report-only/degraded or `overwrite-spec` cells — the tracker goes untouched there and
+  // the drift re-presents next run.
+  if (
+    decision === "conflict" &&
+    matched &&
+    !isCreate &&
+    outcome.checkedChanged &&
+    mappingActive &&
+    completionTarget !== undefined &&
+    conflictAction !== undefined &&
+    conflictAction !== "overwrite-spec" &&
+    conflictAction !== "skip" &&
+    !labels.includes("degraded:true")
+  ) {
+    try {
+      const stateId = resolveWorkflowStateId(context.snapshot, unit.routing.teamKey, completionTarget.stateName);
+      labels.push(`completion:state-name:${completionTarget.stateName}`, `completion:state-id:${stateId}`);
+      changedFields.push("state");
+    } catch (error) {
+      if (!(error instanceof EngineError)) throw error;
+      // C2.3: the validation posture holds for EVERY class beside a conflict too —
+      // sanitized label + FAIL assertion (the cell is already a conflict decision).
+      labels.push("validation:completion-state", `reason:${error.message}`);
+      assertions.push({ guarantee: "completion-state-validation", status: "fail", detail: error.message });
     }
   }
 
@@ -679,7 +774,7 @@ export async function buildSyncPlan(
     const parsed = parseTaskFile(file.filePath, content, parseAdapter, config);
     const routing = resolveRouting(file.filePath, config);
     for (const task of parsed.file.tasks) {
-      const derivedBase = adapterDerivedTitle(deriveTitle(task, config).baseTitle, task, adapter, config);
+      const derivedBase = derivedPresentationTitle(deriveTitle(task, config).baseTitle, task, adapter, config);
       units.push({
         task,
         filePath: file.filePath,

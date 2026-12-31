@@ -15,6 +15,7 @@ import type { ResolvedConfig } from "../config/schema.js";
 import type { FrameworkAdapter } from "../discovery/adapter.js";
 import type { Task } from "../domain/task.js";
 import { cleanTitle } from "../parsing/index.js";
+import { stripConsumedMarker } from "../titles/decorate.js";
 
 /** `baseTitle` with capability tags stripped when — and only when — the adapter declares the grammar. */
 export function adapterDerivedTitle(
@@ -30,4 +31,21 @@ export function adapterDerivedTitle(
     titleStripPrefixes: adapter.titleBehavior?.stripPrefixes ?? [],
     titleTagPattern: adapter.titleTagPattern,
   });
+}
+
+/**
+ * `derivedPresentationTitle` — the single derived-presentation composition (034
+ * title-marker-presentation.md C1; T025): the 017 tag strip runs FIRST, THEN the 034
+ * marker strip (`adapterDerivedTitle` → `stripConsumedMarker`), so plan and apply
+ * lanes — and the 031 rollup re-composition — present byte-identically through ONE
+ * code path (constitution V / SC-005). The caller keeps `rawBaseTitle` (the render
+ * span from `deriveTitle`) separately: repository lines stay marker-carrying (C3).
+ */
+export function derivedPresentationTitle(
+  rawBaseTitle: string,
+  task: Task,
+  adapter: FrameworkAdapter,
+  config: ResolvedConfig,
+): string {
+  return stripConsumedMarker(adapterDerivedTitle(rawBaseTitle, task, adapter, config), task);
 }

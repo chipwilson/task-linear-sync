@@ -51,6 +51,16 @@ export interface Task {
   readonly phase?: string;
   readonly title: string;           // raw, pre-derivation
   readonly checked?: boolean;       // present iff kind === "checklist"
+  // A-034-0 (feature 034, additive): PURE completion facts recorded by parsing with
+  // ZERO config reads — the engine alone resolves them to a workflow state.
+  // `completionSignal` marks a trailing-`✅` marker heading or an all-checked folded
+  // criteria set; `statusValue` is the normalized `- Status:` line value
+  // (first-line-wins); `statusDefaultClass` is the DEFAULT six-class wordlist's class
+  // for that value (absent ⇒ grammar-recognized but vocabulary-unrecognized).
+  // Fact-free tasks carry NONE of the three (byte-stable stores, SC-005).
+  readonly completionSignal?: "marker" | "criteria";
+  readonly statusValue?: string;
+  readonly statusDefaultClass?: StatusClass;
   readonly parentUuid?: string;
   readonly childUuids: readonly string[];
   readonly issueRef?: IssueRef;
@@ -129,6 +139,12 @@ export interface Checkpoint {
   readonly taskUuid: string;
   readonly issueId: string;
   readonly checked?: boolean;
+  // A-034-0 (feature 034, additive): the resolved target state NAME of the last
+  // landed completion placement. The legacy read
+  // `completionState ?? (checked === true ? doneName : backlogName)` runs through
+  // CURRENT configuration, so pre-034 stores need no migration; drift compares
+  // resolved NAMES (stable task + stable config ⇒ equal names ⇒ zero cells).
+  readonly completionState?: string;
   readonly title: string;
   readonly issueUpdatedAt: string;      // ISO-8601
   readonly issueStateType: string;

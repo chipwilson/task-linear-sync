@@ -16,6 +16,7 @@
 import type { ResolvedConfig } from "./schema.js";
 import type { LaneName } from "../domain/routing.js";
 import { DEFAULT_SERVE_PORT } from "./serve-port.js";
+import type { StatusClass } from "../domain/task.js";
 
 const DEFAULT_TOOL_ID = "task-linear-sync";
 
@@ -45,6 +46,48 @@ export const DEFAULT_LANE_STATE_MAP: Readonly<Partial<Record<LaneName, string>>>
   in_review: "In Progress",
   approved: "In Progress",
   done: "Done",
+  canceled: "Canceled",
+};
+
+/**
+ * 034 A-034-0 / research R12 — the six-class DEFAULT wordlist (Amendment 3's table,
+ * contracts/completion-derivation.md C3.3). PARSING DATA over the NORMALIZED value
+ * (imported by `src/parsing/completion.ts`), overridable per team through the CONFIG
+ * vocabulary (`statusMapping.words`) at resolution time — parsing never reads the
+ * mapping (C4.3). The `done` class carries the word entries only; the "value CONTAINS
+ * U+2705 ⇒ done" rule lives beside the grammar (`classifyStatusValue`).
+ */
+export const DEFAULT_STATUS_WORD_CLASS: Readonly<Record<string, StatusClass>> = {
+  complete: "done",
+  completed: "done",
+  done: "done",
+  "in progress": "started",
+  "in-progress": "started",
+  wip: "started",
+  blocked: "started",
+  "in review": "review",
+  review: "review",
+  "under review": "review",
+  todo: "todo",
+  "to do": "todo",
+  pending: "backlog",
+  "not started": "backlog",
+  backlog: "backlog",
+  cancelled: "canceled",
+  canceled: "canceled",
+  failed: "canceled",
+};
+
+/**
+ * 034 A-034-0 / research R12 — the class → state DEFAULT TARGET table for the two
+ * classes with NO existing identity: `review` → "In Review", `canceled` → "Canceled"
+ * (Linear platform-generic names — the 024 platform-default exception applies; fully
+ * overridable per team through `statusMapping.states`). The ALIGNED classes carry no
+ * literal here: `done`/`started`/`todo`/`backlog` resolve through the EXISTING
+ * `workflowStates` identity fields — single source of truth, no duplicate identities.
+ */
+export const DEFAULT_STATUS_CLASS_STATE_NAMES: Readonly<Partial<Record<StatusClass, string>>> = {
+  review: "In Review",
   canceled: "Canceled",
 };
 

@@ -72,7 +72,17 @@ export type { ConflictMarkerInput } from "./markers.js";
 export { synthesizeConflictMarkerBlock } from "./markers.js";
 
 // ── Completion mapping (T023; research R7; tests T016/T033) ────────────────────────
-export { desiredCompletionStateName, resolveWorkflowStateId } from "./completion.js";
+// 034 A-034-0 (state-ops C1): THE six-class resolution seam is consumer-facing
+// (verification hooks; `tests/unit/engine-resolve-status-target.test.ts`).
+export {
+  desiredCompletionStateName,
+  resolveWorkflowStateId,
+  resolveCompletionStateByName,
+  resolveCompletionTarget,
+  statusClassStateName,
+  effectiveCompletion,
+} from "./completion.js";
+export type { CompletionTarget, CompletionSignal } from "./completion.js";
 // 024 (T017): bootstrap state-mapping validator surface — the refusal error and the
 // per-team report shape are operator-facing (exit 3 diagnostics, CI annotations).
 export {

@@ -376,3 +376,44 @@ the composed journey is pinned end-to-end by `tests/e2e/engine-user-stories.test
 | [`contracts/journal-rollback.md`](../specs/008-sync-engine-apply-rollback/contracts/journal-rollback.md) | journal artifacts, step-state machine, rollback guards |
 | `specs/002-core-domain-contracts/contracts/engine-gates.md` | the frozen `SyncEngine` / `GateRequest` contract |
 | `specs/002-core-domain-contracts/contracts/plan-report.schema.json` | the report JSON schema every `report.json` validates against |
+
+## Completion resolution seam and convergence (034)
+
+One recognizer, one resolver, zero framework knowledge (FR-024 / SC-008):
+
+- **Recognizer** — `src/parsing/completion.ts` records the three PURE facts
+  (`completionSignal`, `statusValue`, `statusDefaultClass`; grammar and authority matrix
+  in `docs/parsing.md`). It reads no configuration and no tracker; `frameworkId` is not
+  an input.
+- **Resolver** — `resolveCompletionTarget(config, teamKey, task)`
+  (`src/engine/completion.ts`) is the engine's ONLY path from facts to a target state
+  NAME: config `words` (shadow rules, class routing, bare names) → recorded default
+  class → content mechanisms (status > marker/criteria > checkbox) → class → NAME via
+  `statusClassStateName` (config `states` → aligned `workflowStates` identity →
+  platform defaults). `effectiveCompletion` is the shorthand "target class is `done`".
+  A NAME the live snapshot cannot resolve throws the sanitized `EngineError` — the cell
+  takes the `validation:completion-state` conflict posture with a FAIL security
+  assertion, create included (no intent, no port call, degraded operation; never a
+  silent fallback).
+- **Convergence** — `Checkpoint.completionState` stores the resolved NAME (legacy read
+  `completionState ?? (checked === true ? doneName : backlogName)` through CURRENT
+  config); `classify` drift-compares resolved names, so stable task + stable config
+  means ZERO cells, a class flip or a mid-flight retarget moves the issue EXACTLY ONCE,
+  and the next run is zero cells again. Status-line/criteria edits are BODY edits — the
+  move RIDES the `spec-changed`/`overwrite-linear` conflict cell's patch (the plan
+  decision stays `conflict`; apply lands title, description, and state in one update)
+  and never rides frozen, skipped, report-only, or `overwrite-spec` cells.
+- **Labels & journal** (data-model §5): cells carry `completion-derived:status|marker|criteria`,
+  `status-class:<class>`, `status-vocabulary:config`, `status-line-unrecognized` (plus the
+  existing `completion:state-name:*` / `completion:state-id:*`); the journal wording is
+  `status moved to <state> (class <class>)` / `completion changed to done (derived:
+  marker|criteria)` while the history kind stays `checkbox-changed`, and pure-checkbox
+  cells keep the pre-034 wording verbatim.
+- **Seven-adapter consistency** — because recognition lives only in parsing and
+  resolution reads only (facts, team config), all seven `FrameworkId` profiles derive
+  identical facts, labels, and dispatches for equivalent corpora under BOTH default and
+  custom mapping (`tests/integration/status-mapping-adapter-matrix.test.ts`, default +
+  custom worlds). Document tasks (spec-kitty work packages included) are EXEMPT: the
+  023 lane-event log is their sole status authority and the mapping never touches them.
+  The whole channel is gated by `stateMappingEnabled` / per-team `mappingEnabled`
+  (`docs/configuration.md`).
