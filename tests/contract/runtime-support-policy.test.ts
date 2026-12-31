@@ -11,7 +11,8 @@
  *   US3 — RC-003 (CI matrix legs + fail-fast), RC-004 (every workflow pin >= 22, even-major)
  *   US4 — RC-005 (scoped stale-floor grep guard), RC-006 (README wording),
  *         RC-007 (ci-enforcement example matrix), RC-008 (versioning policy section),
- *         RC-009 (CHANGELOG [Unreleased] entry + no version bump)
+ *         RC-009 (CHANGELOG support-policy entry — [Unreleased] until released,
+ *               then under its version heading; amended at release 0.14.1)
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -197,16 +198,24 @@ test("runtime-support-policy: docs/versioning.md carries the runtime support pol
   assert.match(flat, /22/, "the section names floor 22");
 });
 
-// --- RC-009 (US4): CHANGELOG records the change under [Unreleased] and the
-//     package version stays a released version (feature 033 itself cuts no
-//     release — the no-bump fact is proven by the feature's PR diff; this
-//     guard keeps the two records consistent forever). T014.
-test("runtime-support-policy: CHANGELOG [Unreleased] records the support-policy change; version is a released heading (RC-009/FR-009/SC-005)", () => {
+// --- RC-009 (US4): CHANGELOG records the support-policy change and the package
+//     version is a released version. Amended at release 0.14.1 (2026-12-31): the
+//     entry's home evolves with the release it rides — under [Unreleased] while
+//     unridden (the state feature 033 shipped in), then under the released
+//     heading that ships it. The guard keeps manifest and CHANGELOG consistent
+//     in BOTH states; it no longer asserts the never-ridden premise. T014.
+test("runtime-support-policy: CHANGELOG records the support-policy change (Unreleased until released, then under its version heading); version is a released heading (RC-009/FR-009/SC-005)", () => {
   const changelog = readFileSync(join(pkgRoot, "CHANGELOG.md"), "utf8");
   const start = changelog.indexOf("## [Unreleased]");
   assert.ok(start >= 0, "[Unreleased] heading exists");
-  const body = changelog.slice(start + "## [Unreleased]".length).split("\n## [")[0] ?? "";
-  assert.match(body.replace(/\s+/g, " "), /floor.{0,40}22/, "the [Unreleased] entry names the engines floor 22");
+  const unreleased = changelog.slice(start + "## [Unreleased]".length).split("\n## [")[0] ?? "";
   const version = (JSON.parse(readFileSync(join(pkgRoot, "package.json"), "utf8")) as { version: string }).version;
   assert.ok(changelog.includes(`## [${version}]`), "package version must be a released CHANGELOG heading (no dangling bump)");
+  const releasedStart = changelog.indexOf(`## [${version}]`);
+  const released = changelog.slice(releasedStart + `## [${version}]`.length).split("\n## [")[0] ?? "";
+  const namesFloor = (s: string): boolean => /floor.{0,40}22/.test(s.replace(/\s+/g, " "));
+  assert.ok(
+    namesFloor(unreleased) || namesFloor(released),
+    "the support-policy entry naming the engines floor 22 is recorded — under [Unreleased] while unridden, or under the released heading that ships it (0.14.1)"
+  );
 });

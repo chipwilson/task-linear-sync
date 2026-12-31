@@ -7,6 +7,8 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-31
+
 ### Added
 
 - **Accepted-create receipts with absence attribution (feature 032).** A create the
