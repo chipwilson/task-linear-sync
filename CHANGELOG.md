@@ -7,6 +7,39 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+### Added
+
+- **One-command local history server (feature 035).** `task-linear-sync serve`
+  runs the read-only `Sync_History_Server` (feature 011) on the local machine with
+  zero required flags: it binds `127.0.0.1:8790` by default, prints
+  `history: serving at http://localhost:8790`, and stops cleanly on
+  <kbd>Ctrl</kbd>+<kbd>C</kbd> (`history: stopped`, exit 0). Read-only lane — zero
+  tracker mutations, zero repository writes; private-by-default web token retained
+  (missing token ⇒ exit 3 naming the env-var NAME only). `--port` takes an integer
+  `0..65535` (`0` ⇒ ephemeral); `--host` accepts loopback interfaces only
+  (`127.0.0.1` default, `localhost`, `::1`) — anything else is a usage error naming
+  the allowed set (exit 2); a bind failure (e.g. port in use) exits 5 with the
+  corrective `--port` hint. When the configured link base does not resolve to the
+  bound instance, startup adds a `history: warning —` line naming both addresses.
+  The additive 14th command follows the 029 registration precedent — the frozen
+  command names, order, and usage strings are unchanged, and **no new exit code**
+  was introduced.
+
+### Changed
+
+- **Default web links now point at localhost (feature 035, amendment A-035-0).**
+  The built-in `attachmentBaseHost` default moved from the placeholder
+  `https://sync.example.invalid` to `http://localhost:8790` — the exact address
+  `task-linear-sync serve` binds by default — so the links written into issues
+  resolve for anyone running the history server locally, with zero configuration.
+  The release-scan invariant stands (the default carries zero organization
+  identifiers) and the value remains fully overridable for shared hosts. Upgrade
+  behavior (see `docs/configuration-reference.md`): re-running `plan`/`sync` after
+  the upgrade creates **no duplicate issues and orphans no task** — pairing
+  continues through the non-durable signals; the page-0 history chain restarts at
+  the new canonical URL, and installs that want chain continuity until cutover can
+  temporarily pin the legacy host.
+
 ## [0.14.1] - 2026-12-31
 
 ### Added

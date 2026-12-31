@@ -107,7 +107,10 @@ export function exitCodeForError(error: unknown): ExitCode {
     // configuration failures — exit 3, never the generic run-aborted bucket.
     isErrorNamed(error, "StateMappingBootstrapError", "LaneMapError") ||
     // Credential-preflight diagnostics surface as the tracker's named config error.
-    isErrorNamed(error, "TrackerConfigError")
+    isErrorNamed(error, "TrackerConfigError") ||
+    // Feature 035 (serve-command.md §4): the history surface refuses construction on a
+    // missing web token or invalid web settings — a configuration failure, exit 3.
+    isErrorNamed(error, "HistoryServerConfigError")
   ) {
     return ExitCode.CONFIGURATION_ERROR;
   }

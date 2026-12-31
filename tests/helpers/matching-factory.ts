@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { loadConfig } from "task-linear-sync/config";
+import { LEGACY_LINK_BASE_DEFAULT } from "./test-utils.js";
 import type { ResolvedConfig } from "task-linear-sync/config";
 import type { IssueRef, RoutingResolution, Task } from "task-linear-sync/domain";
 import type { MatchCandidate, PairScore, SignalContribution } from "task-linear-sync/matching";
@@ -22,7 +23,8 @@ export function readJsonFixture<T>(fixtureRelPath: string): T {
 
 /** The frozen built-in defaults (matching slice: medium 50, plausible 18, margin 10). */
 export function defaultConfig(): ResolvedConfig {
-  return loadConfig({});
+  // Feature 035 R7: matching fixture corpora recorded legacy-host attachment URLs — pin them in.
+  return loadConfig({ overrides: { attachmentBaseHost: LEGACY_LINK_BASE_DEFAULT } });
 }
 
 /** Minimal valid checklist task; identity fields overridable per test. */

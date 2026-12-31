@@ -11,6 +11,22 @@ All identifiers in this document are placeholders (Principle III).
 This feature's wire surface is pinned by feature 011's specs and the
 frozen surface snapshot — see `## Stability` at the end of this document.
 
+## Run it locally (the fast path)
+
+Feature 035 ships a one-command CLI surface for the common local case — no code:
+
+```bash
+export TASK_LINEAR_SYNC_WEB_TOKEN=<any-token>   # private-mode gate (see Access modes)
+task-linear-sync serve                          # → history: serving at http://localhost:8790
+```
+
+`serve` binds `127.0.0.1:8790` by default — the exact address the built-in
+`attachmentBaseHost` default (`http://localhost:8790`) points at — so the sync links
+already written into your issues resolve with zero configuration. `Ctrl+C` stops the
+server cleanly. See [the CLI docs](cli.md) for `--port`/`--host` and the full grammar.
+The embedding API below remains the path for custom hosts, proxies, and serverless
+hosts.
+
 ## Usage
 
 ```ts
@@ -33,10 +49,10 @@ console.log(`history: http://localhost:${server.port}`);
 ```
 
 A history is addressed through the frozen attachment-URL scheme: the canonical
-sync-state attachment URL of the task (`https://history.example.invalid/…`,
-routed by the frozen `parseAttachmentUrl`), continuation-page URLs of the same
-task, or the plain `/history/<taskUuid>` path form. Anything else is 404, every
-error response carries zero history bytes.
+sync-state attachment URL of the task (under the default base host,
+`http://localhost:8790/<toolId>/<uuid>`, routed by the frozen `parseAttachmentUrl`),
+continuation-page URLs of the same task, or the plain `/history/<taskUuid>` path form.
+Anything else is 404, every error response carries zero history bytes.
 
 ## Settings
 

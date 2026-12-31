@@ -1,0 +1,122 @@
+{
+ "$comment": "Schema authority: tests/helpers/engine-harness.ts header docblock. Placeholders only (Principle III). 035 upgrade world: steady-state install whose page-0 anchors ride the LEGACY placeholder host; the driver test runs the plan under the shipped localhost default (SC-005: zero creates) and under the pinned legacy host (chain continuity).",
+ "name": "upgrade-link-base",
+ "clock": "2026-01-01T00:00:00.000Z",
+ "teams": [
+  {
+   "key": "TEAM-A",
+   "id": "ac000000-0000-4000-8000-000000000101",
+   "projects": [
+    {
+     "id": "proj-alpha",
+     "name": "Project Alpha"
+    }
+   ],
+   "workflowStates": [
+    {
+     "id": "ac000000-0000-4000-8000-000000000201",
+     "name": "Backlog",
+     "type": "backlog"
+    },
+    {
+     "id": "ac000000-0000-4000-8000-000000000202",
+     "name": "Todo",
+     "type": "todo"
+    },
+    {
+     "id": "ac000000-0000-4000-8000-000000000203",
+     "name": "Done",
+     "type": "completed"
+    },
+    {
+     "id": "ac000000-0000-4000-8000-000000000204",
+     "name": "In Progress",
+     "type": "started"
+    },
+    {
+     "id": "ac000000-0000-4000-8000-000000000205",
+     "name": "Canceled",
+     "type": "canceled"
+    }
+   ]
+  }
+ ],
+ "issues": [
+  {
+   "id": "ac000000-0000-4000-8000-000000000301",
+   "key": "ACME-1",
+   "teamKey": "TEAM-A",
+   "projectId": "proj-alpha",
+   "title": "Rotate the rotation policy doc",
+   "description": "  Rotation policy body — identical on both sides before and after the 035 upgrade.\n",
+   "stateType": "todo",
+   "updatedAt": "2026-01-01T00:00:02.000Z"
+  },
+  {
+   "id": "ac000000-0000-4000-8000-000000000302",
+   "key": "ACME-2",
+   "teamKey": "TEAM-A",
+   "projectId": "proj-alpha",
+   "title": "Refresh the on-call runbook",
+   "description": "  On-call runbook body — identical on both sides before and after the 035 upgrade.\n",
+   "stateType": "todo",
+   "updatedAt": "2026-01-01T00:00:03.000Z"
+  }
+ ],
+ "attachments": [
+  {
+   "issueId": "ac000000-0000-4000-8000-000000000301",
+   "id": "att-1",
+   "url": "https://sync.example.invalid/task-linear-sync/0b0758de-2312-5bba-bac9-1aeffc167956",
+   "title": "task-linear-sync sync state",
+   "metadata": {
+    "__task-linear-sync": "{\"cursors\":{\"lastSyncAt\":\"2026-01-01T00:00:02.000Z\"},\"descriptionContentHash\":\"2f9bfe59952e5ca9d347c32381c5dd6e206f2c0e4db7f5196a117f8a72642656\",\"frameworkMetadata\":{\"featureName\":\"upgrade-demo\",\"filePath\":\"specs/upgrade-demo/tasks.md\",\"frameworkId\":\"generic\",\"localTaskId\":\"1.1\"},\"history\":[{\"at\":\"2026-01-01T00:00:02.000Z\",\"description\":\"Placeholder match event seeded by the fixture.\",\"kind\":\"matched\"}],\"taskUuid\":\"0b0758de-2312-5bba-bac9-1aeffc167956\"}"
+   }
+  },
+  {
+   "issueId": "ac000000-0000-4000-8000-000000000302",
+   "id": "att-2",
+   "url": "https://sync.example.invalid/task-linear-sync/f7304c0a-9e93-5af4-b817-8a963c509e41",
+   "title": "task-linear-sync sync state",
+   "metadata": {
+    "__task-linear-sync": "{\"cursors\":{\"lastSyncAt\":\"2026-01-01T00:00:03.000Z\"},\"descriptionContentHash\":\"b1e0c4e1c433d8a1a67f8ab87a958f01f6b26b30e7674ededb33a01965bf6fb7\",\"frameworkMetadata\":{\"featureName\":\"upgrade-demo\",\"filePath\":\"specs/upgrade-demo/tasks.md\",\"frameworkId\":\"generic\",\"localTaskId\":\"1.2\"},\"history\":[{\"at\":\"2026-01-01T00:00:03.000Z\",\"description\":\"Placeholder match event seeded by the fixture.\",\"kind\":\"matched\"}],\"taskUuid\":\"f7304c0a-9e93-5af4-b817-8a963c509e41\"}"
+   }
+  }
+ ],
+ "config": {
+  "teams": {
+   "TEAM-A": {
+    "projects": [
+     "proj-alpha"
+    ],
+    "workflowStates": {
+     "backlog": "Backlog",
+     "todo": "Todo",
+     "done": "Done",
+     "completedTypes": [
+      "completed"
+     ],
+     "ignoredTypes": [
+      "canceled",
+      "duplicate"
+     ]
+    }
+   }
+  },
+  "projectByPath": [
+   {
+    "prefix": "specs/upgrade-demo",
+    "teamKey": "TEAM-A",
+    "project": "proj-alpha"
+   }
+  ],
+  "defaultTeamKey": "TEAM-A",
+  "defaultProject": "proj-alpha",
+  "confirmationKey": "ACME",
+  "descriptionNormalizationProfile": "default",
+  "maxTaskIssueDepth": 64
+ },
+ "metadata": {
+  "scenario": "035 upgrade (US3-AS2, SC-005): clean steady-state install whose page-0 anchors ride the legacy placeholder host; upgrade run resolves the shipped localhost default — zero creates; pinned run keeps durable pairing."
+ }
+}

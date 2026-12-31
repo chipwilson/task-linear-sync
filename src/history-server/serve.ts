@@ -30,6 +30,9 @@ export async function listenHistoryApp(
     close: () =>
       new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
+        // Feature 035: keep-alive fetch/browser sockets must not delay the close
+        // (the `src/mcp/http.ts` precedent — `serve` must stop promptly on Ctrl+C).
+        server.closeAllConnections();
       }),
   };
 }

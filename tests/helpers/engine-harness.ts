@@ -161,8 +161,12 @@
  * - `presentedTitle(world, featureName, baseTitle)` — 026 presentation view of a derivation base
  *   under `world.config.issueTitlePreset` (write-channel title; goldens keep the raw base).
  * - `attachmentUrlFor(world, taskUuid)` / `historyPageUrlFor(world, taskUuid, page)` — frozen
- *   `canonicalAttachmentUrl`/`continuationAttachmentUrl` under `world.config` (defaults resolve
- *   to `https://sync.example.invalid/task-linear-sync/<uuid>[/<page>]`).
+ *   `canonicalAttachmentUrl`/`continuationAttachmentUrl` under `world.config`. The harness PINS
+ *   `attachmentBaseHost: "https://sync.example.invalid"` (feature 035 research R7 — the shipped
+ *   built-in default is now `http://localhost:8790`, but historical worlds recorded the legacy
+ *   host, so the harness re-applies it and every golden stays byte-identical); a world's own
+ *   `config.attachmentBaseHost` override still wins. Resolved scheme:
+ *   `https://sync.example.invalid/task-linear-sync/<uuid>[/<page>]`.
  * - `uuidFromLabel(label)` — deterministic uuid-from-label seed helper: sha256 over
  *   `"tls-008-fixture:" + label`, formatted into uuid shape with forced version-4 / variant-8
  *   nibbles. Identical label ⇒ identical uuid in every environment. Fixture hygiene (Principle
@@ -1041,7 +1045,16 @@ export async function buildWorld(nameOrDir: string, options: BuildWorldOptions =
   }
 
   const config = loadConfig({
-    overrides: { ...(doc.config ?? {}), ...(options.config ?? {}), stateDirectory: stateDir },
+    // Feature 035 research R7: historical worlds seed attachment URLs on the legacy placeholder
+    // host; pin it as the harness baseline (world `config` and programmatic `options.config`
+    // override it) so goldens stay byte-identical while the built-in default moved to
+    // http://localhost:8790.
+    overrides: {
+      attachmentBaseHost: "https://sync.example.invalid",
+      ...(doc.config ?? {}),
+      ...(options.config ?? {}),
+      stateDirectory: stateDir,
+    },
   });
 
   // Deterministic placeholder manifest key (Principle III — a test constant, never a credential).

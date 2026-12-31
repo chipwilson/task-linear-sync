@@ -160,8 +160,11 @@ keep it that way.
 
 `task-linear-sync/history-server` serves the reconstructed sync history of a
 task as HTML, JSON, or a Server-Sent Events stream — addresses are exactly
-the URLs the engine records on issue attachments. Also a library factory
-(no bin): `createSyncHistoryServer(...).listen(port, "127.0.0.1")`, or bind
+the URLs the engine records on issue attachments. **Fastest path: `task-linear-sync
+serve` runs it locally with one command** — it binds the address the built-in link
+base default (`http://localhost:8790`) points at, so issue links resolve with zero
+configuration. Also a library factory (no bin):
+`createSyncHistoryServer(...).listen(port, "127.0.0.1")`, or bind
 the request handler directly on a serverless host. Private by default: token
 auth from the environment, no static assets, no cookies beyond an opaque
 session, and no tracker mutation on any route. Full guide — routing,
