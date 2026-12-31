@@ -9,6 +9,33 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
 
 ### Added
 
+- **Six-class done-status derivation & checkmark-free tracker titles (feature 034).**
+  Marked-complete spec-kit tasks no longer strand in **Backlog** and tracker titles no
+  longer carry the authored `✅` (amendment A-034-0). Parsing records PURE completion
+  facts — a trailing-`✅` heading marker or all-checked folded criteria
+  (`completionSignal`), and a normalized `- Status:` line value (`statusValue`) — with
+  zero config reads; one engine resolver maps facts through six classes (`started`,
+  `review`, `todo`, `backlog`, `done`, `canceled`) to a real workflow-state NAME.
+  `- Status: ✅ Complete` overrides every other mechanism, started-but-unfinished work
+  lands in "In Progress", and each move rides exactly ONE plan cell beside its
+  title/description channels. Per-team `statusMapping` is fully configurable: `states`
+  maps any class to any state name (unmapped classes keep the existing
+  `workflowStates` identities, plus platform defaults `In Review`/`Canceled`) and
+  `words` maps a normalized status value to a class, a bare state name, or an explicit
+  `null` unmapped-shadow — a user word SHADOWS the built-in wordlist, a value
+  recognized by NEITHER vocabulary applies no override and marks the cell
+  `status-line-unrecognized`, and a configured-but-unresolvable state takes a
+  validation-conflict posture, never a silent fallback. All seven framework adapters
+  derive identical facts, labels, and dispatches (`frameworkId` is never an input);
+  document tasks stay exempt — the 023 mission lane-event log remains their sole
+  status authority. Tracker titles present marker-free through one grammar shared with
+  the completion recognizer while repository task-line `✅` bytes survive forever
+  (round-trip property suite); pre-034 checkpoints migrate nothing (legacy read
+  retained). With state mapping disabled (`stateMappingEnabled: false`, globally or
+  per team) zero state mutations happen across every class and cells carry
+  `state-mapping-disabled`; the sync journal names each move honestly —
+  `status moved to <state> (class <class>)`, `completion changed to done (derived:
+  marker|criteria)` — while pure-checkbox wording stays byte-identical.
 - **Container issues excluded from the tracker (feature 036).** Header/container
   entries — the document-title heading draft (a spec-kit `# Tasks: …` file header with
   its Spec/Created/Total Tasks metadata block), structural rollups, and id-less group
