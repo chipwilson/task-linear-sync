@@ -22,6 +22,7 @@
   "issues": [],
   "attachments": [],
   "config": {
+    "containerIssuePolicy": "issues",
     "teams": {
       "TEAM-D": {
         "projects": ["proj-delta"],

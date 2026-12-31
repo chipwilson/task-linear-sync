@@ -94,7 +94,10 @@ test("034-US2-1/4 + C1.4 + C3: creates present clean titles, mid-title glyphs su
     // C1.4 — strip THEN qualifier: the qualified sibling (root file, ascending order)
     // presents `Release items (tasks)`; the first file presents the plain clean title.
     // The collision lives on the STRUCTURAL (cc-sdd/kiro) lane — rollups exist only
-    // for `structuralHeadings` adapters (031).
+    // for `structuralHeadings` adapters (031). Since 036 the shipped `suppress`
+    // default never dispatches container entries at all, so this world opts into the
+    // `"issues"` escape hatch (contract C3: the pre-036 lane byte-for-byte) — the
+    // dispatch-level proof below only exists where rollups reach the tracker.
     const rollups = rollupEntries(plan, w);
     const titles = rollups.map((e) => e.desiredTitle).sort();
     assert.deepEqual(titles, ["021-roll: Release items", "021-roll: Release items (tasks)"], "strip precedes the 031 qualifier");
