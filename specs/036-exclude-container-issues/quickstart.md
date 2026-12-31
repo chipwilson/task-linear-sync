@@ -50,9 +50,10 @@ node scripts/run-tests.mjs --tier unit --grep 036-disposition
 node scripts/run-tests.mjs --tier integration --grep 036-structural
 ```
 
-Expected: for `headingTaskPolicy` ∈ {container, structure} × both fixtures, no
-`structuralRole` cell mutates the port; the synthesized-rollup file suppresses a row
-with `containerKind: "rollup"` and no `lineNumber`; leaf set and their decisions are
+Expected: for `headingTaskPolicy` ∈ {container, structure} × both fixtures, no rollup cell and
+no id-less group cell mutates the port (an ID-bearing group heading like `## 2.1:` is
+tracked work, not a container — FR-003); the synthesized-rollup file suppresses a row
+with `containerKind: "rollup"`; leaf set and their decisions are
 identical across the policy pair (031 C4.2 leaf-invariance extended to disposition); a
 work-bearing heading task (grammar id present, e.g. `## 2.1: Create schema`) still
 creates exactly one issue — FR-003.

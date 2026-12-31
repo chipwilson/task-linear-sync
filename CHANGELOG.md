@@ -7,6 +7,25 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+### Added
+
+- **Container issues excluded from the tracker (feature 036).** Header/container
+  entries — the document-title heading draft (a spec-kit `# Tasks: …` file header with
+  its Spec/Created/Total Tasks metadata block), structural rollups, and id-less group
+  headings — never create or update tracker issues under the new default
+  `containerIssuePolicy: "suppress"` (amendment A-036-1; plan cells carry
+  `suppressed-container` with every mutation channel cleared — zero port calls, zero
+  render-back, nothing journaled, no gate arming). Work items are untouched: every
+  checkbox task and every ID-bearing work heading (`## 2.1: Create schema`) syncs as
+  before, and children of a suppressed container still land (flat). Pre-existing
+  container issues from before this release surface READ-ONLY as **cleanup candidates**
+  in the new `suppressedContainers` report ledger (plan and run reports; amendment
+  A-036-3) — the tool never closes, deletes, or re-titles them; cleanup is
+  operator-driven only. `containerIssuePolicy: "issues"` is the escape hatch back to
+  the pre-036 behavior; any other value refuses at config load (CLI exit 3). The
+  `documentHeader` display tag rides extraction under every adapter (amendment
+  A-036-2). No new exit codes; suppression alone flips nothing.
+
 ## [0.14.1] - 2026-12-31
 
 ### Added

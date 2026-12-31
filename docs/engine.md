@@ -267,6 +267,41 @@ opIds (FR-016, SC-003). Interruption at any step is safe: rerunning `rollbackRun
 resumes and never repeats a completed step (FR-014). The rollback is itself a run: it
 writes its own report and `last-run.json` marker under its own deterministic run id.
 
+## Container suppression (`containerIssuePolicy`, 036)
+
+CONTAINER entries — the document-title heading draft (a spec-kit file's `# Tasks: …`
+header plus its metadata block, tagged `documentHeader` under EVERY adapter), structural
+rollups, and id-LESS group headings — never become tracker content under the shipped
+default (`containerIssuePolicy: "suppress"`). Recognition happens at cell assembly, AFTER
+matching and title derivation and BEFORE action assignment and gate arming; the cell stays
+in the plan for honest accounting with `decision: "suppressed-container"` and a
+`containerKind` (`document-header` precedence over `rollup`/`group`), while every mutation
+channel is cleared: `changedFields: []`, no expected markdown, no title-drift labels, no
+`unresolvedConflict`, `lowConfidenceGateStatus: "passed"`. At apply, a suppressed cell
+performs ZERO port calls and ZERO repository writes (including `[KEY-N]` line-ref
+render-back) and is never journaled — so the rollback ledger stays an accurate undo log.
+Children of a suppressed parent are NOT pruned: they sync (flat) because the container
+intentionally lands no issue.
+
+The four-cell matrix (036 research R3): `headingTaskPolicy` (grouping/structure at
+PARSE time) × `containerIssuePolicy` (tracker disposition) are orthogonal — grouping
+stays `headingTaskPolicy`'s alone. ID-bearing work headings (`## 2.1: Create schema`)
+name actual work in the task-id vocabulary and stay in the ordinary decision lane under
+BOTH policies (FR-003).
+
+Pre-existing container issues (teams that synced before 036) keep matching through the
+durable identity anchor and surface READ-ONLY as **cleanup candidates** in the report's
+`suppressedContainers` ledger (`cleanupCandidate: true` + `issueId`/team/project, plan AND
+run reports alike). The ledger is informational: it never changes `check`/CI exit
+semantics, arms no gate, joins no duplicate-title census, and transmits nothing — "The
+tool MUST NOT close, delete, archive, or otherwise destructively mutate a cleanup
+candidate; cleanup is operator-driven only" (036 FR-007). A title-lane pairing without a
+durable carrier is never flagged as a candidate.
+
+`containerIssuePolicy: "issues"` is the escape hatch: the pre-036 ordinary decision lane,
+byte-for-byte (the 031 structural suites pin it), apart from the display-only
+`documentHeader` tag that rides plan entries under BOTH policies.
+
 ## State-directory artifacts
 
 Everything the engine writes lands in the `StateStore` (never the repo tree except

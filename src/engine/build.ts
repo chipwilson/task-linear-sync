@@ -590,6 +590,39 @@ function buildEntry(unit: TaskUnit, context: EntryContext): EntryBuild {
     routing: unit.routing,
     ...(match !== undefined ? { match } : {}),
   };
+
+  // 036 T014 (contracts/container-issue-policy.md C2, amended 2026-12-31; contract
+  // suppressed-cell-plan-report.md C1.2 placement: cell assembly is after this cell's
+  // matching and title derivation, before action assignment and gate arming): container
+  // recognition is vocabulary-based — the document header (tag), the structural rollup,
+  // and id-LESS group headings are containers; an ID-bearing group heading names actual
+  // work (FR-003: `## 2.1: Create schema` stays a task — the quickstart-B pin). Under
+  // `"suppress"` the cell re-marks: mutation channels clear (changedFields, expected
+  // markdown, title-drift labels, unresolvedConflict, the low-confidence arm), display
+  // and match provenance stay (S4 feeds the cleanup-candidate ledger). Under `"issues"`
+  // nothing here runs — the pre-036 decision lane is byte-untouched (C3); the display
+  // tag above is the only addition.
+  const containerKind: PlanTaskEntry["containerKind"] =
+    task.documentHeader === true
+      ? "document-header" // precedence: the rollup IS the header line (data-model E2)
+      : task.structuralRole === "rollup"
+        ? "rollup"
+        : task.structuralRole === "group" && task.localTaskId === undefined
+          ? "group"
+          : undefined;
+  if (context.config.containerIssuePolicy === "suppress" && containerKind !== undefined) {
+    const suppressed: PlanTaskEntry = {
+      ...entry,
+      decision: "suppressed-container",
+      containerKind,
+      changedFields: [],
+      expectedMarkdownChanges: [],
+      lowConfidenceGateStatus: "passed",
+      reasons: entry.reasons.filter((r) => r !== "title-changed" && r !== "title-prefix-changed"),
+    };
+    delete (suppressed as { unresolvedConflict?: boolean }).unresolvedConflict;
+    return { entry: suppressed, assertions };
+  }
   return { entry, assertions };
 }
 
@@ -833,36 +866,11 @@ export async function buildSyncPlan(
   }
 
   // ── Stage 6.5: 036 T014 (contracts/container-issue-policy.md C2;
-  // contracts/suppressed-cell-plan-report.md C1.2) — container disposition. Placement is
-  // contract-fixed: AFTER matching and title derivation, BEFORE action-adjacent
-  // validation and gate arming. Under `"suppress"` every container cell (documentHeader
-  // tag OR structuralRole — C2 recognition, no re-derivation of heading semantics here)
-  // re-marks to `"suppressed-container"`: mutation channels are cleared (changedFields,
-  // expected markdown, title-drift labels, unresolvedConflict, the low-confidence arm),
-  // the display channels stay (screened desiredTitle, match/confidence provenance —
-  // S4 feeds the cleanup-candidate ledger). Under `"issues"` NOTHING here runs — the
-  // pre-036 decision lane is byte-untouched (C3), the display tag is the only addition.
-  if (config.containerIssuePolicy === "suppress") {
-    for (let i = 0; i < entries.length; i += 1) {
-      const entry = entries[i]!;
-      const containerKind: PlanTaskEntry["containerKind"] =
-        entry.documentHeader === true
-          ? "document-header" // precedence: the rollup IS the header line (data-model E2)
-          : entry.structuralRole;
-      if (containerKind === undefined) continue;
-      const suppressed: PlanTaskEntry = {
-        ...entry,
-        decision: "suppressed-container",
-        containerKind,
-        changedFields: [],
-        expectedMarkdownChanges: [],
-        lowConfidenceGateStatus: "passed",
-        reasons: entry.reasons.filter((r) => r !== "title-changed" && r !== "title-prefix-changed"),
-      };
-      delete (suppressed as { unresolvedConflict?: boolean }).unresolvedConflict;
-      entries[i] = suppressed;
-    }
-  }
+  // contracts/suppressed-cell-plan-report.md C1.2) — container disposition happens in
+  // `buildEntry` (the cell-assembly point inside this loop): the recognition rule needs
+  // the task vocabulary (`localTaskId`) and applies AFTER that cell's matching and
+  // title derivation, before action-adjacent validation and gate arming. See the guard
+  // in buildEntry; `lowConfidencePresent` and the census below read the final entries.
 
   // 025 T018 — `title-channel-consistency` (contracts/plan-entry-title-consistency.md C2;
   // mirrors the completion/lane-state validation pattern): I-T1 aggregated per plan —

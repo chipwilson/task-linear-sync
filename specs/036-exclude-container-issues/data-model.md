@@ -15,7 +15,7 @@ its own. Recognition rules (existing machinery + one new tag):
 |---|---|---|
 | `document-header` | heading draft whose line equals `detectDocumentTitleHeading` (021 C1: first non-blank/non-fenced line, ATX level 1, grammar-matching, no `Local_Task_ID`) | NEW tag `documentHeader: true`, set under EVERY adapter |
 | `rollup` | 031 structural rollup draft (from title heading or synthesized, `structuralRole: "rollup"`) | existing |
-| `group` | 031 structural group draft (`structuralRole: "group"`, `container` policy only) | existing |
+| `group` | 031 structural group draft (`structuralRole: "group"`, `container` policy only) — ONLY when it carries no `Local_Task_ID`; an ID-bearing group heading names actual work and stays tracked (FR-003) | existing |
 
 New field:
 

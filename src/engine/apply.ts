@@ -986,11 +986,20 @@ async function applyFlow(context: RunContext, flow: TaskFlow, ledger: StepLedger
   // checkpoints). A parent whose checkpoint EXISTS predates this run ⇒ established.
   const parentUuid = flow.task.parentUuid;
   if (parentUuid !== undefined) {
-    const parentOutcome = context.outcomes.get(parentUuid);
-    const establishedBefore = context.checkpointMap[parentUuid] !== undefined;
-    if (parentOutcome !== undefined && parentOutcome.status !== "applied" && !establishedBefore) {
-      skipOutcome(context, flow, "dependency did not land this run — subtree skipped (zero mutation; indeterminate creates never replay)");
-      return;
+    // 036 (contract container-issue-policy.md C2.4; research R6): a SUPPRESSED parent is
+    // never a blocker — the container intentionally lands no issue, and its work items
+    // still sync (flat). An established pre-036 parent keeps its existing behavior via
+    // the checkpoint path below.
+    const parentDecision = context.flows.find((f) => f.task.stableUuid === parentUuid)?.entry.decision;
+    if (parentDecision === "suppressed-container") {
+      // fall through: parentUuid stays set, resolvedParentIssueId yields no issue.
+    } else {
+      const parentOutcome = context.outcomes.get(parentUuid);
+      const establishedBefore = context.checkpointMap[parentUuid] !== undefined;
+      if (parentOutcome !== undefined && parentOutcome.status !== "applied" && !establishedBefore) {
+        skipOutcome(context, flow, "dependency did not land this run — subtree skipped (zero mutation; indeterminate creates never replay)");
+        return;
+      }
     }
   }
 

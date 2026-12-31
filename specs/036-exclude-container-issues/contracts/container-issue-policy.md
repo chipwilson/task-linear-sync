@@ -20,12 +20,18 @@ workspace-wide config key) with implementing change. Mirrors the frozen
 
 ## C2. Suppression rule (policy `"suppress"`)
 
-A discovered task is a **container** iff either tag holds:
+A discovered task is a **container** iff (amended 2026-12-31 — vocabulary-based,
+honoring FR-003 "headings that name actual work keep their issues"):
 
 - `documentHeader === true` — set by extraction on the document-title heading draft
   (021 C1 detection: first non-blank/non-fenced line, ATX level 1, grammar-matching,
   yields no `Local_Task_ID`) under EVERY adapter, structural or not; or
-- `structuralRole ∈ {"rollup", "group"}` — the 031 structural container drafts.
+- `structuralRole === "rollup"` — the 031 structural rollup draft (from the title
+  heading or synthesized); or
+- `structuralRole === "group"` AND the draft carries **no** `Local_Task_ID` — a bare
+  section heading. A group heading WITH a grammar id (`## 2.1: Create schema`) names
+  actual work in the task-id vocabulary and stays in the ordinary decision lane under
+  BOTH policies (FR-003; quickstart scenario B pin).
 
 Under `"suppress"` such tasks MUST NOT receive any tracker mutation in any run on any
 surface: plan cells carry `decision: "suppressed-container"` (see

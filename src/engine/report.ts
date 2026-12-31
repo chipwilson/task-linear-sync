@@ -583,9 +583,11 @@ export function buildPlanReportJson(plan: Plan, options?: PlanReportBuildOptions
           title: entry.desiredTitle ?? "(untitled container)",
           framework: entry.frameworkId,
           ...(entry.featureName !== undefined ? { featureName: entry.featureName } : {}),
-          ...(entry.match !== undefined ? { issueId: entry.match.issueId } : {}),
           ...(routing !== undefined ? { teamKey: routing.teamKey, project: routing.project } : {}),
-          cleanupCandidate: entry.match !== undefined,
+          // C5 (durable-identity posture): a title-lane pairing is NOT a cleanup
+          // candidate — only an identity-anchor hit names an issue the tool once made.
+          ...(entry.match !== undefined && entry.match.durableIdentity === true ? { issueId: entry.match.issueId } : {}),
+          cleanupCandidate: entry.match !== undefined && entry.match.durableIdentity === true,
         });
       }
       return rows.length > 0 ? { suppressedContainers: rows } : {};

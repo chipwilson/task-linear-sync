@@ -55,8 +55,8 @@ inputs contributes zero changes (SC-003).
 Additive, schema-optional projection; OMITTED (absent key, zero markdown) when empty:
 
 ```text
-suppressedContainers: [            # ordered by (filePath, lineNumber; synthesized rollups sort by filePath)
-  { filePath, lineNumber?, containerKind, title (screened), frameworkId, featureName?,
+suppressedContainers: [            # in plan-entry order (C5.1)
+  { filePath, taskUuid, containerKind, title (screened), framework, featureName?,
     issueId?, teamKey?, project?, cleanupCandidate }
 ]
 ```

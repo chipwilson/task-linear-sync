@@ -995,3 +995,58 @@ Per explicit direction (spec Clarifications 2026-12-29) every amendment below ca
   `tests/contract/snapshots/frozen-surface.json` UNCHANGED — the amendment rides the
   A-032-1 registered names (no new frozen-surface exports) · migration: none —
   pre-amendment snapshots and report readers round-trip the absent fields
+
+- 2026-12-31 · **A-036-1** — `containerIssuePolicy` config key (036
+  `specs/036-exclude-container-issues/contracts/container-issue-policy.md` C1) ·
+  new workspace-wide key `containerIssuePolicy: "suppress" | "issues"` (built-in
+  default `"suppress"`) shipped as CODE, not a config-schema enum (the schema keeps
+  its `additionalProperties: true` posture): invalid values — `"legacy"`, `"none"`,
+  `true`, `null` included — are refused AT CONFIG LOAD with the named
+  `ContainerIssuePolicyConfigError` (CLI exit 3), never a silent fallback; no third
+  value, no per-team/per-path scoping · artifacts:
+  `src/config/{container-issue-policy,load,schema,defaults,index}.ts`,
+  `src/cli/exit-codes.ts` · gate: `tests/unit/config-container-issue-policy.test.ts`
+  · migration: none — absent key resolves to the default; `"issues"` reproduces the
+  pre-036 behavior byte-for-byte (escape hatch, contract C3)
+
+- 2026-12-31 · **A-036-2** — additive `Task`/`TaskDraft`/plan-entry field
+  `documentHeader?: true` (036 data-model E1; mirrors the A-031-4 ride-along
+  posture) · set by EXTRACTION on the document-title heading draft under EVERY
+  adapter (021 C1 detection; policy-independent — parse output byte-identical
+  across both policy values); a structural rollup taken from the title heading
+  carries BOTH `documentHeader` and `structuralRole`, a synthesized rollup carries
+  only `structuralRole` · rides draft→task→plan entry as display-only metadata
+  under BOTH policies; reports without the key stay valid · artifacts:
+  `src/parsing/{extract,taskfile}.ts`, `src/domain/{task,plan}.ts`,
+  `src/engine/build.ts` · gate: `tests/unit/extract-document-header.test.ts` ·
+  migration: none — additive optional field
+
+- 2026-12-31 · **A-036-3** — `suppressed-container` plan decision +
+  `suppressedContainers` report projection (amends the 002 plan-report contract;
+  036 `specs/036-exclude-container-issues/contracts/suppressed-cell-plan-report.md`)
+  · `PlanDecision` gains exactly one member `"suppressed-container"` and plan cells
+  gain optional `containerKind` (present iff that decision) · `report.json` gains
+  the top-level `suppressedContainers` ledger — one row per suppressed cell in
+  plan-entry order (`filePath`/`taskUuid`/`containerKind`/screened display `title`/
+  `framework`/`featureName?`/`issueId?`/`teamKey?`/`project?`/`cleanupCandidate`),
+  ABSENT (never empty) when nothing is suppressed so every other report stays
+  byte-identical; markdown gains `## Suppressed Containers` rendered IFF present ·
+  purely REPORTING + a build-time disposition: suppressed cells perform zero port
+  calls and zero repository writes at apply, arm no gates, never join the
+  duplicate-title census, never appear in the rollback journal, and change no exit
+  semantics; `cleanupCandidate` is raised ONLY by a durable-identity-anchor match
+  and is flag-only (the tool never closes/deletes a candidate — operator-driven) ·
+  artifacts: `src/domain/plan.ts`, `src/engine/{build,apply,report}.ts`,
+  `specs/002-core-domain-contracts/contracts/plan-report.schema.json` · gate:
+  `tests/integration/engine-036-header.test.ts`,
+  `tests/integration/engine-036-pre-existing-issue.test.ts`,
+  `tests/integration/engine-036-structural-containers.test.ts`,
+  `tests/integration/engine-036-properties.test.ts`,
+  `tests/unit/engine-report-suppressed.test.ts`, `tests/e2e/cli-036-report.test.ts` ·
+  amendment act: eight pre-036 engine worlds (the 031 structural pair, the bootstrap/
+  degraded pair, kiro-plan, open-spec corpus, pre031 rekey, framework-matrix default)
+  carry `containerIssuePolicy: "issues"` — they pin the PRE-036 issue-tree shape
+  byte-for-byte and double as the contract-C3 legacy pin; the report additivity
+  baselines under `tests/fixtures/reports/` needed NO re-pin (unchanged runs stay
+  byte-identical — the projection is absent when empty, verified by the full green
+  suite) · migration: none — pre-036 readers round-trip the absent projection
