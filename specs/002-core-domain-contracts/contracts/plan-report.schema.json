@@ -195,6 +195,79 @@
         }
       }
     },
+    "acceptedCreateLosses": {
+      "type": "object",
+      "description": "Feature-032 amendment A-032-1 (specs/032-accepted-create-receipts/contracts/run-report-accepted-create-losses.md C3.1) as amended by C3.7 (2026-12-30): accepted-create losses with absence attribution — each entry pairs the durable acceptance receipt (accepted id/identifier, acceptance timestamp, batch/attempt) with every absence attestation (timestamps of successful reads reporting the accepted id absent). APPLY RUNS ONLY; present iff the run observed ≥1 accepted-then-absent pairing OR ≥1 unverified receipt OR ≥1 multi-carrier identity observed at the dispatch-gate carrier-uniqueness check (the C3.7 `duplicateCarriers` breakdown — a breakdown-only projection with count: 0 and unverifiedCount: 0 is legal); ABSENT (not empty) otherwise (untouched scenarios stay byte-identical, FR-015). `count` = loss entries and, with `duplicateCarriers.receiptedCount`, is the input to CI condition (f) (C4.5); `unverifiedCount` is the honest unknown (read failure or missing accepted id), never counted as loss, never blamed (FR-007/FR-016).",
+      "required": ["count", "unverifiedCount", "entries"],
+      "additionalProperties": false,
+      "properties": {
+        "count": { "type": "integer", "minimum": 0, "description": "Loss entries this run (accepted-then-absent pairings); with duplicateCarriers.receiptedCount, the input to CI condition (f) (C4.5)." },
+        "unverifiedCount": { "type": "integer", "minimum": 0, "description": "Receipts unresolved as unknown this run — never a loss, never a CI (f) input." },
+        "entries": {
+          "type": "array",
+          "description": "One entry per receipt observed absent THIS run, ordered by receipt (createdAt, intentId).",
+          "items": {
+            "type": "object",
+            "required": ["intentId", "taskUuid", "stepIndex", "attempt", "acceptedAt", "attestedAbsentAt"],
+            "additionalProperties": false,
+            "properties": {
+              "intentId": { "type": "string", "description": "The create intent whose accepted response is receipted (durable pointer)." },
+              "taskUuid": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "description": "The plan task (stable positional identity)." },
+              "issueId": { "type": "string", "description": "The id the server returned at acceptance; ABSENT only when the response carried none (that receipt can only be unverified)." },
+              "issueKey": { "type": "string", "description": "The human identifier the server returned (e.g. ABC-123); honest-optional like issueId." },
+              "stepIndex": { "type": "integer", "minimum": 0, "description": "Batch position: 0-based position in the run's mutation emission order." },
+              "attempt": { "type": "integer", "minimum": 1, "description": "Intent-chain dispatch ordinal (1 fresh, 2 guarded, retry-cycle n+1)." },
+              "acceptedAt": { "type": "string", "description": "ISO-8601 acceptance timestamp (receipt local respondedAt — when the success response arrived)." },
+              "attestedAbsentAt": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string" },
+                "description": "Every absence-attestation timestamp, oldest first — successful reads reporting no issue for the accepted id; repeated findings show the growing evidence trail."
+              }
+            }
+          }
+        },
+        "duplicateCarriers": {
+          "type": "object",
+          "description": "Feature-032 C3.7 amendment (2026-12-30, contracts/run-report-accepted-create-losses.md C3.7, research R13): carrier attribution — the receipted-vs-not breakdown of the multi-carrier identities THIS run's dispatch-gate carrier-uniqueness check observed. Present ⇔ ≥1 multi-carrier identity observed this run; ABSENT otherwise. `receipted: true` mirrors the persisted snapshot value (derived at observation time against the CURRENT run's accepted-create receipts, R12). CI condition (f) consumes `receiptedCount` ONLY (C4.5); unreceipted carriers (`count − receiptedCount`, derived, never stored) are an environment-condition signal, never a gating input.",
+          "required": ["count", "receiptedCount", "entries"],
+          "additionalProperties": false,
+          "properties": {
+            "count": { "type": "integer", "minimum": 1, "description": "Total carrier rows observed across this run's multi-carrier identities." },
+            "receiptedCount": { "type": "integer", "minimum": 0, "description": "Carriers matching THIS run's accepted-create receipts — the only duplicate contribution to CI condition (f) (C4.5). Must not exceed `count` (writer-enforced)." },
+            "entries": {
+              "type": "array",
+              "minItems": 1,
+              "description": "One entry per identity observed multi-carrier THIS run at the gate.",
+              "items": {
+                "type": "object",
+                "required": ["taskUuid", "carriers"],
+                "additionalProperties": false,
+                "properties": {
+                  "taskUuid": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "description": "The contained task whose identity was observed multi-carrier (stable positional identity)." },
+                  "carriers": {
+                    "type": "array",
+                    "minItems": 1,
+                    "description": "The attributed carrier set — stable-sorted by issueKey (030 C18.4.2).",
+                    "items": {
+                      "type": "object",
+                      "required": ["issueKey", "title", "receipted"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "issueId": { "type": "string", "description": "Durable id, honest-optional (an observed candidate may lack it — such a carrier can never be receipted)." },
+                        "issueKey": { "type": "string", "description": "The carrier's human identifier (e.g. ABC-123)." },
+                        "title": { "type": "string", "description": "The observed title (screened surface)." },
+                        "receipted": { "type": "boolean", "description": "true ⇔ this run's accepted-create receipts carry this carrier's issueId (created by this run — dispatch-path responsibility); false ⇒ external or predates this run, never repaired." }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "duplicateTitleCensus": {
       "type": "object",
       "description": "Feature-031 amendment A-031-5 (specs/031-feature-scope-task-naming/contracts/duplicate-title-census.md): read-only duplicate-title census over every planned entry's presented title, per team+project, grouped with the dispatch gate's own normalizeTitle. Counts only cross-feature duplicates (≥2 distinct featureNames). ALWAYS present on the plan and run report shapes — totalGroups: 0 is a result, absence is a defect. Nothing here is transmitted to the tracker.",

@@ -159,3 +159,176 @@ test("assertions block shape is fixed (guarantee + status enum pass|fail, closed
   assert.equal(items.additionalProperties, false);
   assert.deepEqual(items.properties?.["status"]?.enum, ["pass", "fail"]);
 });
+
+// ── T009 (feature 032, amendment A-032-1) — acceptedCreateLosses shape ──────────────
+
+function baseReport(): Record<string, unknown> {
+  return JSON.parse(
+    readFileSync(new URL("tests/fixtures/reports/report-valid.json", `file://${pkgRoot}`), "utf8"),
+  ) as Record<string, unknown>;
+}
+
+function validateDoc(doc: unknown): string[] {
+  const errors: string[] = [];
+  validate(doc, schema, schema, "$", errors);
+  return errors;
+}
+
+test("032 A-032-1: acceptedCreateLosses VALID-present shape conforms (both evidence halves)", () => {
+  const doc = baseReport();
+  doc["acceptedCreateLosses"] = {
+    count: 1,
+    unverifiedCount: 1,
+    entries: [
+      {
+        intentId: "i".repeat(64),
+        taskUuid: "0a0b0c0d-0000-4000-8000-000000000032",
+        issueId: "issue-abc",
+        issueKey: "ACME-123",
+        stepIndex: 2,
+        attempt: 1,
+        acceptedAt: "2026-12-30T10:00:01.000Z",
+        attestedAbsentAt: ["2026-12-30T10:00:02.000Z"],
+      },
+    ],
+  };
+  assert.deepEqual(validateDoc(doc), []);
+});
+
+test("032 A-032-1: count 0 + unverifiedCount > 0 with empty entries is LEGAL (unknown is never loss)", () => {
+  const doc = baseReport();
+  doc["acceptedCreateLosses"] = { count: 0, unverifiedCount: 3, entries: [] };
+  assert.deepEqual(validateDoc(doc), []);
+});
+
+test("032 A-032-1: the ABSENT field still validates — untouched reports are unaffected", () => {
+  const base = baseReport();
+  const without = validateDoc(base);
+  assert.deepEqual(without, [], "the base fixture is valid");
+  delete base["acceptedCreateLosses"];
+  assert.deepEqual(validateDoc(base), [], "ABSENT (not empty) is the untouched-report posture");
+});
+
+test("032 A-032-1: unknown ENTRY keys are REJECTED (closed entry object)", () => {
+  const doc = baseReport();
+  doc["acceptedCreateLosses"] = {
+    count: 1,
+    unverifiedCount: 0,
+    entries: [
+      {
+        intentId: "i".repeat(64),
+        taskUuid: "0a0b0c0d-0000-4000-8000-000000000032",
+        stepIndex: 0,
+        attempt: 1,
+        acceptedAt: "2026-12-30T10:00:01.000Z",
+        attestedAbsentAt: ["2026-12-30T10:00:02.000Z"],
+        blame: "the tracker",
+      },
+    ],
+  };
+  const errors = validateDoc(doc);
+  assert.ok(errors.some((e) => e.includes("additional property 'blame'")), errors.join("\n"));
+});
+
+test("032 A-032-1: unknown PROJECTION keys are REJECTED and an empty attestation trail is illegal", () => {
+  const doc = baseReport();
+  doc["acceptedCreateLosses"] = { count: 1, unverifiedCount: 0, entries: [], suspicion: true };
+  assert.ok(validateDoc(doc).some((e) => e.includes("additional property 'suspicion'")));
+  const doc2 = baseReport();
+  doc2["acceptedCreateLosses"] = {
+    count: 1,
+    unverifiedCount: 0,
+    entries: [
+      {
+        intentId: "i".repeat(64),
+        taskUuid: "0a0b0c0d-0000-4000-8000-000000000032",
+        stepIndex: 0,
+        attempt: 1,
+        acceptedAt: "2026-12-30T10:00:01.000Z",
+        attestedAbsentAt: [],
+      },
+    ],
+  };
+  assert.ok(validateDoc(doc2).some((e) => e.includes("attestedAbsentAt") && e.includes("fewer than 1 items")));
+});
+
+// ── 032 AMENDMENT A-032-2 (C3.7) — duplicateCarriers breakdown shape ────────────────
+
+function breakdownDoc(breakdown: unknown, projection: Record<string, unknown> = {}): Record<string, unknown> {
+  const doc = baseReport();
+  doc["acceptedCreateLosses"] = {
+    count: 0,
+    unverifiedCount: 0,
+    entries: [],
+    ...(breakdown === undefined ? {} : { duplicateCarriers: breakdown }),
+    ...projection,
+  };
+  return doc;
+}
+
+const VALID_BREAKDOWN = {
+  count: 2,
+  receiptedCount: 1,
+  entries: [
+    {
+      taskUuid: "0a0b0c0d-0000-4000-8000-000000000032",
+      carriers: [
+        { issueId: "issue-abc", issueKey: "ACME-123", title: "Demo carrier", receipted: true },
+        { issueKey: "ACME-124", title: "Demo carrier without a durable id", receipted: false },
+      ],
+    },
+  ],
+};
+
+test("032 C3.7: the breakdown-only projection (count 0 + unverifiedCount 0 + entries [] + duplicateCarriers) is LEGAL", () => {
+  assert.deepEqual(validateDoc(breakdownDoc(VALID_BREAKDOWN)), []);
+});
+
+test("032 C3.7: the breakdown rides a loss projection too (carrier evidence next to pairings)", () => {
+  const doc = breakdownDoc(VALID_BREAKDOWN, {
+    count: 1,
+    entries: [
+      {
+        intentId: "i".repeat(64),
+        taskUuid: "0a0b0c0d-0000-4000-8000-000000000032",
+        stepIndex: 0,
+        attempt: 1,
+        acceptedAt: "2026-12-30T10:00:01.000Z",
+        attestedAbsentAt: ["2026-12-30T10:00:02.000Z"],
+      },
+    ],
+  });
+  assert.deepEqual(validateDoc(doc), []);
+});
+
+test("032 C3.7: without the breakdown the projection validates unchanged (pre-amendment reports unaffected)", () => {
+  assert.deepEqual(validateDoc(breakdownDoc(undefined)), []);
+});
+
+test("032 C3.7: a carrier row WITHOUT receipted is REJECTED — attribution is not optional", () => {
+  const breakdown = {
+    count: 1,
+    receiptedCount: 0,
+    entries: [{ taskUuid: "0a0b0c0d-0000-4000-8000-000000000032", carriers: [{ issueKey: "ACME-123", title: "Demo carrier" }] }],
+  };
+  const errors = validateDoc(breakdownDoc(breakdown));
+  assert.ok(errors.some((e) => e.includes("missing required 'receipted'")), errors.join("\n"));
+});
+
+test("032 C3.7: unknown keys in the breakdown, its entries, and carrier rows are REJECTED (closed objects)", () => {
+  const errors = validateDoc(
+    breakdownDoc({
+      count: 1,
+      receiptedCount: 0,
+      blame: "the tracker",
+      entries: [{ taskUuid: "0a0b0c0d-0000-4000-8000-000000000032", carriers: [{ issueKey: "K", title: "T", receipted: false, repaired: true }] }],
+    }),
+  );
+  assert.ok(errors.some((e) => e.includes("additional property 'blame'")));
+  assert.ok(errors.some((e) => e.includes("additional property 'repaired'")));
+});
+
+test("032 C3.7: an empty breakdown (entries: [] / count 0) is ILLEGAL — presence means observation", () => {
+  const errors = validateDoc(breakdownDoc({ count: 0, receiptedCount: 0, entries: [] }));
+  assert.ok(errors.some((e) => e.includes("entries") && e.includes("fewer than 1 items")), errors.join("\n"));
+});

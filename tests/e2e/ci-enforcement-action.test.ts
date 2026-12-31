@@ -63,7 +63,7 @@ function censusArgv(h: Harness): string[][] {
 }
 
 const PASS_SUMMARY =
-  "task-linear-sync enforcement passed (unmapped-high-confidence: 0, unresolved-conflict-block: 0, spec-drift: 0, contained-zero-carrier: 0, contained-multi-carrier: 0)";
+  "task-linear-sync enforcement passed (unmapped-high-confidence: 0, unresolved-conflict-block: 0, spec-drift: 0, contained-zero-carrier: 0, contained-multi-carrier: 0, accepted-create-loss: 0)";
 
 test("ci-e2e US2: clean world passes with exact zero counts and exactly one check invocation", async () => {
   const h = makeHarness("formatting-noise");
@@ -349,4 +349,83 @@ test("ci-e2e US1: the built entry point is directly invocable and writes no outp
   assert.equal(result.exitCode, 0);
   assert.equal(result.outputs, null, "no GITHUB_OUTPUT set means no output file is written");
   assert.match(result.stdout, /enforcement passed/);
+});
+
+// ── T035 (feature 032) — condition (f) through the REAL composite action ────────────
+
+test("ci-e2e (032): condition (f) fails by default on an accepted-create-loss artifact", async () => {
+  const result = await runOnFixture(
+    "accepted-create-loss.json",
+    ["--protected-branches", "main"],
+    githubEnv({ eventName: "pull_request", refName: "main" }),
+  );
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.outputs !== null);
+  assert.equal(result.outputs["status"], "fail");
+  assert.equal(result.outputs["summary"], "task-linear-sync enforcement failed — accepted-create-loss: 1");
+});
+
+test("ci-e2e (032): fail-on-accepted-create-loss false passes the loss artifact and still counts it", async () => {
+  const result = await runOnFixture(
+    "accepted-create-loss.json",
+    ["--protected-branches", "main", "--fail-on-accepted-create-loss", "false"],
+    githubEnv({ eventName: "pull_request", refName: "main" }),
+  );
+  assert.equal(result.exitCode, 0, `stderr: ${result.stderr.slice(0, 400)}`);
+  assert.equal(result.outputs?.["status"], "pass");
+  assert.equal(
+    result.outputs?.["summary"],
+    "task-linear-sync enforcement passed (unmapped-high-confidence: 0, unresolved-conflict-block: 0, spec-drift: 0, contained-zero-carrier: 0, contained-multi-carrier: 0, accepted-create-loss: 1)",
+    "the (f) count stays visible in the summary when disabled",
+  );
+});
+
+test("ci-e2e (032): accepted-create-loss-threshold passes AT the threshold (strict-exceed)", async () => {
+  const result = await runOnFixture(
+    "accepted-create-loss.json",
+    ["--protected-branches", "main", "--accepted-create-loss-threshold", "1"],
+    githubEnv({ eventName: "pull_request", refName: "main" }),
+  );
+  assert.equal(result.exitCode, 0, `stderr: ${result.stderr.slice(0, 400)}`);
+  assert.equal(result.outputs?.["status"], "pass");
+});
+
+// ── 032 AMENDMENT (C4.5) — receipted duplicate carriers gate (f); external ones don't ─
+
+test("ci-e2e (032 amendment): receipted duplicate carriers trip (f) by default — this run created them", async () => {
+  const result = await runOnFixture(
+    "receipted-duplicate-carriers.json",
+    ["--protected-branches", "main"],
+    githubEnv({ eventName: "pull_request", refName: "main" }),
+  );
+  assert.equal(result.exitCode, 1, `receiptedCount 1 must gate with no losses: ${result.stderr.slice(0, 400)}`);
+  assert.equal(result.outputs?.["summary"], "task-linear-sync enforcement failed — accepted-create-loss: 1");
+});
+
+test("ci-e2e (032 amendment): external-only duplicate carriers NEVER trip (f) — environment signal only", async () => {
+  const result = await runOnFixture(
+    "external-duplicate-carriers.json",
+    ["--protected-branches", "main"],
+    githubEnv({ eventName: "pull_request", refName: "main" }),
+  );
+  assert.equal(result.exitCode, 0, `stderr: ${result.stderr.slice(0, 400)}`);
+  assert.equal(result.outputs?.["status"], "pass");
+  assert.equal(
+    result.outputs?.["summary"],
+    "task-linear-sync enforcement passed (unmapped-high-confidence: 0, unresolved-conflict-block: 0, spec-drift: 0, contained-zero-carrier: 0, contained-multi-carrier: 0, accepted-create-loss: 0)",
+    "unreceipted duplicates contribute nothing to the (f) count",
+  );
+});
+
+test("ci-e2e (032 amendment): fail-on-accepted-create-loss false passes the receipted-duplicate artifact and still counts it", async () => {
+  const result = await runOnFixture(
+    "receipted-duplicate-carriers.json",
+    ["--protected-branches", "main", "--fail-on-accepted-create-loss", "false"],
+    githubEnv({ eventName: "pull_request", refName: "main" }),
+  );
+  assert.equal(result.exitCode, 0, `stderr: ${result.stderr.slice(0, 400)}`);
+  assert.equal(
+    result.outputs?.["summary"],
+    "task-linear-sync enforcement passed (unmapped-high-confidence: 0, unresolved-conflict-block: 0, spec-drift: 0, contained-zero-carrier: 0, contained-multi-carrier: 0, accepted-create-loss: 1)",
+  );
 });

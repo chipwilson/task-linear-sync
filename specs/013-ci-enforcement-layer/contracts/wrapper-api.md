@@ -86,3 +86,12 @@ The wrapper NEVER returns any other code and NEVER leaks a CLI exit code.
    structural proof, mirroring `engine-no-direct-tracker.test.ts` posture).
 5. Zero clock/randomness in the evaluation path (`evaluate.ts`/`report-input.ts`/
    `summary.ts` import no clock source; deterministic per bytes).
+
+## Amendment (2026-12-30, feature 032 T032) — six-condition summary lines
+
+§4 is amended: counts and the stable order now span SIX conditions
+(a)(b)(c)(d)(e)(f) — see `action.md` §8 for the (d)/(e)/(f) predicates. The pass line
+reads `task-linear-sync enforcement passed (unmapped-high-confidence: N,
+unresolved-conflict-block: N, spec-drift: N, contained-zero-carrier: N,
+contained-multi-carrier: N, accepted-create-loss: N)`; the fail line keeps its shape
+(triggered-only, `;`-joined, same stable order). The exit map (0/1/2/3) is unchanged.

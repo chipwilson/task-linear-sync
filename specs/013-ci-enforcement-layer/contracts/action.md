@@ -103,3 +103,19 @@ jobs:
           TASK_LINEAR_SYNC_TOKEN: ${{ secrets.LINEAR_READ_TOKEN }}   # read-scoped
       - run: echo "counts ${{ steps.enforce.outputs.unmapped-count }}"
 ```
+
+## 8. Amendment (2026-12-30, feature 032 T032) — the six-condition surface
+
+The action gates SIX conditions in the stable order (a)(b)(c)(d)(e)(f): the original
+three, plus (d) `contained-zero-carrier` (029 C13.4), (e) `contained-multi-carrier`
+(030 C18.3), and (f) `accepted-create-loss` (032 C4.1 — the environment-integrity
+class: creates the tracker accepted and later proved absent, read from the run
+report's `acceptedCreateLosses.count`; `unverifiedCount` is NEVER counted). §1/§2 are
+amended accordingly: the input set is EXACTLY nineteen (six condition-toggle/threshold
+inputs were added, all toggles default `"true"`, all thresholds default `"0"` —
+omission gates); the (f) inputs are `fail-on-accepted-create-loss` and
+`accepted-create-loss-threshold` with env fallbacks
+`TLS_CI_FAIL_ON_ACCEPTED_CREATE_LOSS` / `TLS_CI_ACCEPTED_CREATE_LOSS_THRESHOLD`.
+The six §3 outputs are UNCHANGED (condition (f) rides `status`/`summary` like the
+others); the pass-line format (all six counts, stable order) is pinned by
+`docs/ci-enforcement.md` and the wrapper-api amendment.

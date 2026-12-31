@@ -7,6 +7,44 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+### Added
+
+- **Accepted-create receipts with absence attribution (feature 032).** A create the
+  tracker ACCEPTS is now receipted durably **before** the run may claim
+  `confirmed-created` ("no record, no claim"), and the run reads the accepted id back
+  immediately (≤ 1 targeted read per receipt; a later run's pre-apply pass re-reads
+  only unresolved receipts). Three honest outcomes: `present` (closed — an
+  absent ⇒ present turn records the informational `create-delayed-visibility`
+  marker), `absent` (the server accepted the write and the tracker lost it — a
+  LOSS, reported once per run with the full growing attestation trail), and
+  `read-failed` (unknown — `create-unverified`: never counted as loss, never
+  blamed, never degrades). New run-report projection `acceptedCreateLosses`
+  (amendment A-032-1; ABSENT, never empty, on untouched runs) pairs BOTH evidence
+  halves; CI gains condition (f) `accepted-create-loss` counting the loss entries plus
+  receipted duplicate carriers (default on, threshold 0; see the carrier-attribution
+  amendment below). A run that cannot write its receipt leaves the
+  intent `indeterminate` UNCLASSIFIED — permanent containment; a receipted accepted
+  create is NEVER re-created or re-dispatched, even when the tracker lost the
+  issue. Losses degrade through the existing exit 9 — **no new exit code**. The
+  durable ledger lives at `receipts/<intentId>.json` and its rows are never
+  deleted. Details: [docs/engine.md](docs/engine.md),
+  [docs/ci-enforcement.md](docs/ci-enforcement.md), and
+  [docs/contract-amendments.md](docs/contract-amendments.md) (A-032-1).
+
+- **Carrier attribution (feature 032 amendment, A-032-2).** When the dispatch gate
+  observes a canonical title carried by ≥2 issues, EVERY carrier the containment
+  snapshot persists is now attributed: `receipted: true` ⇔ the carrier's durable
+  `issueId` matches an accepted-create receipt of the CURRENT run — this run created
+  it, so duplicate-storm responsibility lies with the dispatch path — and `false`
+  ⇒ the carrier is external or predates this run: reported with its identifier and
+  observed title, **never repaired and never touched**. Attribution is derived at
+  observation time and frozen into the snapshot; pre-amendment snapshots stay
+  byte-identical. Such runs gain the optional `duplicateCarriers` breakdown on
+  `acceptedCreateLosses`; CI condition (f) consumes its `receiptedCount` additively
+  (unreceipted duplicates are an environment-condition signal, never a gating
+  input), and the run verdict is untouched. Details:
+  [docs/contract-amendments.md](docs/contract-amendments.md) (A-032-2).
+
 ### Support policy
 
 - **Runtime floor: Node.js 20 → 22 (feature 033).** `engines.node` is now
@@ -18,7 +56,8 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
   release rehearsal mirrors the publisher runtime. Per
   [docs/versioning.md](docs/versioning.md#runtime-support-policy), raising the
   floor is not a breaking change for consumers on supported runtimes. This is
-  a support-policy change, not a release: no version bump accompanies it.
+  a support-policy change riding a patch release: it carries no feature or fix
+  of its own.
 
 ## [0.14.0] - 2026-12-29
 

@@ -42,13 +42,13 @@ async function withCorpus<T>(fn: (dir: string) => Promise<T>): Promise<T> {
   }
 }
 
-const PASS_RE = /^task-linear-sync enforcement passed \(unmapped-high-confidence: \d+, unresolved-conflict-block: \d+, spec-drift: \d+, contained-zero-carrier: \d+, contained-multi-carrier: \d+\)$/;
+const PASS_RE = /^task-linear-sync enforcement passed \(unmapped-high-confidence: \d+, unresolved-conflict-block: \d+, spec-drift: \d+, contained-zero-carrier: \d+, contained-multi-carrier: \d+, accepted-create-loss: \d+\)$/;
 const FAIL_RE = /^task-linear-sync enforcement failed — /;
 const WARNING = "task-linear-sync enforcement warning: unresolved-conflict-block protection skipped — branch context unresolved";
 
 test("defaults fail EXACTLY the violating fixtures and pass all clean ones (0 FN / 0 FP)", async () => {
   await withCorpus(async (dir) => {
-    const expectations: Record<string, { status: "pass" | "fail"; a: number; b: number; c: number; d?: number }> = {
+    const expectations: Record<string, { status: "pass" | "fail"; a: number; b: number; c: number; d?: number; f?: number }> = {
       "clean.json": { status: "pass", a: 0, b: 0, c: 0 },
       "violates-all-three.json": { status: "fail", a: 1, b: 2, c: 3 },
       "conflict-blocks.json": { status: "pass", a: 0, b: 2, c: 0 },
@@ -58,6 +58,8 @@ test("defaults fail EXACTLY the violating fixtures and pass all clean ones (0 FN
       "unmatched-not-high.json": { status: "pass", a: 0, b: 0, c: 0 },
       // 029 T012: condition (d) — contained zero-carrier rows gate by default.
       "contained-zero-carrier.json": { status: "fail", a: 0, b: 0, c: 0, d: 1 },
+      // 032 T017-lineage: condition (f) — accepted-create loss rows gate by default.
+      "accepted-create-loss.json": { status: "fail", a: 0, b: 0, c: 0, f: 1 },
     };
     for (const [name, exp] of Object.entries(expectations)) {
       const path = copyFixtureReport(name, dir);
@@ -72,6 +74,7 @@ test("defaults fail EXACTLY the violating fixtures and pass all clean ones (0 FN
           specDrift: exp.c,
           containedZeroCarrier: (exp as { d?: number }).d ?? 0,
           containedMultiCarrier: 0,
+          acceptedCreateLoss: (exp as { f?: number }).f ?? 0,
         },
         name,
       );
@@ -154,7 +157,7 @@ test("all toggles off: pass despite full-signal fixture, counts still reported",
       deps(),
     );
     assert.equal(outcome.status, "pass");
-    assert.deepEqual(outcome.evaluation.counts, { unmappedHighConfidence: 1, unresolvedConflictBlocks: 2, specDrift: 3, containedZeroCarrier: 0, containedMultiCarrier: 0 });
+    assert.deepEqual(outcome.evaluation.counts, { unmappedHighConfidence: 1, unresolvedConflictBlocks: 2, specDrift: 3, containedZeroCarrier: 0, containedMultiCarrier: 0, acceptedCreateLoss: 0 });
     assert.deepEqual(outcome.evaluation.triggered, []);
   });
 });

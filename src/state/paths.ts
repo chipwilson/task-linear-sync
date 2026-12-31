@@ -37,6 +37,8 @@ export interface StateStorePaths {
   readonly manifests: string;
   /** intents/<intentId>.json */
   readonly intents: string;
+  /** receipts/<intentId>.json (032 — accepted-create receipts; same lifecycle posture as intents) */
+  readonly receipts: string;
   /** reports/<runId>/{report.json,report.md} */
   readonly reports: string;
   /** last-run.json */
@@ -148,6 +150,7 @@ export function createStateStore(options: StateStoreOptions): StateStore {
       plans: p("plans"),
       manifests: p("manifests"),
       intents: p("intents"),
+      receipts: p("receipts"),
       reports: p("reports"),
       lastRun: p("last-run.json"),
       queue: p("pending-job.json"),

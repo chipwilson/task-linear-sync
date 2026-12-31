@@ -14,15 +14,18 @@ export type ConditionId =
   | "spec-drift"
   | "contained-zero-carrier"
   /** 030 T038 (C18.3) — joins the stable order AFTER (d). */
-  | "contained-multi-carrier";
+  | "contained-multi-carrier"
+  /** 032 T015 (C4.1) — joins the stable order AFTER (e); environment-integrity class. */
+  | "accepted-create-loss";
 
-/** Stable display/output order (a)(b)(c)(d)(e) — the summary joins in this order. */
+/** Stable display/output order (a)(b)(c)(d)(e)(f) — the summary joins in this order. */
 export const CONDITION_IDS: readonly ConditionId[] = [
   "unmapped-high-confidence",
   "unresolved-conflict-block",
   "spec-drift",
   "contained-zero-carrier",
   "contained-multi-carrier",
+  "accepted-create-loss",
 ];
 
 export interface ConditionCounts {
@@ -33,6 +36,11 @@ export interface ConditionCounts {
   readonly containedZeroCarrier: number;
   /** 030 C18.3.1 — `containments.byClass["multi-carrier"]` (absent projection ⇒ 0). */
   readonly containedMultiCarrier: number;
+  /**
+   * 032 C4.1 — `acceptedCreateLosses.count` (accepted-then-absent loss entries ONLY;
+   * absent projection ⇒ 0; `unverifiedCount` is NEVER counted — unknown ≠ loss).
+   */
+  readonly acceptedCreateLoss: number;
 }
 
 export interface TriggeredCondition {
@@ -60,6 +68,8 @@ export type ConditionSettings = Pick<
   | "containedThreshold"
   | "failOnContainedMulti"
   | "containedMultiThreshold"
+  | "failOnAcceptedCreateLoss"
+  | "acceptedCreateLossThreshold"
   | "protectedBranches"
   | "targetBranch"
 >;
@@ -101,6 +111,7 @@ export function evaluateConditions(
     specDrift,
     containedZeroCarrier: report.containedZeroCarrier ?? 0,
     containedMultiCarrier: report.containedMultiCarrier ?? 0,
+    acceptedCreateLoss: report.acceptedCreateLoss ?? 0,
   };
 
   // R6 classification: possible only with a known target AND a non-empty protected set.
@@ -131,6 +142,14 @@ export function evaluateConditions(
   // settings object without the (e) keys keeps 029's default posture (gated).
   if ((settings.failOnContainedMulti ?? true) && counts.containedMultiCarrier > (settings.containedMultiThreshold ?? 0)) {
     triggered.push({ condition: "contained-multi-carrier", count: counts.containedMultiCarrier });
+  }
+  // (f) 032 C4.1 — ENVIRONMENT-INTEGRITY class: a tracker that drops accepted writes
+  // fails here instead of masquerading as a sync-behavior condition. Counted ALWAYS,
+  // triggered enabled-only; source is EXCLUSIVELY `acceptedCreateLosses.count` (loss
+  // pairings — `unverifiedCount` and delayed-visibility records never fire (f)); a
+  // settings object without the (f) keys keeps the default-on posture (?? true / ?? 0).
+  if ((settings.failOnAcceptedCreateLoss ?? true) && counts.acceptedCreateLoss > (settings.acceptedCreateLossThreshold ?? 0)) {
+    triggered.push({ condition: "accepted-create-loss", count: counts.acceptedCreateLoss });
   }
 
   return { counts, triggered, protectionSkipped };

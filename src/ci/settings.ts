@@ -35,6 +35,12 @@ export interface EnforcementSettings {
   readonly failOnContainedMulti?: boolean;
   /** 030 T038 (C18.3.2) — condition (e) strict-exceed threshold; default 0. */
   readonly containedMultiThreshold?: number;
+  /** 032 T016 (C4.1) — condition (f) toggle; default TRUE (omission gates exactly like
+   *  (d)/(e)). OPTIONAL on the type so pre-032 settings consumers keep compiling;
+   *  {@link resolveSettings} always fills it. */
+  readonly failOnAcceptedCreateLoss?: boolean;
+  /** 032 T016 (C4.1) — condition (f) strict-exceed threshold; default 0. */
+  readonly acceptedCreateLossThreshold?: number;
   readonly protectedBranches: readonly string[];
   readonly targetBranch: string | null;
 }
@@ -61,6 +67,8 @@ const ENV_BY_FLAG: Readonly<Record<string, string>> = {
   "contained-threshold": "TLS_CI_CONTAINED_THRESHOLD",
   "fail-on-contained-multi": "TLS_CI_FAIL_ON_CONTAINED_MULTI",
   "contained-multi-threshold": "TLS_CI_CONTAINED_MULTI_THRESHOLD",
+  "fail-on-accepted-create-loss": "TLS_CI_FAIL_ON_ACCEPTED_CREATE_LOSS",
+  "accepted-create-loss-threshold": "TLS_CI_ACCEPTED_CREATE_LOSS_THRESHOLD",
   "protected-branches": "TLS_CI_PROTECTED_BRANCHES",
   branch: "TLS_CI_BRANCH",
 };
@@ -217,6 +225,10 @@ export function resolveSettings(input: RawSettingsInput = {}): EnforcementSettin
   // gates), strict-exceed threshold default 0, standard flags > env > defaults merge.
   const failOnContainedMulti = parseBool(problems, flags, env, "fail-on-contained-multi", true);
   const containedMultiThreshold = parseIntGE0(problems, flags, env, "contained-multi-threshold", 0);
+  // 032 T016 (C4.1): condition (f) mirrors (d)/(e)'s posture — DEFAULT TRUE (omission
+  // gates), strict-exceed threshold default 0, standard flags > env > defaults merge.
+  const failOnAcceptedCreateLoss = parseBool(problems, flags, env, "fail-on-accepted-create-loss", true);
+  const acceptedCreateLossThreshold = parseIntGE0(problems, flags, env, "accepted-create-loss-threshold", 0);
   const protectedBranches = resolveProtectedBranches(flags, env);
   const targetBranch = resolveTargetBranch(flags, env);
 
@@ -242,6 +254,8 @@ export function resolveSettings(input: RawSettingsInput = {}): EnforcementSettin
     containedThreshold,
     failOnContainedMulti,
     containedMultiThreshold,
+    failOnAcceptedCreateLoss,
+    acceptedCreateLossThreshold,
     protectedBranches,
     targetBranch,
   };

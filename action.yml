@@ -48,6 +48,12 @@ inputs:
   contained-multi-threshold:
     description: "Condition (e) threshold (count exceeds to trigger)."
     default: "0"
+  fail-on-accepted-create-loss:
+    description: "Condition (f): fail when tracker-accepted creates later proven absent (acceptedCreateLosses.count) EXCEED accepted-create-loss-threshold — an ENVIRONMENT-INTEGRITY signal, not a sync-behavior one. Explicit 'false' opts out."
+    default: "true"
+  accepted-create-loss-threshold:
+    description: "Condition (f) threshold (count exceeds to trigger)."
+    default: "0"
   protected-branches:
     description: "CSV protected branch set for condition (b). Empty ⇒ GITHUB_BASE_REF fallback."
     default: ""
@@ -108,6 +114,8 @@ runs:
         IN_CONTAINED_THRESHOLD: ${{ inputs.contained-threshold }}
         IN_FAIL_ON_CONTAINED_MULTI: ${{ inputs.fail-on-contained-multi }}
         IN_CONTAINED_MULTI_THRESHOLD: ${{ inputs.contained-multi-threshold }}
+        IN_FAIL_ON_ACCEPTED_CREATE_LOSS: ${{ inputs.fail-on-accepted-create-loss }}
+        IN_ACCEPTED_CREATE_LOSS_THRESHOLD: ${{ inputs.accepted-create-loss-threshold }}
         IN_PROTECTED_BRANCHES: ${{ inputs.protected-branches }}
         IN_BRANCH: ${{ inputs.branch }}
       run: |
@@ -126,6 +134,8 @@ runs:
         [ "$IN_CONTAINED_THRESHOLD" = "0" ] || args+=(--contained-threshold "$IN_CONTAINED_THRESHOLD")
         [ "$IN_FAIL_ON_CONTAINED_MULTI" = "true" ] || args+=(--fail-on-contained-multi "$IN_FAIL_ON_CONTAINED_MULTI")
         [ "$IN_CONTAINED_MULTI_THRESHOLD" = "0" ] || args+=(--contained-multi-threshold "$IN_CONTAINED_MULTI_THRESHOLD")
+        [ "$IN_FAIL_ON_ACCEPTED_CREATE_LOSS" = "true" ] || args+=(--fail-on-accepted-create-loss "$IN_FAIL_ON_ACCEPTED_CREATE_LOSS")
+        [ "$IN_ACCEPTED_CREATE_LOSS_THRESHOLD" = "0" ] || args+=(--accepted-create-loss-threshold "$IN_ACCEPTED_CREATE_LOSS_THRESHOLD")
         [ "$IN_PROTECTED_BRANCHES" = "" ] || args+=(--protected-branches "$IN_PROTECTED_BRANCHES")
         [ "$IN_BRANCH" = "" ] || args+=(--branch "$IN_BRANCH")
         node "$ACTION_ROOT/dist/ci/main.js" "${args[@]}"

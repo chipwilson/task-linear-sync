@@ -1,0 +1,81 @@
+{
+  "$comment": "Schema authority: tests/helpers/engine-harness.ts header docblock. Placeholders only (Principle III).",
+  "name": "receipt-write-failure",
+  "clock": "2026-01-01T00:00:00.000Z",
+  "teams": [
+    {
+      "key": "TEAM-A",
+      "id": "ac000000-0000-4000-8000-000000000101",
+      "projects": [
+        {
+          "id": "proj-alpha",
+          "name": "Project Alpha"
+        }
+      ],
+      "workflowStates": [
+        {
+          "id": "ac000000-0000-4000-8000-000000000201",
+          "name": "Backlog",
+          "type": "backlog"
+        },
+        {
+          "id": "ac000000-0000-4000-8000-000000000202",
+          "name": "Todo",
+          "type": "todo"
+        },
+        {
+          "id": "ac000000-0000-4000-8000-000000000203",
+          "name": "Done",
+          "type": "completed"
+        },
+        {
+          "id": "ac000000-0000-4000-8000-000000000204",
+          "name": "In Progress",
+          "type": "started"
+        },
+        {
+          "id": "ac000000-0000-4000-8000-000000000205",
+          "name": "Canceled",
+          "type": "canceled"
+        }
+      ]
+    }
+  ],
+  "issues": [],
+  "config": {
+    "teams": {
+      "TEAM-A": {
+        "projects": [
+          "proj-alpha"
+        ],
+        "workflowStates": {
+          "backlog": "Backlog",
+          "todo": "Todo",
+          "done": "Done",
+          "completedTypes": [
+            "completed"
+          ],
+          "ignoredTypes": [
+            "canceled",
+            "duplicate"
+          ]
+        }
+      }
+    },
+    "projectByPath": [
+      {
+        "prefix": "specs/sync-demo",
+        "teamKey": "TEAM-A",
+        "project": "proj-alpha"
+      }
+    ],
+    "defaultTeamKey": "TEAM-A",
+    "defaultProject": "proj-alpha",
+    "confirmationKey": "ACME",
+    "descriptionNormalizationProfile": "default",
+    "maxTaskIssueDepth": 64
+  },
+  "metadata": {
+    "scenario": "Create accepted, but the receipts/ writer throws (test wraps the StateStore's writeJson for receipts/ keys). 'No record, no claim': the intent ends indeterminate UNCLASSIFIED (no ambiguityClass, no resolution), the cell reports failed with the 'outcome indeterminate' discriminator, nothing lands, and three further runs dispatch ZERO creates for the task (permanent containment, research R4) (032 US1 AC1, FR-002)."
+  }
+}

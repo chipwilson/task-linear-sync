@@ -927,3 +927,71 @@ Per explicit direction (spec Clarifications 2026-12-29) every amendment below ca
   `tests/integration/report-duplicate-census.test.ts`,
   `tests/contract/engine-plan-report-schema.test.ts` · migration: nothing to migrate —
   additive report surface, pre-031 readers round-trip
+
+- 2026-12-30 · **A-032-1** — `acceptedCreateLosses` report projection + `receipts/`
+  ledger (amends the 002 plan-report + run-state contracts;
+  `specs/032-accepted-create-receipts/contracts/`) · `report.json` gains the top-level
+  `acceptedCreateLosses` projection — APPLY RUNS ONLY, present iff the run observed
+  ≥1 accepted-then-absent pairing OR ≥1 unverified receipt, ABSENT (never empty)
+  otherwise (untouched scenarios byte-identical, FR-015) · each entry pairs BOTH
+  evidence halves: the durable acceptance receipt (`issueId`/`issueKey` honest-optional,
+  `acceptedAt`, `stepIndex`, `attempt`) and every absence attestation
+  (`attestedAbsentAt`, oldest first, `minItems: 1`) — the ONLY surface permitted to
+  attribute loss to the server (FR-016) · `count` = loss entries and is EXACTLY what CI
+  condition (f) `accepted-create-loss` counts (`fail-on-accepted-create-loss` default
+  `true`, threshold `0`, strict-exceed); `unverifiedCount` is the honest unknown —
+  never a loss, never a (f) input, never degrades the verdict · no new exit code: a
+  loss degrades through the existing `RUN_DEGRADED` (9) mapping · state layout gains
+  `receipts/<intentId>.json` (commit-gated acceptance rows written BEFORE
+  `confirmed-created` — "no record, no claim"; append-only attestations with
+  replay-stable `idempotencyKey`; rows NEVER deleted, permanent retention) · a receipt
+  that cannot be written leaves the intent `indeterminate` UNCLASSIFIED (permanent
+  containment, never re-dispatched) and a receipted `confirmed-created` task is never
+  re-created even when the tracker lost the issue (FR-004) · artifacts:
+  `src/domain/run-records.ts`, `src/state/{paths,receipts}.ts`,
+  `src/engine/{apply,report}.ts`, `src/ci/{evaluate,settings,main,report-input,summary}.ts`,
+  `action.yml`, `specs/002-core-domain-contracts/contracts/plan-report.schema.json` ·
+  gate: `tests/unit/state-receipts.test.ts`,
+  `tests/unit/create-receipt-commit-gate.test.ts`,
+  `tests/integration/accepted-create-loss.test.ts`,
+  `tests/integration/{delayed-visibility,persistent-absent-repeat,read-outage-readback,interrupted-receipt-recovery}.test.ts`,
+  `tests/unit/{ci-accepted-create-loss-condition,lane-state-dispatch-answer,state-receipts-redaction,engine-report-accepted-losses}.test.ts`,
+  `tests/contract/report-032-additivity.test.ts` · snapshot:
+  `tests/contract/snapshots/frozen-surface.json` regenerated — four genuinely new
+  `domain/run-records` names (`CreateReceipt`, `ReceiptAttestation`, `ReceiptOutcome`,
+  `UNRESOLVED_RECEIPT_OUTCOMES`) · migration: none — pre-032 states have no ledger and
+  pre-032 report readers round-trip the absent key
+
+- 2026-12-30 · **A-032-2** — carrier attribution: `duplicateCarriers` breakdown on the
+  `acceptedCreateLosses` projection + `receipted` on persisted carrier entries (amends
+  the 002 plan-report contract;
+  `specs/032-accepted-create-receipts/contracts/run-report-accepted-create-losses.md`
+  C3.7 + `contracts/ci-condition-accepted-create-loss.md` C4.5) · EVERY carrier entry a
+  multi-carrier containment snapshot persists gains the derived `receipted` boolean —
+  `true` ⇔ the carrier's durable `issueId` matches an accepted-create receipt of the
+  CURRENT run (this run created it — duplicate-storm responsibility with the dispatch
+  path), `false` ⇒ external or predates this run (reported as such, never repaired,
+  never touched; missing `issueId` ⇒ false, the honest default) · attribution is derived
+  AT OBSERVATION TIME and frozen into snapshots written then — later runs never
+  re-derive, pre-amendment snapshots stay byte-identical (era marker, never
+  retro-filled) · `acceptedCreateLosses` gains optional `duplicateCarriers`
+  (`{count, receiptedCount, entries[{taskUuid, carriers[…{issueId?, issueKey, title,
+  receipted}]}]}`) — present iff THIS run's dispatch-gate carrier-uniqueness check
+  observed ≥1 multi-carrier identity; a breakdown-only projection (`count: 0`,
+  `unverifiedCount: 0`, `entries: []`) is legal; the unreceipted count is derived
+  (`count − receiptedCount`), never stored · CI condition (f) now counts
+  `count + duplicateCarriers.receiptedCount` (receipted duplicates gate; unreceipted
+  carriers are an environment-condition signal, never a gating input; pre-amendment
+  artifacts contribute 0) · the breakdown is NOT a degradation source — the existing
+  030 containment already degrades the run honestly, the verdict is untouched · zero
+  new tracker requests, zero new exit codes · artifacts:
+  `src/domain/run-records.ts` (`ContainmentCarrier.receipted`),
+  `src/engine/{apply,report}.ts`, `src/ci/report-input.ts`,
+  `specs/002-core-domain-contracts/contracts/plan-report.schema.json` · gate:
+  `tests/integration/carrier-attribution.test.ts`,
+  `tests/unit/{ci-accepted-create-loss-condition,engine-report-accepted-losses}.test.ts`,
+  `tests/contract/report-schema.test.ts`,
+  `tests/e2e/ci-enforcement-action.test.ts` · snapshot:
+  `tests/contract/snapshots/frozen-surface.json` UNCHANGED — the amendment rides the
+  A-032-1 registered names (no new frozen-surface exports) · migration: none —
+  pre-amendment snapshots and report readers round-trip the absent fields

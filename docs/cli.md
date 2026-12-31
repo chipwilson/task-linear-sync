@@ -104,8 +104,10 @@ The frozen gate trio: `--plan` (a stored `planId` — Plan_Reference), `--apply`
 On success prints the applied `runId` and report paths; refusals exit 4 naming the
 frozen gate code (`CONFIRMATION_KEY_MISMATCH`, `PLAN_REFERENCE_UNKNOWN`,
 `LOW_CONFIDENCE_NOT_ACCEPTED`, …) with zero mutations. A completed run that did not
-fully converge — a failed or indeterminate create, or a planned channel the apply pass
-could not write — prints the same counters and report paths, then exits 9
+fully converge — a failed or indeterminate create, a planned channel the apply pass
+could not write, or a create the tracker accepted and later proved absent (feature 032
+`acceptedCreateLosses` — permanent, never re-dispatched) — prints the same counters and
+report paths, then exits 9
 (`RUN_DEGRADED`): the run report's `Degradations` section names every finding
 (feature 025; safe to re-run once the cause is addressed — pre-dispatch failures
 replay, genuine indeterminates keep their containment). A bootstrap apply
@@ -193,7 +195,7 @@ These five route through the `QueueSurface` seam, not the engine:
 | 6 | `LOCK_HELD` | another sync holds the lock — reported, never waited on or stolen |
 | 7 | `SURFACE_UNAVAILABLE` | queue command while `task-linear-sync/queue` (010) is absent |
 | 8 | `CHECK_FINDINGS` | `check` only: findings present in the report |
-| 9 | `RUN_DEGRADED` | applying run COMPLETED but ≥1 degradation: failed/indeterminate creates or a planned, not-applied channel — the report's `Degradations` section names them; safe to re-run (025). Feature 027: re-running is how an indeterminate create HEALS — a later run adopts a discovered carrier or grants the ONE evidence-guarded re-dispatch (exit 0 once healed); permanently-contained lanes keep exiting 9 honestly every run. Feature 028: a deterministically re-ambiguating create stays exit 9 — NO new code — but the finding is now actionable: `reAmbiguous`/`reAmbiguityCount`/`ambiguityClass`/`intentId`/`attemptCount`/`terminal` attributes ride the entry and the cause appends "reproducible — observed N times"; the frozen row never re-probes or re-dispatches, so re-running remains safe forever |
+| 9 | `RUN_DEGRADED` | applying run COMPLETED but ≥1 degradation: failed/indeterminate creates or a planned, not-applied channel — the report's `Degradations` section names them; safe to re-run (025). Feature 027: re-running is how an indeterminate create HEALS — a later run adopts a discovered carrier or grants the ONE evidence-guarded re-dispatch (exit 0 once healed); permanently-contained lanes keep exiting 9 honestly every run. Feature 028: a deterministically re-ambiguating create stays exit 9 — NO new code — but the finding is now actionable: `reAmbiguous`/`reAmbiguityCount`/`ambiguityClass`/`intentId`/`attemptCount`/`terminal` attributes ride the entry and the cause appends "reproducible — observed N times"; the frozen row never re-probes or re-dispatches, so re-running remains safe forever. Feature 032: a create the tracker ACCEPTED and later proves absent (`acceptedCreateLosses`, report section `## Accepted-Create Losses`) also exits 9 — the same code; the receipted loss is permanent (never re-created, never re-dispatched), so the exit repeats honestly every run until the tracker is repaired; unverified receipts (read outage) alone never produce 9 |
 
 No code outside this table is ever returned.
 

@@ -200,6 +200,36 @@ before the next mutation — applied steps stay rollback-able; no automatic roll
 `"refused"` (gates). Either way `reportPaths` names the run's report pair and
 `last-run.json` carries the outcome marker.
 
+Feature 032 widens `degraded` exactly once: a run that receipts an accepted create the
+tracker later proves ABSENT reports `acceptedCreateLosses` (schema amendment A-032-1,
+`specs/032-accepted-create-receipts/contracts/run-report-accepted-create-losses.md`) and
+exits 9 through the SAME mapping — there is no new exit code. The commit path never
+claims what it cannot record ("no record, no claim"): an accepted create response is
+written to `receipts/<intentId>.json` BEFORE the intent may reach `confirmed-created`,
+and a receipt the run cannot write leaves the intent `indeterminate` UNCLASSIFIED
+(permanent containment, never re-dispatched). After the mutation pass the run reads
+back its receipts (≤ 1 `getIssue` each; view ⇒ `present`, null ⇒ authoritative
+`absent`, throw ⇒ `read-failed` — never absence); a later run's PRE-APPLY pass re-reads
+unresolved receipts only (≤ 1 each), closing them with the informational
+`create-delayed-visibility` marker on an absent ⇒ present turn. A loss entry REQUIRES
+both halves (durable receipt + successful absence read); unknowns (`create-unverified`)
+blame nobody and never degrade. The projection is ABSENT — never empty — on runs with
+zero loss and zero unknowns, so untouched reports stay byte-identical (FR-015).
+
+The 032 amendment (A-032-2, same contracts C3.7/C4.5) attributes multi-carrier
+observations: every carrier entry a containment snapshot persists gains the derived
+`receipted` boolean — `true` ⇔ the carrier's durable `issueId` matches an accepted-create
+receipt of the CURRENT run (this run created it: duplicate-storm responsibility with the
+dispatch path), `false` ⇒ external or predates this run (reported with its identifier and
+observed title, never repaired, never touched). Attribution is derived at observation
+time and frozen into the snapshot; later runs never re-derive, and pre-amendment snapshots
+stay byte-identical. Such a run's `acceptedCreateLosses` projection gains the optional
+`duplicateCarriers` breakdown (`{count, receiptedCount, entries[]}`, present iff this
+run's dispatch gate observed ≥1 multi-carrier identity — a breakdown-only projection is
+legal). CI condition (f) counts `count + duplicateCarriers.receiptedCount`; unreceipted
+duplicates are an environment-condition signal, never a gating input. The breakdown never
+degrades the verdict — the existing containment already does that honestly.
+
 ### Conflict resolution matrix (defaults, FR-004)
 
 | Conflict type | bootstrap mode | sync mode | Effect of the sync-mode action |
@@ -250,6 +280,7 @@ planned `render-file` operations):
 | audit manifest | `manifests/<runId>.json` | frozen 002 shape, AES-256-GCM sealed envelope, expiry per `config.manifestExpiryDays` |
 | step journal | `runs/<runId>/journal.json` | 008-local sealed envelope carrying the per-step before/after snapshots the frozen manifest shape cannot (research R9 — documented amendment candidate) |
 | create intents | `intents/<intentId>.json` | intent-before-attempt; terminal `indeterminate` never blindly replayed; feature-027 rows carry `ambiguityClass`/`resolution`/`guard` + an append-only `transitions` trail (absent ⇒ pre-027 legacy posture); feature-028 rows carry `reAmbiguous`/`reAmbiguityCount`/`reAmbiguity` (link to the original) + an append-only re-ambiguity `trail` of `AlternateChannelAttempt`-annotated observations, with terminal `contained-reambiguated` never re-probed or reopened (absent ⇒ pre-028 posture); feature-029 first-containments carry the additive `containment` evidence block — its PRESENCE is the post-029 era marker (no timestamp or version field is consulted) — plus an append-only `trail` vocabulary of `release-recorded`/`release-consumed`/`uncontained`/`retry-cycle-landed`/`retry-cycle-recontained`/`reclassified-zero-carrier` entries (release pairing is durable: pending ⇔ a recorded key with no consumed pair); feature-030 adds structured `carriers` (`{ issueKey, title }[]`) to multi-carrier containment evidence and to `retry-cycle-recontained` snapshots — the newest snapshot governs reporting and the un-containment decision, and legacy count-in-prose rows are never retro-filled (absence is era + evidence honesty, C17.1.3); un-containment moves post-029 zero-carrier rows and, since 030, evidence-bearing multi-carrier rows and rows reclassified to zero-carrier (release-only), always via a same-run trigger proof (029 C12, 030 C17) |
+| create receipts | `receipts/<intentId>.json` | feature 032 — the accepted-create ledger: one row per ACCEPTED create response (accepted id/identifier, server timestamp, local dispatch bracket, batch/attempt, target), written durably BEFORE the intent may claim `confirmed-created`; attestations append-only with replay-stable `idempotencyKey` (`intentId|runId|trigger`, at most once per row) and 1-based `seq`; latest outcome ∈ `present`/`absent`/`read-failed`/`unobserved` drives the pre-apply re-read set; rows are NEVER deleted (permanent retention, research R2) |
 | outcome marker | `last-run.json` | `runId` + `outcome` (`completed`/`failed`/`aborted`) + report paths |
 
 ## Who consumes the engine (009 / 010 / 012)

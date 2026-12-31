@@ -81,6 +81,16 @@ import {
   updateCreateIntentStatus,
   writeCreateIntentBeforeAttempt,
 } from "../state/intent.js";
+import {
+  appendReceiptAttestation,
+  latestReceiptOutcome,
+  listAllReceipts,
+  readReceipt,
+  receiptIsTargetable,
+  unresolvedReceipts,
+  writeCreateReceipt,
+} from "../state/receipts.js";
+import type { CreateReceipt } from "../state/receipts.js";
 import type { StateStore } from "../state/paths.js";
 import type {
   ApplyResult,
@@ -173,6 +183,9 @@ import {
   buildPlanReportJson,
   renderPlanReportMarkdown,
   writeRunReportWithMarker,
+  type AcceptedCreateLossEntry,
+  type AcceptedCreateLosses,
+  type DuplicateCarriers,
   type PlanReportAssertion,
   type ReconciliationEntry,
   type RunDegradations,
@@ -293,6 +306,24 @@ interface RunContext {
    * run; never persisted; zero cross-run coupling (Principle IV).
    */
   gate: CarrierGateRunState<IssueView>;
+  /**
+   * 032 C2.1 — receipt rows WRITTEN by this run's create commit path, in dispatch order.
+   * The post-apply read-back pass targets exactly these ids (≤ 1 `getIssue` each). Never
+   * persisted as a run structure — the durable copy is the receipt ledger itself.
+   */
+  receiptsWritten: CreateReceipt[];
+  /**
+   * 032 amendment (C3.7, research R13) — identities this run's dispatch-gate
+   * carrier-uniqueness check observed multi-carrier, with each carrier's attribution
+   * derived AT OBSERVATION time (R12) and mirrored by the persisted snapshot. Drives the
+   * `duplicateCarriers` breakdown on the run report; empty on every untouched lane.
+   */
+  duplicateCarrierObservations: Array<{ taskUuid: string; carriers: ContainmentCarrier[] }>;
+  /**
+   * 032 data-model §1 — taskUuid → position in this run's mutation emission order, the
+   * receipt's `stepIndex` (batch position). Never persisted as a run structure.
+   */
+  readonly emissionIndexOf: Map<string, number>;
 }
 
 /**
@@ -412,6 +443,15 @@ async function runUnderLock(
     ]);
   }
 
+  // 032 (contracts/receipt-readback-resolution.md C2.3) — BEFORE doing any work (after
+  // the gates, the lock, and the stability re-check; before deriveFlows and any
+  // mutation): re-read receipts previously marked absent, unread, or read-failed.
+  // Presence CLOSES the receipt (appending the informational `create-delayed-visibility`
+  // observation when it was previously absent); continued absence records a FRESH
+  // attestation (the finding repeats at report time); a failed read is `create-unverified`
+  // — observations only, zero mutations, zero claims (research R8).
+  await rereadUnresolvedReceipts(deps, runId, screener);
+
   // Re-derive the task side exactly like the plan build (discover → parse → route →
   // mirror → title → match), joined by taskUuid to the frozen plan entries.
   const derived = await deriveFlows(deps, plan);
@@ -455,6 +495,11 @@ async function runUnderLock(
   const gate = newCarrierGateRunState<IssueView>();
   gate.observations.push(...derived.gateObservations);
 
+  // 032 data-model §1 — the run's mutation emission order doubles as the receipt
+  // `stepIndex` (batch position): taskUuid → 0-based position in emission order.
+  const orderedTasks = emissionOrder(derived.flows.map((f) => f.task));
+  const emissionIndexOf = new Map(orderedTasks.map((t, i) => [t.stableUuid, i]));
+
   const context: RunContext = {
     deps,
     options,
@@ -484,11 +529,14 @@ async function runUnderLock(
     containedSightings: new Map(),
     retryCycles: new Map(),
     gate,
+    receiptsWritten: [],
+    duplicateCarrierObservations: [],
+    emissionIndexOf,
   };
   const ledger = buildLedger(planned.ops);
 
   // ── (5) Mutations in emission order (parents before children; stable working order). ─
-  for (const task of emissionOrder(derived.flows.map((f) => f.task))) {
+  for (const task of orderedTasks) {
     if (context.aborted) break;
     const flow = context.byUuid.get(task.stableUuid);
     if (flow !== undefined) await applyFlow(context, flow, ledger);
@@ -499,14 +547,46 @@ async function runUnderLock(
     await writeCheckpointStore(deps.state, context.checkpointMap);
   }
 
-  const reportPaths = await writeRunReport(context);
+  // ── (6b) 032 C2.1 — targeted read-back of EXACTLY this run's receipts, after the
+  // mutation pass and before the report: one `getIssue` per receipted id, resolving
+  // PRESENT / AUTHORITATIVE ABSENCE / READ FAILED from the null-vs-throw tri-state.
+  // Zero mutations; an aborted run reads nothing (its receipts stay `unobserved` and a
+  // later run's pre-apply pass resolves them — C2.3.3). ────────────────────────────────
+  if (!context.aborted) {
+    await readBackRunReceipts(context);
+  }
+  // 032 C3 — the projection is derived from the durable ledger at report time (the
+  // single source of truth, the `collectRunContainments` posture): observations that
+  // carry THIS run's id. ABSENT (not empty) when this run observed neither loss nor
+  // unknown — untouched scenarios stay byte-identical (FR-015).
+  let acceptedCreateLosses = context.aborted
+    ? undefined
+    : await acceptedCreateLossesProjection(deps.state, runId);
+  // 032 amendment (C3.7/R13) — the `duplicateCarriers` breakdown rides the SAME
+  // projection; its presence widens the projection-presence rule (a breakdown-only
+  // projection is legal). The verdict stays untouched by it (C3.7.5) — a multi-carrier
+  // containment already degrades the run honestly (030), and the breakdown adds no count.
+  if (!context.aborted) {
+    const duplicateCarriers = deriveDuplicateCarriers(context);
+    if (duplicateCarriers !== undefined) {
+      acceptedCreateLosses = {
+        ...(acceptedCreateLosses ?? { count: 0, unverifiedCount: 0, entries: [] }),
+        duplicateCarriers,
+      };
+    }
+  }
+
+  const reportPaths = await writeRunReport(context, acceptedCreateLosses);
   // 025 T024 (data-model §4; contracts/run-verdict-and-exit.md C1) — the engine owns the
   // verdict: a completed run with ≥1 finding is `degraded`, never plain `applied`. The
   // aborted lane keeps its shape (C4); `refused` returned earlier at the gates.
+  // 032 R9 — an accepted-then-absent LOSS entry (and only a loss entry) degrades too;
+  // `create-unverified` and delayed-visibility records never do. No new exit code: the
+  // degraded ⇒ RUN_DEGRADED (9) mapping stays the single route (commands/apply.ts).
   const findings = context.aborted ? [] : runDegradationFindings(context);
   return {
     runId,
-    status: context.aborted ? "aborted" : deriveRunVerdict(findings),
+    status: context.aborted ? "aborted" : deriveRunVerdict(findings, acceptedCreateLosses?.count ?? 0),
     gateFailures: [],
     operations: orderedOutcomes(context),
     ...(reportPaths !== null ? { reportPaths } : {}),
@@ -1122,7 +1202,23 @@ async function recordMultiCarrierEvidence(
   observed: readonly ObservedCarrier[],
 ): Promise<void> {
   if (observed.length === 0) return;
-  const evidence = buildContainmentBlock(context, flow, row, "multi-carrier", sortCarriers(observed));
+  // 032 amendment (C3.7, research R12) — carrier attribution derived AT OBSERVATION TIME:
+  // a carrier whose durable `issueId` matches an accepted-create receipt THIS run wrote
+  // (up to this moment) is one this run created — duplicate-storm responsibility with the
+  // dispatch path. Everything else is external/leftover (no `issueId` ⇒ no proof ⇒ false,
+  // honest default). The derived value rides the persisted snapshot (frozen attribution —
+  // later runs never re-derive); carriers are NEVER repaired or touched (C3.2 stays frozen).
+  const receiptedIds = new Set(
+    context.receiptsWritten.flatMap((r) => (r.issueId !== undefined ? [r.issueId] : [])),
+  );
+  const carriers = sortCarriers(observed).map((c) => ({
+    ...c,
+    receipted: c.issueId !== undefined && receiptedIds.has(c.issueId),
+  }));
+  if (carriers.length >= 2) {
+    context.duplicateCarrierObservations.push({ taskUuid: flow.task.stableUuid, carriers });
+  }
+  const evidence = buildContainmentBlock(context, flow, row, "multi-carrier", carriers);
   await recordReAmbiguityObservation(context.deps.state, row.intentId, {
     runId: context.runId,
     observationKind: "multicarrier-terminal-evidence",
@@ -1264,6 +1360,28 @@ async function runCreateFlow(context: RunContext, flow: TaskFlow, ledger: StepLe
 
   const teamKey = flow.routing.teamKey;
   const projectId = createProject(context, flow);
+  // 032 FR-004 (spec US2 AC3) — LOSS NEVER RE-CREATES: when the task's accepted create
+  // is durable BOTH ways (intent `confirmed-created` + receipt row) the create is
+  // permanently spent, even if the tracker has since lost the issue and the cell
+  // re-plans as a create. An honest failed cell rides the run; the loss itself is
+  // attributed through the receipt ledger's read-back pass (C2.3), never by silently
+  // re-dispatching a second carrier. Pre-032 and adoption rows carry NO receipt —
+  // untouched scenarios keep their exact behavior (FR-015).
+  for (const row of intents) {
+    if (row.status !== "confirmed-created") continue;
+    const receipt = await readReceipt(context.deps.state, row.intentId);
+    if (receipt === null) continue;
+    context.outcomes.set(uuid, {
+      taskUuid: uuid,
+      decision: "create",
+      status: "failed",
+      detail: screenText(
+        context.screener,
+        `already created — intent '${row.intentId}' was receipted as accepted (${receipt.issueKey ?? receipt.issueId ?? "id unknown"}) but the tracker no longer shows it; tracked as an accepted-create loss and never re-dispatched (032 FR-004)`,
+      ),
+    });
+    return;
+  }
   // (027) title/description screening moved into `dispatchCreateAttempt` — the same
   // values (026: the PRESENTED title), shared with the guarded re-dispatch path.
 
@@ -1447,6 +1565,7 @@ async function dispatchCreateAttempt(
   ledger: StepLedger,
   stateType: string | undefined,
   bornOfGuardedAttempt: boolean,
+  attempt = 1,
 ): Promise<void> {
   const uuid = flow.task.stableUuid;
 
@@ -1462,8 +1581,12 @@ async function dispatchCreateAttempt(
   claimDispatch(context.gate.claims, gate.key, intent.intentId);
 
   let view: IssueView | null = null;
+  // 032 research R7 — the single dispatch bracketed by injected-clock reads (the local
+  // request/response half of the receipt; the port itself stays untouched).
+  let requestedAt = context.deps.clock.now().toISOString();
   try {
     const parentId = await resolvedParentIssueId(context, flow);
+    requestedAt = context.deps.clock.now().toISOString();
     view = await context.deps.port.createIssue({
       teamKey: intent.targetTeamKey,
       projectId: intent.targetProject,
@@ -1503,6 +1626,49 @@ async function dispatchCreateAttempt(
   }
 
   if (view !== null) {
+    // 032 C1.2 — "no record, no claim": the accepted response is receipted durably
+    // BEFORE the intent may reach `confirmed-created` (the write resolves post-rename).
+    // The response content is recorded exactly as returned — id, key, server timestamp
+    // (never a fabricated createdAt), step/attempt, target — never a re-minted claim.
+    const respondedAt = context.deps.clock.now().toISOString();
+    try {
+      const receipt = await writeCreateReceipt(context.deps.state, {
+        intentId: intent.intentId,
+        runId: context.runId,
+        taskUuid: uuid,
+        planId: context.plan.planId,
+        ...(typeof view.id === "string" && view.id.length > 0 ? { issueId: view.id } : {}),
+        ...(typeof view.key === "string" && view.key.length > 0 ? { issueKey: view.key } : {}),
+        ...(typeof view.updatedAt === "string" && view.updatedAt.length > 0 ? { serverObservedAt: view.updatedAt } : {}),
+        requestedAt,
+        respondedAt,
+        stepIndex: context.emissionIndexOf.get(uuid) ?? 0,
+        attempt,
+        targetTeamKey: intent.targetTeamKey,
+        targetProject: intent.targetProject,
+      });
+      context.receiptsWritten.push(receipt);
+    } catch (error) {
+      // C1.2.3 — the server said yes but the run cannot record it: NO `confirmed-created`,
+      // no landing, no report claim. The intent takes the UNCLASSIFIED permanent-
+      // containment posture (research R4: no class, no resolution — never re-probed,
+      // never re-dispatched; the existing replay guard blocks fresh attempts on
+      // `indeterminate`; the `"outcome indeterminate"` discriminator keeps today's
+      // `create-indeterminate` honesty surface byte-shaped).
+      const detail = screenText(
+        context.screener,
+        `create outcome indeterminate (accepted response could not be receipted: ${error instanceof Error ? error.message : String(error)}) — ` +
+          "no record, no claim (032 FR-002): accepted but unreceiptable — permanent containment, the create is never re-dispatched",
+      );
+      await transitionCreateIntent(
+        context.deps.state,
+        intent.intentId,
+        { status: "indeterminate" },
+        { kind: "contained", cause: detail },
+      );
+      context.outcomes.set(uuid, { taskUuid: uuid, decision: "create", status: "failed", detail });
+      return;
+    }
     await updateCreateIntentStatus(context.deps.state, intent.intentId, "confirmed-created");
     await landIssue(context, flow, view, intent.intentId, ledger, false);
     context.outcomes.set(uuid, { taskUuid: uuid, decision: "create", status: "applied", issueId: view.id });
@@ -2435,7 +2601,7 @@ async function guardedReDispatch(
     spawnedFromIntentId: row.intentId,
     guard: { bornOfGuardedAttempt: true },
   });
-  await dispatchCreateAttempt(context, flow, spawned, ledger, resolution.stateType, true);
+  await dispatchCreateAttempt(context, flow, spawned, ledger, resolution.stateType, true, retryCycleIndex(row) + 2);
 
   // C3 surfacing: a LANDED guarded re-dispatch is a healing the report must show.
   const outcome = context.outcomes.get(uuid);
@@ -3414,7 +3580,143 @@ function desiredIssueDescription(context: RunContext, flow: TaskFlow): string {
 
 // ───────────────────────────────────────────────────────────────── report
 
-async function writeRunReport(context: RunContext): Promise<LastRunMarker["reportPaths"]> {
+// ──────────────────────────── 032 accepted-create receipts (contracts/receipt-readback-resolution.md)
+
+/**
+ * 032 C2.1 — resolve ONE receipt's accepted id through the existing targeted-get read
+ * channel and append the honest tri-state attestation: a returned view ⇒ PRESENT; a
+ * null (the port's `notFoundMeansNull` posture) ⇒ AUTHORITATIVE ABSENCE; a throw ⇒
+ * READ FAILED (never recorded as absence — the `probeCarriers` discipline). ≤ 1 read
+ * per receipt; zero tracker mutations; rate-limit/retry posture comes from the port
+ * layer (the same one every other read pass rides).
+ */
+async function attestReceiptByGet(
+  deps: EngineDependencies,
+  screener: SecurityScreener,
+  receipt: CreateReceipt,
+  runId: string,
+  trigger: "same-run-readback" | "later-run-reread",
+): Promise<void> {
+  // C1.3.2 — no usable accepted id ⇒ nothing to target: the receipt is never read and
+  // never loss; the projection surfaces it as `create-unverified`.
+  if (!receiptIsTargetable(receipt)) return;
+  const previous = latestReceiptOutcome(receipt);
+  try {
+    const found = await deps.port.getIssue(receipt.issueId as string);
+    await appendReceiptAttestation(deps.state, receipt.intentId, {
+      runId,
+      trigger,
+      outcome: found !== null ? "present" : "absent",
+      // C2.2.3 — the informational `create-delayed-visibility` marker rides ONLY the
+      // turn of a PREVIOUSLY-ABSENT receipt into presence (never a fresh verification).
+      ...(found !== null && previous === "absent" ? { delayedVisibility: true as const } : {}),
+    });
+  } catch (error) {
+    await appendReceiptAttestation(deps.state, receipt.intentId, {
+      runId,
+      trigger,
+      outcome: "read-failed",
+      failureDetail: screenText(
+        screener,
+        `targeted read-back failed (${error instanceof Error ? error.message : String(error)})`,
+      ),
+    });
+  }
+}
+
+/** 032 C2.1 — post-apply read-back of EXACTLY this run's receipts (the ids it receipted). */
+async function readBackRunReceipts(context: RunContext): Promise<void> {
+  for (const receipt of context.receiptsWritten) {
+    await attestReceiptByGet(context.deps, context.screener, receipt, context.runId, "same-run-readback");
+  }
+}
+
+/**
+ * 032 C2.3 — pre-apply re-read of unresolved receipts (latest outcome absent /
+ * read-failed / unobserved), BEFORE any work, at ≤ 1 `getIssue` each. Aborted runs
+ * surface nothing (no report) while attestations stay durable — observations, not claims.
+ */
+async function rereadUnresolvedReceipts(deps: EngineDependencies, runId: string, screener: SecurityScreener): Promise<void> {
+  for (const receipt of unresolvedReceipts(await listAllReceipts(deps.state))) {
+    await attestReceiptByGet(deps, screener, receipt, runId, "later-run-reread");
+  }
+}
+
+/**
+ * 032 C3.1/FR-016 — the report projection, derived from the DURABLE ledger at report
+ * time (single source of truth; the `collectRunContainments` posture). A loss entry
+ * REQUIRES the evidence pair — durable receipt + a successful `absent` observation
+ * carrying THIS run (C2.2.1: the ONLY surface permitted to attribute loss to the
+ * server). Unknowns ride `unverifiedCount` and blame nobody, never counted as loss;
+ * delayed-visibility records never enter the projection. ABSENT (undefined) when this
+ * run carries neither — untouched reports stay byte-identical (FR-015).
+ */
+export async function acceptedCreateLossesProjection(
+  state: StateStore,
+  runId: string,
+): Promise<AcceptedCreateLosses | undefined> {
+  const entries: AcceptedCreateLossEntry[] = [];
+  let unverifiedCount = 0;
+  for (const receipt of await listAllReceipts(state)) {
+    const thisRun = receipt.attestations.filter((a) => a.runId === runId);
+    if (thisRun.some((a) => a.outcome === "absent")) {
+      entries.push({
+        intentId: receipt.intentId,
+        taskUuid: receipt.taskUuid,
+        ...(receipt.issueId !== undefined ? { issueId: receipt.issueId } : {}),
+        ...(receipt.issueKey !== undefined ? { issueKey: receipt.issueKey } : {}),
+        stepIndex: receipt.stepIndex,
+        attempt: receipt.attempt,
+        acceptedAt: receipt.respondedAt,
+        // Every absence-attestation timestamp, oldest first — repeated findings show
+        // the growing attestation trail (C3.1).
+        attestedAbsentAt: receipt.attestations.filter((a) => a.outcome === "absent").map((a) => a.observedAt),
+      });
+      continue;
+    }
+    if (thisRun.some((a) => a.outcome === "read-failed")) {
+      unverifiedCount += 1;
+      continue;
+    }
+    // C1.3.2 — receipted by THIS run without a usable accepted id: untargetable by
+    // construction ⇒ unknown (never read back, never loss).
+    if (receipt.runId === runId && !receiptIsTargetable(receipt)) unverifiedCount += 1;
+  }
+  if (entries.length === 0 && unverifiedCount === 0) return undefined;
+  return { count: entries.length, unverifiedCount, entries };
+}
+
+/**
+ * 032 amendment (C3.7, research R13) — assemble the carrier-attribution breakdown from
+ * THIS run's gate observations (values derived at observation time, R12 — never
+ * re-derived here). ABSENT (undefined) when the run observed no multi-carrier identity;
+ * `count` = total carrier rows, `receiptedCount` = receipted subset; the unreceipted
+ * count is derived downstream, never stored.
+ */
+function deriveDuplicateCarriers(context: RunContext): DuplicateCarriers | undefined {
+  const observations = context.duplicateCarrierObservations;
+  if (observations.length === 0) return undefined;
+  const entries = observations.map((o) => ({
+    taskUuid: o.taskUuid,
+    carriers: o.carriers.map((c) => ({
+      ...(c.issueId !== undefined ? { issueId: c.issueId } : {}),
+      issueKey: c.issueKey,
+      title: c.title,
+      receipted: c.receipted === true,
+    })),
+  }));
+  const count = entries.reduce((n, e) => n + e.carriers.length, 0);
+  const receiptedCount = entries.reduce(
+    (n, e) => n + e.carriers.filter((c) => c.receipted).length,
+    0,
+  );
+  return { count, receiptedCount, entries };
+}
+
+async function writeRunReport(
+  context: RunContext,
+  acceptedCreateLosses: AcceptedCreateLosses | undefined,
+): Promise<LastRunMarker["reportPaths"]> {
   // 025 T024 — the findings drive BOTH the JSON projection and the markdown section;
   // aborted runs report none (C4 keeps the aborted report shape byte-stable).
   const findings = context.aborted ? [] : runDegradationFindings(context);
@@ -3432,6 +3734,8 @@ async function writeRunReport(context: RunContext): Promise<LastRunMarker["repor
     ...(findings.length > 0 ? { degradations: degradationsProjection(findings) } : {}),
     ...(reconciliations !== undefined ? { reconciliations } : {}),
     ...(containments !== undefined ? { containments } : {}),
+    // 032 T012 — ABSENT (not empty) when nothing resolved to loss/unverified (byte-identity).
+    ...(acceptedCreateLosses !== undefined ? { acceptedCreateLosses } : {}),
   });
   const report = {
     ...base,
@@ -3573,7 +3877,7 @@ function renderRunMarkdown(
     `# Sync Run Report — ${context.runId}`,
     "",
     `- Plan: \`${context.plan.planId}\``,
-    `- Outcome: **${context.aborted ? "aborted" : deriveRunVerdict(findings)}**`,
+    `- Outcome: **${context.aborted ? "aborted" : deriveRunVerdict(findings, report.acceptedCreateLosses?.count ?? 0)}**`,
     "",
     "## Operations",
     "",
@@ -3628,6 +3932,40 @@ function renderRunMarkdown(
       );
     }
   }
+  // 032 C3.3 — renders iff the projection exists: one bullet per loss entry (BOTH
+  // evidence halves) + an unverified-count line; nothing else changes in the markdown.
+  if (report.acceptedCreateLosses !== undefined) {
+    lines.push("", "## Accepted-Create Losses", "");
+    for (const e of report.acceptedCreateLosses.entries) {
+      lines.push(
+        `- \`${e.taskUuid}\` — accepted as \`${e.issueId ?? "?"}\`${e.issueKey !== undefined ? ` (\`${e.issueKey}\`)` : ""} at \`${e.acceptedAt}\` (intent \`${e.intentId}\`, step ${String(e.stepIndex)}, attempt ${String(e.attempt)}) — absent at ${e.attestedAbsentAt.join(", ")} — the server accepted the write and the tracker lost it`,
+      );
+    }
+    if (report.acceptedCreateLosses.unverifiedCount > 0) {
+      lines.push(
+        `- ${String(report.acceptedCreateLosses.unverifiedCount)} accepted create(s) could not be verified (read failure or missing accepted id) — unknown, no blame attributed (\`create-unverified\`)`,
+      );
+    }
+    // 032 amendment C3.7.4 — the breakdown renders when present: every carrier named with
+    // its identifier, observed title, and attribution.
+    if (report.acceptedCreateLosses.duplicateCarriers !== undefined) {
+      const d = report.acceptedCreateLosses.duplicateCarriers;
+      lines.push(
+        `- duplicate-carrier attribution — ${String(d.receiptedCount)} of ${String(d.count)} carriers match THIS run's accepted-create receipts; receipted duplicates gate CI condition (f), unreceipted carriers are an environment-condition signal (\`duplicateCarriers\`)`,
+      );
+      for (const e of d.entries) {
+        for (const c of e.carriers) {
+          lines.push(
+            `  - \`${e.taskUuid}\` — \`${c.issueKey}\` (\`${c.issueId ?? "?"}\`) — "${c.title}" — ${
+              c.receipted
+                ? "created by this run — dispatch-path responsibility"
+                : "external or predates this run — reported as-is, never repaired"
+            }`,
+          );
+        }
+      }
+    }
+  }
   lines.push("", "## Security assertions", "");
   for (const a of report.securityAssertions) {
     lines.push(`- **${a.status}** — ${a.guarantee}${a.detail !== undefined ? `: ${a.detail}` : ""}`);
@@ -3667,9 +4005,15 @@ export function deriveDegradationFindings(outcomes: readonly OperationOutcome[])
  * 025 data-model §4 (T024) — the engine-owned verdict: `findings.isEmpty ? applied :
  * degraded`. Worst cell wins; surfaces pass the value through with zero
  * surface-specific logic (Principle V).
+ * 032 research R9 — an accepted-then-absent LOSS entry (and only a loss entry) also
+ * degrades; `create-unverified` and delayed-visibility records NEVER do, and no new
+ * exit code exists (degraded ⇒ RUN_DEGRADED 9 through the single existing mapping).
  */
-export function deriveRunVerdict(findings: readonly DegradationFinding[]): "applied" | "degraded" {
-  return findings.length === 0 ? "applied" : "degraded";
+export function deriveRunVerdict(
+  findings: readonly DegradationFinding[],
+  acceptedCreateLossCount = 0,
+): "applied" | "degraded" {
+  return findings.length === 0 && acceptedCreateLossCount === 0 ? "applied" : "degraded";
 }
 
 /**

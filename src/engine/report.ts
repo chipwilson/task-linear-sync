@@ -151,6 +151,12 @@ export interface PlanReportJson {
    */
   readonly containments?: RunContainments;
   /**
+   * 032 amendment A-032-1 — accepted-create loss + unverified evidence projection;
+   * APPLY RUNS ONLY, present iff the run observed ≥1 accepted-then-absent pairing or
+   * ≥1 unverified receipt, ABSENT (not empty) otherwise (FR-010/FR-015).
+   */
+  readonly acceptedCreateLosses?: AcceptedCreateLosses;
+  /**
    * 031 T006 (A-031-5, contract duplicate-title-census.md C1/C3.1) — read-only
    * duplicate-title census over every planned entry's presented title, per team+project.
    * ALWAYS present: `totalGroups: 0` is a result, absence is a defect. Nothing here
@@ -357,6 +363,75 @@ export interface RunReconciliations {
 }
 
 /**
+ * 032 amendment A-032-1 (contracts/run-report-accepted-create-losses.md C3.1) — ONE
+ * accepted-then-absent observation: the server accepted the create (acceptance half:
+ * accepted id/identifier, acceptance timestamp, batch/attempt) and a SUCCESSFUL read
+ * reports the issue absent (absence half: every absence-attestation timestamp, oldest
+ * first — repeated findings show the growing evidence trail). Requires BOTH halves
+ * (FR-016); this pairing is the only surface permitted to attribute loss to the server.
+ */
+export interface AcceptedCreateLossEntry {
+  readonly intentId: string;
+  readonly taskUuid: string;
+  /** Honest-optional: absent only when the accepted response carried no usable id. */
+  readonly issueId?: string;
+  /** The human identifier (e.g. "ABC-123"); honest-optional like `issueId`. */
+  readonly issueKey?: string;
+  /** Receipt batch position (0-based position in the run's mutation emission order). */
+  readonly stepIndex: number;
+  /** Intent-chain dispatch ordinal (1 fresh, 2 guarded, retry-cycle n+1). */
+  readonly attempt: number;
+  /** ISO-8601 acceptance timestamp (the receipt's local `respondedAt`). */
+  readonly acceptedAt: string;
+  /** Every absence-attestation timestamp, oldest first. */
+  readonly attestedAbsentAt: readonly string[];
+}
+
+/**
+ * 032 — the additive `acceptedCreateLosses` projection (run reports ONLY; ABSENT, not
+ * empty, on runs with zero loss AND zero unverified content — untouched scenarios stay
+ * byte-identical, FR-015). `count` = loss entries (exactly what CI condition (f)
+ * counts); `unverifiedCount` rides the same projection as the honest unknown and is
+ * never a loss (FR-007/FR-016). Entries ordered by receipt `(createdAt, intentId)`.
+ */
+export interface AcceptedCreateLosses {
+  readonly count: number;
+  readonly unverifiedCount: number;
+  readonly entries: readonly AcceptedCreateLossEntry[];
+  /**
+   * 032 amendment (2026-12-30, contract C3.7, research R13) — carrier attribution: the
+   * receipted-vs-not breakdown of the multi-carrier identities THIS run's dispatch-gate
+   * carrier-uniqueness check observed. Present ⇔ ≥ 1 multi-carrier identity observed this
+   * run; ABSENT otherwise (untouched reports byte-identical). CI condition (f) consumes
+   * `receiptedCount` (research R14); unreceipted carriers are environment signal only.
+   */
+  readonly duplicateCarriers?: DuplicateCarriers;
+}
+
+/** 032 amendment C3.7 — one carrier row with its derived attribution (mirrors the
+ *  persisted snapshot value verbatim; assembly never re-derives). */
+export interface DuplicateCarrierRow {
+  readonly issueId?: string;
+  readonly issueKey: string;
+  readonly title: string;
+  readonly receipted: boolean;
+}
+
+/** 032 amendment C3.7 — one identity observed multi-carrier this run at the gate. */
+export interface DuplicateCarrierEntry {
+  readonly taskUuid: string;
+  readonly carriers: readonly DuplicateCarrierRow[];
+}
+
+/** 032 amendment C3.7 — the breakdown object: `receiptedCount ≤ count`; the unreceipted
+ *  count is derived (`count − receiptedCount`), never stored. */
+export interface DuplicateCarriers {
+  readonly count: number;
+  readonly receiptedCount: number;
+  readonly entries: readonly DuplicateCarrierEntry[];
+}
+
+/**
  * 029 amendment A-029-1 (contracts/run-report-containment-projection.md C13.1) — one
  * CONTAINED intent: escalation (which titles still collide, where the omitted task
  * lives) plus the remediation paths ACTUALLY available for the row. Built from durable
@@ -402,6 +477,8 @@ export interface PlanReportBuildOptions {
   readonly reconciliations?: RunReconciliations;
   /** 029 T026 — apply AND plan/check lanes: the containments projection; omitted ⇒ ABSENT. */
   readonly containments?: RunContainments;
+  /** 032 T012 — apply-lane only: the accepted-create losses projection; omitted ⇒ ABSENT. */
+  readonly acceptedCreateLosses?: AcceptedCreateLosses;
   /** 031 T006/T015 — the duplicate-title census; OMITTED ⇒ the assembler computes it from
    *  the plan's entries (the projection is ALWAYS present; C3.1). */
   readonly duplicateTitleCensus?: DuplicateTitleCensus;
@@ -458,6 +535,9 @@ export function buildPlanReportJson(plan: Plan, options?: PlanReportBuildOptions
     // 029 T026 — containment escalation/accounting; ABSENT (not empty) when nothing is
     // observable (converged runs stay byte-identical, FR-011).
     ...(options?.containments !== undefined ? { containments: options.containments } : {}),
+    // 032 T012 (A-032-1) — accepted-create losses + unverified count; ABSENT (not empty)
+    // when the run resolved neither (untouched reports byte-identical, FR-015).
+    ...(options?.acceptedCreateLosses !== undefined ? { acceptedCreateLosses: options.acceptedCreateLosses } : {}),
     // 031 T006/T015 — census projection; ALWAYS present (contract C3.1: zero is a result).
     duplicateTitleCensus: options?.duplicateTitleCensus ?? computeDuplicateTitleCensus(groups),
   };
