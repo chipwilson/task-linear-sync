@@ -7,6 +7,8 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+## [0.15.0] - 2027-01-01
+
 ### Added
 
 - **BMAD `_bmad-output/` root, story-file tasks, and declared-zero reports (feature 039).**
