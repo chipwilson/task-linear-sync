@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 
 import { builtInDefaults } from "task-linear-sync/config";
 import { builtInAdapters, createAdapterRegistry } from "task-linear-sync/discovery";
+import { applyFeatureNameRule } from "../../src/discovery/conventions.js";
 
 test("031 C1: open-spec deepest-marker table (quickstart scenario a) — one feature per change", () => {
   const open = builtInAdapters["open-spec"];
@@ -94,6 +95,43 @@ test("031 C4 regression fence: exempted rows keep byte-unchanged semantics", () 
   assert.deepEqual(builtInAdapters.bmad.featureNameRule.kind, "parent-or-basename");
   assert.deepEqual(builtInAdapters["spec-kitty"].featureNameRule.kind, "segment-under-base");
   assert.deepEqual(builtInAdapters["spec-superpower"].featureNameRule.kind, "date-stripped-basename");
+});
+
+test("039 DM6/C3: parent-or-basename structural-segment guard — walk up, never a structural word", () => {
+  const bases = ["bmad/", "bmad-method/", "docs/", "_bmad-output/"];
+  const rule = {
+    kind: "parent-or-basename",
+    structuralSegments: [
+      "output",
+      "stories",
+      "planning-artifacts",
+      "implementation-artifacts",
+      "_bmad-output",
+      "bmad-method",
+    ],
+  } as const;
+  // Walk up PAST structural segments to the first meaningful directory.
+  assert.equal(applyFeatureNameRule(rule, bases, "_bmad-output/implementation-artifacts/payments/stories/story-1-1.md"), "payments", "C3.2: stories/ passes through to the feature folder");
+  assert.equal(applyFeatureNameRule(rule, bases, "_bmad-output/planning-artifacts/search/story-2-1-query.md"), "search");
+  assert.equal(applyFeatureNameRule(rule, bases, "_bmad-output/payments/tasks.md"), "payments", "C3.4: non-structural parent is byte-identical to 0.13.x");
+  assert.equal(applyFeatureNameRule(rule, bases, "bmad/specs/payment/tasks.md"), "payment", "031 probe reproduced: immediate parent still wins when non-structural");
+  // Reaching a base (or the repo root) keeps the basename fallback — never the base name,
+  // never a structural word (C3.2/C3.3 mirror of 031 C1.3's never-the-marker-word).
+  assert.equal(applyFeatureNameRule(rule, bases, "_bmad-output/stories/story-9-9.md"), "story-9-9", "base reached ⇒ file-as-feature");
+  assert.equal(applyFeatureNameRule(rule, bases, "_bmad-output/implementation-artifacts/story-0-0.md"), "story-0-0", "artifacts subfolder directly under the base ⇒ basename");
+  assert.equal(applyFeatureNameRule(rule, bases, "_bmad-output/tasks.md"), "tasks", "0.13.x basename rule at the base is preserved");
+  for (const forbidden of ["output", "planning-artifacts", "implementation-artifacts", "_bmad-output", "stories"]) {
+    for (const path of [
+      `_bmad-output/${forbidden}/x.md`,
+      `_bmad-output/implementation-artifacts/${forbidden}/story-1-1.md`,
+      `docs/bmad/${forbidden}/story-1-1.md`,
+    ]) {
+      const name = applyFeatureNameRule(rule, bases, path);
+      assert.notEqual(name, forbidden, `C3.3: structural/base word '${forbidden}' is never returned (${path})`);
+    }
+  }
+  // Without the guard the rule is the EXACT 0.13.x behavior (031 exemption stays byte-unchanged).
+  assert.equal(applyFeatureNameRule({ kind: "parent-or-basename" }, bases, "_bmad-output/implementation-artifacts/payments/stories/story-1-1.md"), "stories", "unguarded rule keeps the immediate parent (inert change)");
 });
 
 test("031 C1.5: featureNameOverride keeps absolute precedence over the corrected rule", () => {

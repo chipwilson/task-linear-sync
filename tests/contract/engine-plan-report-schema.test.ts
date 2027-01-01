@@ -502,3 +502,42 @@ test("engine-plan-report-schema — 032 amendment: a receipted-duplicate run rep
     await w.dispose();
   }
 });
+
+// ── T018 (feature 039, amendment A-039-3) — the additive `bmadDiscovery` key ──────
+
+test("engine-plan-report-schema — 039: a declared-zero BMAD report validates against the amended schema (present AND absent shapes)", async () => {
+  // PRESENT: the template-only method repo — zero bound documents + evidence ⇒ key.
+  const declared = await buildWorld("bmad-method-templates");
+  try {
+    const engine = createSyncEngine({ ...declared.deps }, { keyProvider: declared.keyProvider });
+    await engine.buildSyncPlan({ repositoryRoot: declared.repositoryRoot });
+    const docs = validateAllReports(declared, "bmad-declared-zero");
+    const withKey = docs.filter((d) => d["bmadDiscovery"] !== undefined);
+    assert.equal(withKey.length, 1, "the declared-zero run's report carries the amended projection — and it VALIDATED");
+    const projection = withKey[0]!["bmadDiscovery"] as {
+      count: number;
+      observations: Array<{ kind: string; seenPaths: string[]; reason: string }>;
+    };
+    assert.equal(projection.count, projection.observations.length);
+    assert.ok(projection.count >= 1, "the schema `minimum: 1` posture: present means counted");
+    for (const observation of projection.observations) {
+      assert.ok(
+        observation.kind === "markers-seen-no-artifacts" || observation.kind === "artifacts-seen-none-bound",
+        `fixed enumeration, got '${observation.kind}'`,
+      );
+      assert.ok(observation.seenPaths.length >= 1, "minItems: 1 — an observation always names paths");
+    }
+  } finally {
+    await declared.dispose();
+  }
+  // ABSENT: bmad documents bind (trio) — key absent, prior bytes, still VALID.
+  const bound = await buildWorld("bmad-trio-docs");
+  try {
+    const engine = createSyncEngine({ ...bound.deps }, { keyProvider: bound.keyProvider });
+    await engine.buildSyncPlan({ repositoryRoot: bound.repositoryRoot });
+    const docs = validateAllReports(bound, "bmad-trio");
+    assert.ok(docs.every((d) => d["bmadDiscovery"] === undefined), "C5.2: bound runs carry NO key (absent, never empty)");
+  } finally {
+    await bound.dispose();
+  }
+});

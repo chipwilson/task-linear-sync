@@ -1098,6 +1098,9 @@ export async function buildSyncPlan(
   const report = buildPlanReportJson(plan, {
     assertions: pipelineAssertions,
     ...(containments !== undefined ? { containments } : {}),
+    // 039 T020 — the declared-zero BMAD projection rides the discovery evidence
+    // (ABSENT upstream ⇒ ABSENT here; untouched plans stay byte-identical, C5.2).
+    ...(discovery.bmadEvidence !== undefined ? { bmadEvidence: discovery.bmadEvidence } : {}),
   });
   const markdown = renderPlanReportMarkdown(report);
   await writePlanReportArtifacts(deps.state, runId, report, markdown, screener);

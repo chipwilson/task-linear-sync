@@ -324,6 +324,29 @@
         }
       }
     },
+    "bmadDiscovery": {
+      "type": "object",
+      "description": "Feature-039 amendment A-039-3 (specs/039-bmad-output-story-tasks/contracts/bmad-output-layout.md C5): the counted BMAD discovery observation — present IFF the run bound ZERO bmad task documents while discovery saw BMAD markers or artifacts. ABSENT (never empty, never count 0) otherwise; the three maintainer states stay mutually exclusive (SC-004). Paths only, never file contents; gates nothing.",
+      "required": ["count", "observations"],
+      "additionalProperties": false,
+      "properties": {
+        "count": { "type": "integer", "minimum": 1 },
+        "observations": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["kind", "seenPaths", "reason"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": { "enum": ["markers-seen-no-artifacts", "artifacts-seen-none-bound"] },
+              "seenPaths": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "Root-relative POSIX paths only — never file contents (C5.4)." },
+              "reason": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
     "archivedPlanExclusions": {
       "type": "object",
       "description": "Feature-038 amendment A-038-2 (specs/038-superpowers-archived-plans/contracts/archive-exclusion-report.md C1/C2): declared archive exclusion — spec-superpower ARCHIVE-root plan documents removed from the run by archivedPlansPolicy 'exclude'. PRESENT iff at least one archived plan was excluded; ABSENT (never count:0, never an empty files array) otherwise, so 'archived plans excluded' and 'no plans exist' stay distinguishable read-only states. Nothing here reaches the tracker.",

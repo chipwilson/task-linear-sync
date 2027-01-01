@@ -150,12 +150,23 @@ export function skipByName(matchesName: (name: string) => boolean): (dirPath: st
  */
 export function skipByExclusion(entry: string): (dirPath: string, dirName: string) => boolean {
   if (entry.includes("*")) {
-    const pattern = `^${entry
-      .replace(/\/+$/, "")
-      .split("/")
-      .map((segment) => (segment === "*" ? "[^/]+" : segment.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")))
-      .join("/")}(?:/.*)?$`;
-    const re = new RegExp(pattern, "u");
+    // 039 A-039-1 grammar extension: a `**` segment spans ZERO OR MORE path segments
+    // (`bmad/**/templates` matches `bmad/templates` and `bmad/a/b/templates` alike);
+    // `*` keeps its 017 A-3 single-segment semantics. Entries without `**` compile to
+    // byte-identical patterns as before.
+    const segments = entry.replace(/\/+$/, "").split("/");
+    let source = "^";
+    for (let i = 0; i < segments.length; i++) {
+      const segment = segments[i] as string;
+      if (segment === "**") {
+        // never a leading segment in a root-anchored entry, but stay safe:
+        if (i < segments.length - 1) source += (i === 0 ? "" : "/") + "(?:[^/]+/)*";
+        continue; // trailing `**` adds nothing: the subtree suffix is implicit
+      }
+      if (i > 0 && segments[i - 1] !== "**") source += "/";
+      source += segment === "*" ? "[^/]+" : segment.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+    }
+    const re = new RegExp(`${source}(?:/.*)?$`, "u");
     return (dirPath) => re.test(dirPath);
   }
   if (entry.includes("/")) {

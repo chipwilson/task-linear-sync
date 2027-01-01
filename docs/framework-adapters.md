@@ -15,7 +15,7 @@ Everything below is the 003 realization of 001 R7.2/R7.5; the normative contract
 | `kiro` | `.kiro/specs/` | path beneath `.kiro/` | feature folder beneath `.kiro/specs/` (`segment-under-base`, 031 A-031-2 — an inner directory never outranks it) | `requirements.md`, `design.md` | `.kiro/hooks/` · `kiro-json` |
 | `spec-kit` | `specs/`, `spec/` | path beneath a base **AND** sibling `spec.md`/`plan.md` (conjunctive) | mission folder beneath a base (`segment-under-base`, 031 A-031-2; canonical `specs/<NNN-feature>/tasks.md` results unchanged) | `spec.md`, `plan.md`, `requirements.md` | — |
 | `open-spec` | `openspec/`, `open-spec/` | path contains `openspec/`/`open-spec/` **OR** sibling `openspec.json`/`proposal.md` | segment after the DEEPEST `openspec/`/`changes/`/`specs/` marker (031 A-031-1 — archive pass-through to the dated id; never a marker word) | `spec.md`, `proposal.md`, `tasks.md` | — |
-| `bmad` | `bmad/`, `bmad-method/`, `docs/` | path contains `bmad/`/`bmad-method/` **OR** sibling `prd.md`/`architecture.md` | parent dir, or task-file basename when no feature dir | `requirements.md`, `design.md`, `architecture.md`, `prd.md`, `spec.md` | — |
+| `bmad` | `bmad/`, `bmad-method/`, `docs/`, `_bmad-output/` (039 A-039-1) | path contains `bmad/`/`bmad-method/`/`_bmad-output/` **OR** sibling `prd.md`/`architecture.md` | parent dir, or task-file basename when no feature dir — with the 039 A-039-2 structural guard: scaffold segments (`stories`, `planning-artifacts`, `implementation-artifacts`, …) pass through to the feature folder and never name it | `requirements.md`, `design.md`, `architecture.md`, `prd.md`, `spec.md` | — |
 | `spec-superpower` | `docs/superpowers/plans/`, `docs/archive/plans/` (038 archive root) | path beneath either plans root (path-only — no sibling markers; the dated-filename convention lives in `taskFilePatterns`) | date-stripped task-file basename (`2026-11-09-auth.md` → `auth`, under BOTH roots) | none | — |
 | `spec-kitty` | `kitty-specs/` | path beneath `kitty-specs/` (no sibling requirement); tasks are the work-package documents that are DIRECT children of `kitty-specs/<mission>/tasks/` (or of a legacy lane folder beneath it) per the row's `documentTaskRule.collectionPattern` — deeper artifact files stay claimed but yield none, and the roll-up yields none | immediate parent dir beneath `kitty-specs/` (the mission) — `segment-under-base` | from config `siblingDocuments` (`spec.md`, `plan.md`, `research.md`) | — |
 | `generic` | from config `specsBaseDirectories` | none — detection matches nothing | parent dir beneath a configured base, else absent | from config `siblingDocuments` | `.task-linear-sync/hooks/` · `command-json` |
@@ -52,7 +52,20 @@ Notes:
   [feature 037's contract](../specs/037-openspec-exclude-container-issues/contracts/openspec-container-recognition.md).
 - Base directories are **discovery hints**, not selection markers. `docs/` is a `bmad` base
   directory, but a `docs/**` task file with no bmad markers resolves to `generic` — directory
-  names are generic discovery defaults, never routing values (001 R7.8).
+  names are generic discovery defaults, never routing values (001 R7.8). `_bmad-output/`
+  (039) is the exception: the name is BMAD-method-specific, so it is a base directory AND a
+  detection marker.
+- Current BMAD-method output (039): project output lives under `_bmad-output/` with
+  `planning-artifacts/` / `implementation-artifacts/` scaffold folders and per-feature
+  story files (`stories/story-1-2-….md`, `story-*.md`, `*-story*.md`). Root-anchored
+  `taskPathPatterns` claim those naming shapes; a folder's `tasks.md` supersedes its
+  stories (the stories demote to sibling evidence, contract
+  [bmad-output-layout.md C4](../specs/039-bmad-output-story-tasks/contracts/bmad-output-layout.md));
+  heading grammar matches the H1 only, so checkbox lines under `## Acceptance Criteria`
+  bind at depth 1; BMAD-anchored `**` exclusions skip the method's template trees
+  (`_bmad/`, `bmad/**/templates`, `bmad-method/**/templates`, `_bmad-output/**/templates`)
+  without touching any other adapter's scan. A run that sights BMAD markers/artifacts but
+  binds zero bmad documents carries the counted `bmadDiscovery` report key.
 - `spec-kitty`'s document rule (`documentTaskRule`: collection pattern, `work_package_id`
   and `title` recognition keys, file-name id pattern) follows the same override lane as every
   other convention — `overrides.adapters["spec-kitty"]` (deep-merged, arrays replace) beats
