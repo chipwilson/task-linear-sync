@@ -202,8 +202,11 @@ test("runtime-support-policy: docs/versioning.md carries the runtime support pol
 //     version is a released version. Amended at release 0.14.1 (2026-12-31): the
 //     entry's home evolves with the release it rides — under [Unreleased] while
 //     unridden (the state feature 033 shipped in), then under the released
-//     heading that ships it. The guard keeps manifest and CHANGELOG consistent
-//     in BOTH states; it no longer asserts the never-ridden premise. T014.
+//     heading that ships it. Amended again at the 0.15.0 cut: "the release that
+//     ships it" is 0.14.1 forever — later cuts leave the entry in that heading
+//     (history is not re-authored per release), so the accepted homes are
+//     [Unreleased] OR ANY released version heading. The dangling-bump guard
+//     (package version is a released heading) is unchanged.
 test("runtime-support-policy: CHANGELOG records the support-policy change (Unreleased until released, then under its version heading); version is a released heading (RC-009/FR-009/SC-005)", () => {
   const changelog = readFileSync(join(pkgRoot, "CHANGELOG.md"), "utf8");
   const start = changelog.indexOf("## [Unreleased]");
@@ -211,11 +214,13 @@ test("runtime-support-policy: CHANGELOG records the support-policy change (Unrel
   const unreleased = changelog.slice(start + "## [Unreleased]".length).split("\n## [")[0] ?? "";
   const version = (JSON.parse(readFileSync(join(pkgRoot, "package.json"), "utf8")) as { version: string }).version;
   assert.ok(changelog.includes(`## [${version}]`), "package version must be a released CHANGELOG heading (no dangling bump)");
-  const releasedStart = changelog.indexOf(`## [${version}]`);
-  const released = changelog.slice(releasedStart + `## [${version}]`.length).split("\n## [")[0] ?? "";
   const namesFloor = (s: string): boolean => /floor.{0,40}22/.test(s.replace(/\s+/g, " "));
+  // Every released `## [x.y.z]` section body — the entry's home is whichever
+  // release first shipped it, and it stays there for all later cuts. (Sentinel
+  // heading terminates the last section: with `m`, `$` would end every line.)
+  const releasedBodies = [...(changelog + "\n## [end-of-file]\n").matchAll(/^## \[\d+\.\d+\.\d+\][^\n]*\n([\s\S]*?)(?=^## \[)/gmu)].map((m) => m[1]);
   assert.ok(
-    namesFloor(unreleased) || namesFloor(released),
-    "the support-policy entry naming the engines floor 22 is recorded — under [Unreleased] while unridden, or under the released heading that ships it (0.14.1)"
+    namesFloor(unreleased) || releasedBodies.some(namesFloor),
+    "the support-policy entry naming the engines floor 22 is recorded — under [Unreleased] while unridden, or under the released heading that shipped it (0.14.1, where it stays)"
   );
 });
