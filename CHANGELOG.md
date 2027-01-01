@@ -107,6 +107,33 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
   command names, order, and usage strings are unchanged, and **no new exit code**
   was introduced.
 
+- **Archived superpowers plans sync as plans (feature 038).** The
+  `spec-superpower` adapter now recognizes a second plan root — the
+  `docs/archive/plans/` directory where the superpowers workflow MOVES completed
+  plans (filename stem unchanged, `docs/archive/<other>/` siblings stay
+  unclaimed) — with the identical dated-filename convention, task grammar,
+  template/placeholder hygiene, and filename-derived identity as the live
+  `docs/superpowers/plans/` root. Identity is deliberately root-independent:
+  a plan file moving live → archive re-derives the same `Stable_UUID`s, so the
+  next run is an update run on the existing tracker rows — zero creates, zero
+  archives, no duplicate issues for finished work. `archivedPlansPolicy:
+  "exclude"` (new key, amendment A-038-0) opts out: archive-root claims are then
+  removed before any file read and declared as the counted
+  `archivedPlanExclusions` report projection ("N archived plans excluded by
+  archivedPlansPolicy", filenames listed; amendment A-038-2) — never a silent
+  zero, and absent (not empty) when nothing was excluded. Any value other than
+  `"include"` (the default) or `"exclude"` refuses at config load with
+  `ArchivedPlansPolicyConfigError` (CLI exit 3). The live root and every other
+  adapter are unaffected. Compatibility (amendment A-038-1): the only state that
+  changes identity inputs is the transient where ONE dated filename is claimed
+  under BOTH roots at once (a copy, not yet a move) — both documents still plan
+  (neither is dropped), the first path (ascending) keeps the bare stem identity
+  while the others qualify with ` (<claiming root>)` titles and distinct seed
+  inputs, so a duplicate transient can never cross-match; resolving the
+  duplicate restores the survivor to the bare identity. Operators who archive
+  by COPY and delete the live original later should expect one
+  durable-anchor-miss window on the copy lane during that transient.
+
 ### Changed
 
 - **Default web links now point at localhost (feature 035, amendment A-035-0).**

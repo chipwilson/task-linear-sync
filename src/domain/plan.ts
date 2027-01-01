@@ -120,6 +120,15 @@ export interface Plan {
   readonly entries: readonly PlanTaskEntry[];
   /** Separate section in reports. */
   readonly unmappedIssues: readonly UnmappedIssue[];
+  /**
+   * 038 (contract archive-exclusion-report.md C1; amendment A-038-2) — the declared
+   * archive-exclusion projection: `spec-superpower` ARCHIVE-root documents removed by
+   * `archivedPlansPolicy: "exclude"` (`count === files.length`; repository-relative
+   * POSIX paths, ascending). PRESENT iff >=1 was excluded; ABSENT (not empty) otherwise
+   * — absence means absence, the acceptedCreateLosses posture. Read-only planning data:
+   * nothing here reaches the tracker.
+   */
+  readonly archivedPlanExclusions?: { readonly count: number; readonly files: readonly string[] };
 }
 
 /** Persisted form: plans/<planId>.json in the state directory. */

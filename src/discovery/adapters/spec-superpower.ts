@@ -15,9 +15,14 @@ export const specSuperpowerConventions: ResolvedConventions = {
   id: "spec-superpower",
   // FR-002: date-prefixed plan filenames only (basename glob, compiled via compileNamePattern).
   taskFilePatterns: ["[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*.md"],
-  baseDirectories: ["docs/superpowers/plans/"],
-  // Plans root, beneath-any-depth; path-only detection — no siblings (contract Rule 2).
-  detection: { pathPrefixes: ["docs/superpowers/plans/"] },
+  // 038 (contract superpowers-archive-root.md C1): TWO plan roots — the live plans root and
+  // the archive root where the superpowers workflow MOVES completed plans (filename stem
+  // unchanged). Same claim predicate under both; feature naming and identity are filename-
+  // derived, so a live→archive move never re-keys (C3). Repo eligibility sees both roots:
+  // an archive-only repo is a valid, parseable superpowers repo.
+  baseDirectories: ["docs/superpowers/plans/", "docs/archive/plans/"],
+  // Plans roots, beneath-any-depth; path-only detection — no siblings (contract Rule 2).
+  detection: { pathPrefixes: ["docs/superpowers/plans/", "docs/archive/plans/"] },
   featureNameRule: { kind: "date-stripped-basename" }, // FR-003 / SC-003 (research R5)
   // FR-004: levels 2–4 `Task N:` headings only; `id` group is the local id, excluded from the title.
   headingGrammar: "^\\s{0,3}#{2,4}\\s+(?<id>Task\\s+[0-9]+)\\s*:\\s*(?<title>.+)$",

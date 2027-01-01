@@ -21,8 +21,10 @@ test("spec-superpower row: every field equals data-model.md §2.2 verbatim, adap
   assert.ok(Object.isFrozen(row), "built-in rows are constants");
   assert.equal(row.id, "spec-superpower");
   assert.deepEqual(row.taskFilePatterns, ["[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*.md"], "FR-002: date-prefixed plan filenames (FR-011 defaults)");
-  assert.deepEqual(row.baseDirectories, ["docs/superpowers/plans/"]);
-  assert.deepEqual(row.detection, { pathPrefixes: ["docs/superpowers/plans/"] }, "path-only detection — no sibling markers (FR-002)");
+  // 038 (contract superpowers-archive-root.md C1.1): TWO plan roots — live + archive;
+  // detection enumerates both (data-model §2, A-038-1).
+  assert.deepEqual(row.baseDirectories, ["docs/superpowers/plans/", "docs/archive/plans/"]);
+  assert.deepEqual(row.detection, { pathPrefixes: ["docs/superpowers/plans/", "docs/archive/plans/"] }, "path-only detection — no sibling markers (FR-002; 038 C1.1)");
   assert.deepEqual(row.featureNameRule, { kind: "date-stripped-basename" });
   assert.equal(row.headingGrammar, "^\\s{0,3}#{2,4}\\s+(?<id>Task\\s+[0-9]+)\\s*:\\s*(?<title>.+)$", "FR-004 grammar source verbatim");
   assert.equal(row.rollupPattern, "^\\s*[-*+]\\s*\\[[ xX]\\]", "FR-005 step capture: whole-line checkbox (research R3)");
@@ -48,6 +50,35 @@ test("spec-superpower detection: claims plans-root paths at any depth, refuses e
 
   assert.equal(row.detect("docs/superpowers/2026-11-05-outside.md", ctx("docs/superpowers/2026-11-05-outside.md")), null, "above the plans root — never claimed by this rule");
   assert.equal(row.detect("docs/notes.md", ctx("docs/notes.md")), null);
+});
+
+// 038 T005 [US1] — contract superpowers-archive-root.md C1/C2: the archive root is a
+// plan source; eligibility and naming are root-independent.
+test("spec-superpower detection (038 C1): claims the ARCHIVE root at any depth, refuses archive siblings", () => {
+  const archived = row.detect("docs/archive/plans/2026-11-09-auth.md", ctx("docs/archive/plans/2026-11-09-auth.md"));
+  assert.ok(archived, "an archive-only repo is an eligible, parseable superpowers repo (C1.2)");
+  assert.equal(archived.adapterId, "spec-superpower");
+  assert.equal(archived.matchedPattern, "docs/archive/plans/");
+  assert.equal(archived.via, "path");
+
+  const nested = row.detect("x/docs/archive/plans/2026-12-02-sync.md", ctx("x/docs/archive/plans/2026-12-02-sync.md"));
+  assert.ok(nested, "beneath-any-depth under the archive root too");
+
+  // C1.3: the archive ROOT is docs/archive/plans/ specifically — non-plan siblings under
+  // docs/archive/ are claimed by nothing.
+  assert.equal(row.detect("docs/archive/specs/2026-11-09-design.md", ctx("docs/archive/specs/2026-11-09-design.md")), null);
+  assert.equal(row.detect("docs/archive/reports/2026-11-09-run.md", ctx("docs/archive/reports/2026-11-09-run.md")), null);
+  assert.equal(row.detect("docs/archive/2026-11-09-loose.md", ctx("docs/archive/2026-11-09-loose.md")), null);
+});
+
+test("spec-superpower featureName (038 C2): identical date-stripped naming under the archive root — plans/archive never name a feature", () => {
+  assert.equal(row.featureName("docs/archive/plans/2026-11-09-auth.md"), "auth");
+  assert.equal(row.featureName("docs/archive/plans/2026-12-02-sync.md"), "sync");
+  // Directory words cannot leak: naming is a function of the FILENAME only.
+  for (const p of ["docs/archive/plans/", "docs/superpowers/plans/"]) {
+    assert.notEqual(row.featureName(`${p}2026-11-09-auth.md`), "plans");
+    assert.notEqual(row.featureName(`${p}2026-11-09-auth.md`), "archive");
+  }
 });
 
 test("spec-superpower featureName: date-stripped basename table (research R5, contract Rule 3, SC-003)", () => {

@@ -195,6 +195,17 @@ export interface ResolvedConfig {
    * precedent); no third value, no per-team/per-path scoping. Governs tracker
    * disposition ONLY — extraction grouping stays `headingTaskPolicy`'s (C4). */
   readonly containerIssuePolicy: "suppress" | "issues";
+  /** Archived-plans policy (038 contract archived-plans-policy.md C1; amendment A-038-0):
+   * whether `spec-superpower` archive-root claims (`docs/archive/plans/`) participate in
+   * discovery. `"include"` (built-in default): archived plan documents parse exactly like
+   * live-root plans. `"exclude"`: archive-root claims are removed BEFORE any file read and
+   * declared through the counted `archivedPlanExclusions` run-report projection (filenames
+   * listed) — never a silent zero. Governs ONLY the `spec-superpower` archive root; every
+   * other adapter and the live root are unaffected by the value. Any other value —
+   * `"legacy"`, `true`, `null`, `""` included — is refused at load by
+   * `validateArchivedPlansPolicy` with a named diagnostic (031/036 precedent); no
+   * migration flag, no compatibility value. */
+  readonly archivedPlansPolicy: "exclude" | "include";
 
   // ── Run state ──
   /** No default — platform default computed from canonical repo root (state/paths.ts). */

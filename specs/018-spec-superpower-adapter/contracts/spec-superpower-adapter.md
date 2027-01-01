@@ -33,6 +33,14 @@ built-in rows share `tasks.md`/`TASKS.md`); (c) a file matching only a custom de
 patterns with failing detection is no longer grabbed by `generic`.
 `DEFAULT_PRECEDENCE` = `kiro → open-spec → spec-kit → bmad → spec-superpower → generic`.
 
+**Amendment A-038-1 (archive plan root)** — the plans root set is TWO roots:
+`docs/superpowers/plans/` AND `docs/archive/plans/` (the superpowers workflow MOVES
+completed plans there, filename stem unchanged). The claim predicate is unchanged
+otherwise: beneath-either-root at any depth **and** the dated-basename convention;
+`docs/archive/<other>/` siblings stay unclaimed (038
+`specs/038-superpowers-archived-plans/contracts/superpowers-archive-root.md` C1).
+An archive-only repository is an eligible, parseable superpowers repository.
+
 ## Rule 3 — Feature naming
 
 `Feature_Name` = plan-file basename with a leading `NNNN-NN-NN-` date prefix removed and
@@ -71,6 +79,17 @@ whitelisted member `identityFileScope?: boolean`, consumed at the `parseTaskFile
 site exactly as specified. Adapters omitting the member (all others) keep byte-identical
 seed inputs; `taskStableSeed` and its frozen layout are unchanged.
 
+**Amendment A-038-1 (root-independent identity + same-stem qualification)** — the seed
+input is filename-only, so the same stem served under either root yields
+pairwise-identical `Stable_UUID`s: a live→archive move is field updates on existing
+carriers, never re-keys (038 contract C3). When one basename is claimed under BOTH
+roots at once (a copy, not yet a move), all files but the first (ascending repository
+path order) compose the claiming-root qualifier between basename and local id —
+`("<basename>␀<qualifier>␀Task N")` — a conditional seed INPUT only (matching
+` (<claiming base-dir>)` derived-title qualification in the engine);
+`Task.localTaskId` stays the bare `Task N`, `taskStableSeed` is untouched, and
+resolving the duplicate restores the survivor to the bare stem identity (C4).
+
 Consequences (test-pinned): two plans with the same derived feature name yield pairwise
 distinct, deterministic identities and can never cross-match each other's issues; in-place
 edits to task text or checkbox state change no identity; duplicate `Task N` ids within one
@@ -79,7 +98,14 @@ feature (spec edge cases).
 
 ## Rule 7 — Configuration
 
-No new `ResolvedConfig` keys. Overridable through the existing layering only
+No new `ResolvedConfig` keys — except **Amendment A-038-0**: the workspace-wide
+`archivedPlansPolicy: "exclude" | "include"` (built-in default `"include"`) governs
+whether ARCHIVE-root claims participate (removed BEFORE any file read under
+`"exclude"`, declared as the counted `archivedPlanExclusions` report projection —
+A-038-2); invalid values refuse AT CONFIG LOAD with `ArchivedPlansPolicyConfigError`
+(CLI exit 3). The live root and every other adapter are unaffected; the
+`overrides.adapters.<id>` lane carries no config-file lane, which is why the key is
+top-level (038 research R1). Overridable through the existing layering only
 (FR-011): filename convention via `taskFilePatterns`; plans root, detection, grammars,
 feature-name rule, and identity scope via `DiscoveryOverrides.adapters["spec-superpower"]`;
 enablement via `frameworkAdapters`. Disabling the identity removes the date glob from the

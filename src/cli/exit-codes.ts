@@ -106,6 +106,9 @@ export function exitCodeForError(error: unknown): ExitCode {
     // 036 (contract container-issue-policy.md C1.2): an invalid containerIssuePolicy
     // refuses as a configuration failure — exit 3, before any parse/mutation.
     isErrorNamed(error, "ContainerIssuePolicyConfigError") ||
+    // 038 (contract archived-plans-policy.md C1.2): an invalid archivedPlansPolicy
+    // refuses as a configuration failure — exit 3, before any repository read.
+    isErrorNamed(error, "ArchivedPlansPolicyConfigError") ||
     // 024 C4.6: the bootstrap mapping refusal and an unresolvable lane map are
     // configuration failures — exit 3, never the generic run-aborted bucket.
     isErrorNamed(error, "StateMappingBootstrapError", "LaneMapError") ||

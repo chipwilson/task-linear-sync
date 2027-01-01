@@ -15,6 +15,7 @@ import { compileNamePattern, compilePathPattern } from "./patterns.js";
 import { canonicalizeRepositoryRoot } from "./root.js";
 import { discoverGitContext } from "./git.js";
 import { createAdapterRegistry, selectAdapter } from "./registry.js";
+import { applySameStemQualifiers, partitionArchiveClaims, SPEC_SUPERPOWER_ID } from "./stem-qualification.js";
 import { skipByExclusion, traverseRepository, type WalkCandidate } from "./traverse.js";
 import type {
   AdapterRegistry,
@@ -228,10 +229,27 @@ export async function discoverTaskFiles(options: DiscoverOptions): Promise<Disco
   // 039 C4.1 — folder precedence runs AFTER selection, bmad rows only.
   applyBmadFolderPrecedence(files, registry);
 
-  // 039 DM4 — assemble the (absent-when-nothing-was-seen) evidence record. Claimed bmad
-  // document paths join `artifactsSeen` (honest by construction: the declared-zero
-  // projection fires only when zero bmad task documents BIND, at which point every
-  // claimed path yielded zero task records — the engine owns that gate).
+  // 038 (contract archived-plans-policy.md C2 / superpowers-archive-root.md C4): the
+  // archive-policy partition runs AFTER claim and BEFORE any file read (read posture and
+  // determinism preserved) — under `"exclude"` the archive-root claims are removed and
+  // declared (ascending, repository-relative); `"include"` (default) changes nothing.
+  // Then same-stem qualification spans the SURVIVING claims: an excluded archive copy
+  // never forces a live document off its bare stem identity.
+  let resultFiles = files;
+  let excludedArchivedPlans: readonly string[] | undefined;
+  if (registry.config.archivedPlansPolicy === "exclude") {
+    const partition = partitionArchiveClaims(resultFiles);
+    resultFiles = partition.kept;
+    if (partition.excluded.length > 0) excludedArchivedPlans = partition.excluded;
+  }
+  const superpowerAdapter = registry.enabledAdapters.find((adapter) => adapter.id === SPEC_SUPERPOWER_ID);
+  resultFiles = applySameStemQualifiers(resultFiles, superpowerAdapter?.baseDirectories ?? []);
+
+  // 039 DM4 — assemble the (absent-when-nothing-was-seen) evidence record over the
+  // SURVIVING claims. Claimed bmad document paths join `artifactsSeen` (honest by
+  // construction: the declared-zero projection fires only when zero bmad task documents
+  // BIND, at which point every claimed path yielded zero task records — the engine owns
+  // that gate). Archive partitioning and stem qualification never touch bmad rows.
   let bmadEvidence: BmadDiscoveryEvidence | undefined;
   if (bmadEnabled) {
     const markersSeen: string[] = [];
@@ -242,7 +260,7 @@ export async function discoverTaskFiles(options: DiscoverOptions): Promise<Disco
         /* absent — nothing sighted */
       }
     }
-    for (const file of files) if (file.adapterId === "bmad") artifactsSeen.push(file.filePath);
+    for (const file of resultFiles) if (file.adapterId === "bmad") artifactsSeen.push(file.filePath);
     const sortedUnique = (paths: readonly string[]): string[] =>
       [...new Set(paths)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     if (markersSeen.length > 0 || artifactsSeen.length > 0) {
@@ -264,11 +282,12 @@ export async function discoverTaskFiles(options: DiscoverOptions): Promise<Disco
 
   return {
     root,
-    files,
+    files: resultFiles,
     refusals: walk.refusals,
     diagnostics,
     ...(git === undefined ? {} : { git }),
     // 039 C5 — ABSENT (never empty) when no BMAD evidence exists upstream.
     ...(bmadEvidence === undefined ? {} : { bmadEvidence }),
+    ...(excludedArchivedPlans === undefined ? {} : { excludedArchivedPlans }),
   };
 }

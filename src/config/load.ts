@@ -13,6 +13,7 @@ import type { ConfigOverrides, LoadConfigOptions, ResolvedConfig } from "./schem
 import { validateIssueTitlePreset } from "./title-preset.js";
 import { validateHeadingTaskPolicy } from "./heading-task-policy.js";
 import { validateContainerIssuePolicy } from "./container-issue-policy.js";
+import { validateArchivedPlansPolicy } from "./archived-plans-policy.js";
 import { normalizeStatusValue } from "../parsing/completion.js";
 
 /** R4 category decision order: stat-miss → missing; read throw → unreadable; parse/root → invalid-json. */
@@ -234,5 +235,10 @@ export function loadConfig(o: LoadConfigOptions = {}): ResolvedConfig {
   // booleans, null) is refused BEFORE any parse or mutation with
   // `ContainerIssuePolicyConfigError`; no silent fallback.
   merged.containerIssuePolicy = validateContainerIssuePolicy(merged.containerIssuePolicy);
+  // 038 (contract archived-plans-policy.md C1.2): the policy gate runs at load, exactly
+  // like the 031/036 policy gates — an invalid value (including `"legacy"`, `true`,
+  // `null`, the empty string) is refused BEFORE any repository read, parse, or mutation
+  // with `ArchivedPlansPolicyConfigError`; no silent fallback.
+  merged.archivedPlansPolicy = validateArchivedPlansPolicy(merged.archivedPlansPolicy);
   return merged as unknown as ResolvedConfig;
 }

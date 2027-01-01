@@ -54,15 +54,22 @@ export interface ParseResult {
  * SEED INPUT only — `taskStableSeed`, its frozen layout, and every other adapter's seeds
  * stay byte-identical; `Task.localTaskId` stays the bare id. Shared by the extraction and
  * document pipelines (A-022-2).
+ *
+ * 038 (contract superpowers-archive-root.md C4): an OPTIONAL file-scoped `identityQualifier`
+ * (same-stem duplicate across the two recognized roots) is composed between basename and
+ * local id — seed INPUT only, and only while the duplicate persists; absent qualifier keeps
+ * the pre-038 composition byte-identical (SC-005).
  */
 function composeSeedLocalTaskId(
   adapter: TaskFileAdapter,
   filePath: string,
   localTaskId: string | undefined,
+  identityQualifier?: string,
 ): string | undefined {
-  return localTaskId !== undefined && adapter.identityFileScope === true
-    ? `${filePath.slice(filePath.lastIndexOf("/") + 1)}\u0000${localTaskId}`
-    : localTaskId;
+  if (localTaskId === undefined || adapter.identityFileScope !== true) return localTaskId;
+  const basename = filePath.slice(filePath.lastIndexOf("/") + 1);
+  const scope = identityQualifier === undefined ? basename : `${basename}\u0000${identityQualifier}`;
+  return `${scope}\u0000${localTaskId}`;
 }
 
 /**
@@ -112,6 +119,9 @@ export function parseTaskFile(
   content: string,
   adapter: TaskFileAdapter,
   config: ResolvedConfig,
+  /** 038 C4: file-scoped same-stem qualifier (see `composeSeedLocalTaskId`); omit for
+   * single-occurrence files — every other parse stays byte-identical. */
+  identityQualifier?: string,
 ): ParseResult {
   // 020 C6: an invalid cap refuses BEFORE any parsing work — every lane shares this
   // entry, so refusal is mutation-free everywhere (CLI maps the name to exit 3).
@@ -137,7 +147,7 @@ export function parseTaskFile(
     const exclusions: ExclusionRecord[] = [];
     if (derivation !== null) {
       const { document, subtasks, rosterMisses } = derivation;
-      const parentSeedId = composeSeedLocalTaskId(adapter, filePath, document.localTaskId);
+      const parentSeedId = composeSeedLocalTaskId(adapter, filePath, document.localTaskId, identityQualifier);
       const parentUuid = deriveStableUuid(
         taskStableSeed(
           { frameworkId: adapter.id, featureName, localTaskId: parentSeedId },
@@ -303,7 +313,7 @@ export function parseTaskFile(
     }
     return undefined;
   };
-  const seedIds = drafts.map((draft) => containerSeed(draft) ?? composeSeedLocalTaskId(adapter, filePath, draft.localTaskId));
+  const seedIds = drafts.map((draft) => containerSeed(draft) ?? composeSeedLocalTaskId(adapter, filePath, draft.localTaskId, identityQualifier));
   // C2.1 distinct-seed validation — container identities are unique by construction;
   // a violation is an implementation defect, never a consumer state.
   const containerSees = new Set<string>();

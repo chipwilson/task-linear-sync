@@ -67,6 +67,15 @@ export interface DiscoveredFile {
   readonly siblingDocuments: readonly string[];
   /** How the identity was chosen (transparency for 006/008). */
   readonly detection: DetectionRecord;
+  /**
+   * 038 (contract superpowers-archive-root.md C4): file-scoped same-stem qualifier —
+   * present ONLY on `spec-superpower` files whose task-file basename appears under MORE
+   * THAN ONE recognized root in the same run (all but the first, ascending path order).
+   * The value is the claiming base directory (trailing slash trimmed, e.g.
+   * `docs/superpowers/plans`); parsing composes it into the seed local-id and the derived
+   * title so no two tasks share a `Stable_UUID` and neither document is dropped.
+   */
+  readonly identityQualifier?: string;
 }
 
 /**
@@ -97,6 +106,14 @@ export interface DiscoveryResult {
   readonly git?: GitContext;
   /** 039 — BMAD evidence for the declared-zero projection; ABSENT (never empty) without evidence (C5). */
   readonly bmadEvidence?: BmadDiscoveryEvidence;
+  /**
+   * 038 (contracts/archived-plans-policy.md C2, archive-exclusion-report.md C1): the
+   * repository-relative POSIX paths of `spec-superpower` ARCHIVE-root claims removed
+   * before any read because `archivedPlansPolicy: "exclude"` — ascending byte order.
+   * ABSENT (not empty) under `"include"` and whenever nothing was removed: absence
+   * means absence (the acceptedCreateLosses posture — never a silent zero).
+   */
+  readonly excludedArchivedPlans?: readonly string[];
 }
 
 /** Discovery entry options. `config` is the frozen 002 merged config, consumed read-only. */
