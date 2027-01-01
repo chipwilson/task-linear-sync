@@ -160,11 +160,26 @@ export function applyFeatureNameRule(rule: FeatureNameRule, baseDirectories: rea
       return baseDirectories.some((b) => dir.startsWith(b)) ? basename(dir) : undefined;
     }
     case "parent-or-basename": {
-      // Immediate parent directory, or the task-file basename when no parent feature directory is present.
+      // Immediate parent directory, or the task-file basename when no parent feature directory
+      // is present. 039 A-039-2: with `structuralSegments`, walk UP past structural scaffold
+      // segments (a structural word is NEVER returned — mirror of 031 C1.3), passing through
+      // to the feature folder; reaching a base directory or the repo root keeps the basename
+      // fallback (file-as-feature). Without the guard this is the exact 0.13.x rule (R2 pin).
       const dir = parentDir(relPath);
-      if (dir === undefined) return basename(relPath).replace(/\.[^./]+$/, "");
-      const isBaseItself = baseDirectories.some((b) => dir === b.replace(/\/$/, ""));
-      return isBaseItself ? basename(relPath).replace(/\.[^./]+$/, "") : basename(dir);
+      const stripExt = (name: string): string => name.replace(/\.[^./]+$/, "");
+      if (dir === undefined) return stripExt(basename(relPath));
+      const structural = new Set((rule.structuralSegments ?? []).map((s) => s.replace(/\/$/, "")));
+      let current = dir;
+      for (;;) {
+        const candidate = basename(current);
+        if (structural.has(candidate)) {
+          const up = parentDir(current);
+          if (up === undefined) return stripExt(basename(relPath)); // repo root reached — basename fallback
+          current = up;
+          continue;
+        }
+        return baseDirectories.some((b) => current === b.replace(/\/$/, "")) ? stripExt(basename(relPath)) : candidate;
+      }
     }
     case "segment-after": {
       // 031 A-031-1 (contract feature-name-derivation.md C1): EVERY marker occurrence,

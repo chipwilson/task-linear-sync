@@ -9,6 +9,30 @@ this preview — lives in [docs/versioning.md](docs/versioning.md).
 
 ### Added
 
+- **BMAD `_bmad-output/` root, story-file tasks, and declared-zero reports (feature 039).**
+  Current BMAD-method tooling writes project output under `_bmad-output/` (with
+  `planning-artifacts/` / `implementation-artifacts/` scaffold folders and per-feature
+  story files) — such repos previously synced nothing. The `bmad` row now carries
+  `_bmad-output/` as a base directory AND a detection marker (A-039-1); root-anchored
+  `taskPathPatterns` claim the three story naming shapes (`stories/*.md`, `story-*.md`,
+  `*-story*.md`); a guarded `parent-or-basename` rule (new optional `structuralSegments`
+  — A-039-2) walks up scaffold segments so the BMAD feature folder names the feature and
+  a structural word never names it; a folder's `tasks.md` supersedes its stories (the
+  stories demote to sibling evidence — no duplicated identities); BMAD-anchored `**`
+  exclusions (grammar extension: a `**` segment now spans zero or more path segments)
+  skip the method's template trees without changing any other adapter's scan; and an
+  h1-only heading grammar keeps checkbox lines under `## Acceptance Criteria` binding as
+  depth-1 tasks (contract C2.5). Story status markers ride the shipped framework-blind
+  034 lane — `done` maps, `ready-for-dev` is ignored, nothing is invented. When a run
+  sights BMAD markers/artifacts but binds zero bmad task documents, reports carry the
+  additive, counted `bmadDiscovery` observation (schema amendment A-039-3) — paths only,
+  gating nothing, absent-never-empty. The classic `docs/bmad/{prd,architecture,tasks.md}`
+  trio and every non-bmad layout re-parse byte-identically (the additivity fixtures
+  record a baseline captured on pre-039 code —
+  `tests/contract/report-039-bmad-trio-additivity.test.ts`). No new configuration and no
+  new exit codes; suites and worlds across all tiers
+  (`tests/fixtures/engine/worlds/bmad-*`, `tests/**/​*039*`).
+
 - **OpenSpec container tasks excluded and contract-pinned (feature 037).** Feature
   036's suppression vocabulary is now asserted — and regression-proven — for OpenSpec
   layouts: the reported `"add-tool-command-surface-capabilities: Tasks"` junk issue

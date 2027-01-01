@@ -155,7 +155,9 @@ test("022 engine: a document task mirrors startLine..endLine inclusive (heading 
 /** Heading/checklist mirror behavior is byte-identical: the `+1` skip keeps excluding the task's own line (SC-005). */
 test("022 engine: the non-document mirror slice keeps the +1 skip — the task line itself never enters the mirrored description", async () => {
   // A synthetic bmad mission (placeholder identities, Principle III): one heading task
-  // with body lines. Document mode must not shift the legacy slice posture.
+  // with body lines. Document mode must not shift the legacy slice posture. (039 A-039-1:
+  // the bmad row grammar is H1-only, so the heading is authored as h1 — the +1 slice
+  // posture under test is grammar-independent.)
   const scratch = await mkdtemp(join(tmpdir(), "tls-022-parity-"));
   try {
     await writeFile(join(scratch, "world.json"), JSON.stringify(WORLD), "utf8");
@@ -164,7 +166,7 @@ test("022 engine: the non-document mirror slice keeps the +1 skip — the task l
     await writeFile(
       join(repo, "bmad/001-parity/tasks.md"),
       [
-        "## 1. Set up the scaffold",
+        "# 1. Set up the scaffold",
         "",
         "The scaffold must compile cleanly.",
         "Dependencies: none.",

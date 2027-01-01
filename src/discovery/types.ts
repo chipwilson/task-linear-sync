@@ -69,6 +69,20 @@ export interface DiscoveredFile {
   readonly detection: DetectionRecord;
 }
 
+/**
+ * 039 A-039-1 (data-model DM4; contract bmad-output-layout.md C5) — BMAD evidence seen
+ * during discovery: `markersSeen` are BMAD marker folders present at the repo root
+ * (`_bmad/`, `bmad/`, `_bmad-output/` — existence probed, contents never read here);
+ * `artifactsSeen` are template-excluded bmad subtree paths plus claimed bmad
+ * task-document paths, deduplicated and sorted. Honest by construction: the declared-zero
+ * projection fires only when zero bmad task documents bind, at which point every claimed
+ * path yielded zero task records. ABSENT (never empty) when there is no bmad evidence.
+ */
+export interface BmadDiscoveryEvidence {
+  readonly markersSeen: readonly string[];
+  readonly artifactsSeen: readonly string[];
+}
+
 /** Complete discovery output; all arrays deterministically ordered (SC-002 covers them too). */
 export interface DiscoveryResult {
   /** Canonical absolute root (realpath-resolved, FR-001). */
@@ -81,6 +95,8 @@ export interface DiscoveryResult {
   readonly diagnostics: readonly DiscoveryDiagnostic[];
   /** Present unless `gitContext: false` requested (FR-006). */
   readonly git?: GitContext;
+  /** 039 — BMAD evidence for the declared-zero projection; ABSENT (never empty) without evidence (C5). */
+  readonly bmadEvidence?: BmadDiscoveryEvidence;
 }
 
 /** Discovery entry options. `config` is the frozen 002 merged config, consumed read-only. */

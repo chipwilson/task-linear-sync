@@ -37,8 +37,12 @@ export interface DetectionMatch {
 export type FeatureNameRule =
   /** Immediate parent beneath a base dir (kiro, spec-kit, generic). */
   | { readonly kind: "parent-dir" }
-  /** Parent directory or task-file basename when no parent feature directory is present (bmad). */
-  | { readonly kind: "parent-or-basename" }
+  /** Parent directory or task-file basename when no parent feature directory is present (bmad).
+   * 039 A-039-2: optional `structuralSegments` pass-through — walk up past scaffold segments
+   * (e.g. BMAD's `stories`, `planning-artifacts`, `implementation-artifacts`) to the feature
+   * folder, mirroring 031 C1.2's never-`archive` posture; reaching a base directory or the
+   * repo root keeps the basename fallback. Absent ⇒ exact 0.13.x behavior. */
+  | { readonly kind: "parent-or-basename"; readonly structuralSegments?: readonly string[] }
   /** Meaningful segment after one of the markers, e.g. ["openspec/","changes/","specs/"] (open-spec). */
   | { readonly kind: "segment-after"; readonly markers: readonly string[] }
   /** Task-file basename with a leading `NNNN-NN-NN-` date prefix and the final extension removed (spec-superpower, 018 R5). */

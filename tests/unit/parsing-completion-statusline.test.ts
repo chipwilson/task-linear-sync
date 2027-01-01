@@ -212,3 +212,38 @@ test("C4.3 — parsing NEVER reads status-mapping configuration: the same conten
   );
   assert.deepEqual(configured, plain, "config vocabulary changes cannot move a parsing fact");
 });
+
+// ── 039 R7 — BMAD story status markers ride the SAME framework-blind lane ────
+// (pin, NOT a feature: no new mapping ships; ambiguous values are ignored, never
+// invented — contracts/bmad-output-layout.md C2.4; spec FR-005.)
+
+test("039 R7 — bmad story-file status lines parse through the shipped 034 lane (done maps, ready-for-dev does not)", () => {
+  const BMAD = builtInAdapters.bmad as unknown as TaskFileAdapter;
+  assert.equal(classifyStatusValue("done", normalizeStatusValue("done")), "done", "'Status: done' keeps the existing done class");
+  assert.equal(classifyStatusValue("ready-for-dev", normalizeStatusValue("ready-for-dev")), undefined, "the BMAD workflow word has NO built-in class — nothing is invented");
+
+  const content = [
+    "# Story 1.1: Checkout",
+    "",
+    "Status: ready-for-dev",
+    "",
+    "## Acceptance Criteria",
+    "",
+    "- [ ] Alpha task",
+    "  Status: done",
+    "- [ ] Beta task",
+    "  Status: ready-for-dev",
+    "",
+  ].join("\n");
+  const result = parseTaskFile("_bmad-output/f/stories/story-1-1-x.md", content, BMAD, CONFIG);
+  assert.equal(result.file.tasks.length, 3, "h1 rollup + 2 story checkboxes — the 039 C2.5 h1-only grammar keeps checkboxes at depth 1");
+  const rollup = result.file.tasks.find((t) => t.title === "Story 1.1: Checkout");
+  const alpha = result.file.tasks.find((t) => t.title === "Alpha task");
+  const beta = result.file.tasks.find((t) => t.title === "Beta task");
+  assert.equal(rollup?.statusValue, "ready-for-dev", "the file-level status line rides the h1 container as a fact");
+  assert.equal(rollup?.statusDefaultClass, undefined, "the BMAD workflow word maps to no state, even on the container");
+  assert.equal(alpha?.statusValue, "done", "the first body status line decides (C3.1), framework-blind");
+  assert.equal(alpha?.statusDefaultClass, "done", "unambiguous value maps to the EXISTING done state field");
+  assert.equal(beta?.statusValue, "ready-for-dev", "the value is recorded as a FACT…");
+  assert.equal(beta?.statusDefaultClass, undefined, "…but an ambiguous value gets NO invented class (never a nearest-sounding state)");
+});

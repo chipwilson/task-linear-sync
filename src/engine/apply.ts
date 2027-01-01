@@ -146,6 +146,7 @@ import { deriveTitle } from "../titles/index.js";
 import { applyTitlePreset, parseFeatureDecoration } from "../titles/decorate.js";
 import { derivedPresentationTitle } from "./derived-title.js";
 import { discoverTaskFiles } from "../discovery/index.js";
+import type { BmadDiscoveryEvidence } from "../discovery/types.js";
 import type { MatchCandidate, TaskMatchInput } from "../matching/index.js";
 import { matchAllTasks } from "../matching/index.js";
 import { DurableIdentityCollisionError, projectCandidates } from "../matching/index.js";
@@ -262,6 +263,9 @@ interface RunContext {
    * re-upserts; an in-run re-read would seal the just-rewritten state instead).
    */
   readonly canonicalPrior: Map<string, AttachmentMetadata | null>;
+  /** 039 T020 — discovery's BMAD evidence (ABSENT upstream ⇒ the run report keeps the
+   *  prior shape; contract bmad-output-layout.md C5.2). */
+  readonly bmadEvidence?: BmadDiscoveryEvidence;
   mutationsLanded: boolean;
   aborted: boolean;
   screeningBlocked: boolean;
@@ -520,6 +524,7 @@ async function runUnderLock(
     snapshot: derived.snapshot,
     fileRenders: new Map(),
     canonicalPrior: derived.canonicalPrior,
+    ...(derived.bmadEvidence === undefined ? {} : { bmadEvidence: derived.bmadEvidence }),
     mutationsLanded: false,
     aborted: false,
     screeningBlocked: false,
@@ -665,6 +670,8 @@ interface DerivedSide {
   readonly fileHashes: Record<string, string>;
   readonly canonicalPrior: Map<string, AttachmentMetadata | null>;
   readonly gateObservations: readonly CarrierGateObservation<IssueView>[];
+  /** 039 T020 — discovery's BMAD evidence for the declared-zero report projection. */
+  readonly bmadEvidence?: BmadDiscoveryEvidence;
 }
 
 async function deriveFlows(
@@ -825,7 +832,14 @@ async function deriveFlows(
       completionValidationFailed: entry.reasons.includes("validation:completion-state"),
     };
   });
-  return { flows, snapshot, fileHashes, canonicalPrior, gateObservations };
+  return {
+    flows,
+    snapshot,
+    fileHashes,
+    canonicalPrior,
+    gateObservations,
+    ...(discovery.bmadEvidence === undefined ? {} : { bmadEvidence: discovery.bmadEvidence }),
+  };
 }
 
 function issueScope(deps: EngineDependencies): IssueScope {
@@ -3844,6 +3858,8 @@ async function writeRunReport(
     ...(containments !== undefined ? { containments } : {}),
     // 032 T012 — ABSENT (not empty) when nothing resolved to loss/unverified (byte-identity).
     ...(acceptedCreateLosses !== undefined ? { acceptedCreateLosses } : {}),
+    // 039 T020 — the declared-zero BMAD projection threads from the run's discovery.
+    ...(context.bmadEvidence !== undefined ? { bmadEvidence: context.bmadEvidence } : {}),
   });
   const report = {
     ...base,

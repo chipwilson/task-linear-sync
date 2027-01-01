@@ -57,15 +57,34 @@ test("discovery built-ins: open-spec row — openspec/ + open-spec/ bases, disju
   assert.equal(open.featureName("docs/changes/migrate/tasks.md"), "migrate", "meaningful segment after `changes/`");
 });
 
-test("discovery built-ins: bmad row — bmad/, bmad-method/, docs/ bases, disjunctive detection (docs/ is NOT a marker), parent-or-basename Feature_Name", () => {
+test("discovery built-ins: bmad row — bmad/, bmad-method/, docs/, _bmad-output/ bases (039), disjunctive detection (docs/ is NOT a marker), guarded parent-or-basename Feature_Name", () => {
   const bmad = builtInAdapters.bmad;
-  assert.deepEqual(bmad.baseDirectories, ["bmad/", "bmad-method/", "docs/"]);
-  assert.deepEqual(bmad.detection.pathContains, ["bmad/", "bmad-method/"]);
+  // 039 A-039-1/A-039-2 (contract bmad-output-layout.md C1/C3): the modern output root is
+  // BOTH a base directory and a detection marker; the naming rule gains the structural
+  // pass-through guard. Pre-039 rows (bases minus `_bmad-output/`, unguarded rule shape)
+  // stay pinned for every other adapter.
+  assert.deepEqual(bmad.baseDirectories, ["bmad/", "bmad-method/", "docs/", "_bmad-output/"]);
+  assert.deepEqual(bmad.detection.pathContains, ["bmad/", "bmad-method/", "_bmad-output/"]);
   assert.deepEqual(bmad.detection.siblingsAnyOf, ["prd.md", "architecture.md"]);
-  assert.deepEqual(bmad.featureNameRule, { kind: "parent-or-basename" });
+  assert.deepEqual(bmad.featureNameRule, {
+    kind: "parent-or-basename",
+    structuralSegments: [
+      "output",
+      "stories",
+      "planning-artifacts",
+      "implementation-artifacts",
+      "_bmad-output",
+      "bmad-method",
+    ],
+  });
   assert.deepEqual(bmad.siblingDocuments, ["requirements.md", "design.md", "architecture.md", "prd.md", "spec.md"]);
   assert.equal(bmad.featureName("bmad/epic-1/tasks.md"), "epic-1");
   assert.equal(bmad.featureName("docs/tasks.md"), "tasks", "no parent feature directory → task-file basename (001 R7.5)");
+  assert.equal(
+    bmad.featureName("_bmad-output/implementation-artifacts/payments/stories/story-1-1.md"),
+    "payments",
+    "039 C3.2: structural scaffold segments pass through to the feature folder",
+  );
 });
 
 test("discovery built-ins: generic row — FR-010 purity, config-driven bases, `.task-linear-sync/hooks/` command-json scaffold", () => {

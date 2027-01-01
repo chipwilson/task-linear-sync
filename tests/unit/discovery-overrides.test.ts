@@ -94,7 +94,11 @@ test("discovery overrides: grammar fields (heading/phase/summary/rollup) each ov
   assert.equal(kiro.phasePattern, "^PH$");
   assert.equal(kiro.summaryPattern, "^SM$");
   assert.equal(kiro.rollupPattern, "^RL$");
-  assert.equal(adapterById(registry, "bmad").headingGrammar, builtInDefaults.headingIdGrammar, "other rows untouched");
+  assert.equal(
+    adapterById(registry, "bmad").headingGrammar,
+    builtInAdapters.bmad.headingGrammar,
+    "039 A-039-1: bmad carries its built-in H1-only row grammar, untouched by the kiro override",
+  );
 });
 
 test("discovery overrides: titleBehavior.stripPrefixes overrides (consumed by 005 downstream)", () => {

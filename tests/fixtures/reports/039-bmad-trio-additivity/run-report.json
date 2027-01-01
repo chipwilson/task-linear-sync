@@ -1,0 +1,398 @@
+{
+  "duplicateTitleCensus": {
+    "projects": [],
+    "totalGroups": 0
+  },
+  "groups": [
+    {
+      "entries": [
+        {
+          "alternatives": [],
+          "changedFields": [],
+          "confidence": "unmatched",
+          "decision": "suppressed-container",
+          "descriptionContentHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "desiredTitle": "bmad: Tasks: Payments Hardening",
+          "expectedMarkdownChanges": [],
+          "featureName": "bmad",
+          "filePath": "docs/bmad/tasks.md",
+          "framework": "bmad",
+          "issueId": null,
+          "lowConfidenceGateStatus": "passed",
+          "margin": 0,
+          "reasons": [],
+          "routing": {
+            "defaulted": true,
+            "matchedPrefix": null,
+            "project": "proj-alpha",
+            "teamKey": "TEAM-A"
+          },
+          "score": 0,
+          "taskUuid": "c68a8348-bf90-547b-9515-d122789f8346",
+          "unresolvedConflict": false
+        },
+        {
+          "alternatives": [],
+          "changedFields": [],
+          "confidence": "unmatched",
+          "decision": "create",
+          "descriptionContentHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "desiredTitle": "bmad: Inventory current retry call sites",
+          "expectedMarkdownChanges": [],
+          "featureName": "bmad",
+          "filePath": "docs/bmad/tasks.md",
+          "framework": "bmad",
+          "issueId": null,
+          "lowConfidenceGateStatus": "failed",
+          "margin": 0,
+          "reasons": [],
+          "routing": {
+            "defaulted": true,
+            "matchedPrefix": null,
+            "project": "proj-alpha",
+            "teamKey": "TEAM-A"
+          },
+          "score": 0,
+          "taskUuid": "9f221863-9a06-553e-8091-de50ffbfc0d7",
+          "unresolvedConflict": false
+        },
+        {
+          "alternatives": [],
+          "changedFields": [],
+          "confidence": "unmatched",
+          "decision": "create",
+          "descriptionContentHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "desiredTitle": "bmad: Measure retry storm incident data",
+          "expectedMarkdownChanges": [],
+          "featureName": "bmad",
+          "filePath": "docs/bmad/tasks.md",
+          "framework": "bmad",
+          "issueId": null,
+          "lowConfidenceGateStatus": "failed",
+          "margin": 0,
+          "reasons": [],
+          "routing": {
+            "defaulted": true,
+            "matchedPrefix": null,
+            "project": "proj-alpha",
+            "teamKey": "TEAM-A"
+          },
+          "score": 0,
+          "taskUuid": "329a5947-80bb-5f72-948a-1518a8580b9c",
+          "unresolvedConflict": false
+        },
+        {
+          "alternatives": [],
+          "changedFields": [],
+          "confidence": "unmatched",
+          "decision": "create",
+          "descriptionContentHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "desiredTitle": "bmad: Add retry policy module with bounded backoff",
+          "expectedMarkdownChanges": [],
+          "featureName": "bmad",
+          "filePath": "docs/bmad/tasks.md",
+          "framework": "bmad",
+          "issueId": null,
+          "lowConfidenceGateStatus": "failed",
+          "margin": 0,
+          "reasons": [],
+          "routing": {
+            "defaulted": true,
+            "matchedPrefix": null,
+            "project": "proj-alpha",
+            "teamKey": "TEAM-A"
+          },
+          "score": 0,
+          "taskUuid": "b8278198-63e1-5e3d-bb3f-962c38916a01",
+          "unresolvedConflict": false
+        },
+        {
+          "alternatives": [],
+          "changedFields": [],
+          "confidence": "unmatched",
+          "decision": "create",
+          "descriptionContentHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "desiredTitle": "bmad: Add jitter to the backoff schedule",
+          "expectedMarkdownChanges": [],
+          "featureName": "bmad",
+          "filePath": "docs/bmad/tasks.md",
+          "framework": "bmad",
+          "issueId": null,
+          "lowConfidenceGateStatus": "failed",
+          "margin": 0,
+          "reasons": [],
+          "routing": {
+            "defaulted": true,
+            "matchedPrefix": null,
+            "project": "proj-alpha",
+            "teamKey": "TEAM-A"
+          },
+          "score": 0,
+          "taskUuid": "0c6f8c68-995d-5205-aeca-0668116463ba",
+          "unresolvedConflict": false
+        },
+        {
+          "alternatives": [],
+          "changedFields": [],
+          "confidence": "unmatched",
+          "decision": "create",
+          "descriptionContentHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "desiredTitle": "bmad: Wire the retry policy into the checkout client",
+          "expectedMarkdownChanges": [],
+          "featureName": "bmad",
+          "filePath": "docs/bmad/tasks.md",
+          "framework": "bmad",
+          "issueId": null,
+          "lowConfidenceGateStatus": "failed",
+          "margin": 0,
+          "reasons": [],
+          "routing": {
+            "defaulted": true,
+            "matchedPrefix": null,
+            "project": "proj-alpha",
+            "teamKey": "TEAM-A"
+          },
+          "score": 0,
+          "taskUuid": "492b786e-6d27-5336-8b7c-be6cfd702406",
+          "unresolvedConflict": false
+        },
+        {
+          "alternatives": [],
+          "changedFields": [],
+          "confidence": "unmatched",
+          "decision": "create",
+          "descriptionContentHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "desiredTitle": "bmad: Wire the retry policy into the refund client",
+          "expectedMarkdownChanges": [],
+          "featureName": "bmad",
+          "filePath": "docs/bmad/tasks.md",
+          "framework": "bmad",
+          "issueId": null,
+          "lowConfidenceGateStatus": "failed",
+          "margin": 0,
+          "reasons": [],
+          "routing": {
+            "defaulted": true,
+            "matchedPrefix": null,
+            "project": "proj-alpha",
+            "teamKey": "TEAM-A"
+          },
+          "score": 0,
+          "taskUuid": "8a18de4b-429d-5ecf-878c-b47077396452",
+          "unresolvedConflict": false
+        },
+        {
+          "alternatives": [],
+          "changedFields": [],
+          "confidence": "unmatched",
+          "decision": "create",
+          "descriptionContentHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "desiredTitle": "bmad: Add retry policy configuration surface",
+          "expectedMarkdownChanges": [],
+          "featureName": "bmad",
+          "filePath": "docs/bmad/tasks.md",
+          "framework": "bmad",
+          "issueId": null,
+          "lowConfidenceGateStatus": "failed",
+          "margin": 0,
+          "reasons": [],
+          "routing": {
+            "defaulted": true,
+            "matchedPrefix": null,
+            "project": "proj-alpha",
+            "teamKey": "TEAM-A"
+          },
+          "score": 0,
+          "taskUuid": "b6f12f7d-e434-54ff-a94c-cd3b7e713554",
+          "unresolvedConflict": false
+        },
+        {
+          "alternatives": [],
+          "changedFields": [],
+          "confidence": "unmatched",
+          "decision": "create",
+          "descriptionContentHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "desiredTitle": "bmad: Create the audit-log event journal",
+          "expectedMarkdownChanges": [],
+          "featureName": "bmad",
+          "filePath": "docs/bmad/tasks.md",
+          "framework": "bmad",
+          "issueId": null,
+          "lowConfidenceGateStatus": "failed",
+          "margin": 0,
+          "reasons": [],
+          "routing": {
+            "defaulted": true,
+            "matchedPrefix": null,
+            "project": "proj-alpha",
+            "teamKey": "TEAM-A"
+          },
+          "score": 0,
+          "taskUuid": "6fa84128-120d-56e3-adca-cb79b1e13493",
+          "unresolvedConflict": false
+        },
+        {
+          "alternatives": [],
+          "changedFields": [],
+          "confidence": "unmatched",
+          "decision": "create",
+          "descriptionContentHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "desiredTitle": "bmad: Record refund operations into the audit log",
+          "expectedMarkdownChanges": [],
+          "featureName": "bmad",
+          "filePath": "docs/bmad/tasks.md",
+          "framework": "bmad",
+          "issueId": null,
+          "lowConfidenceGateStatus": "failed",
+          "margin": 0,
+          "reasons": [],
+          "routing": {
+            "defaulted": true,
+            "matchedPrefix": null,
+            "project": "proj-alpha",
+            "teamKey": "TEAM-A"
+          },
+          "score": 0,
+          "taskUuid": "47bc1103-5ec4-5633-8707-8566c7581a62",
+          "unresolvedConflict": false
+        },
+        {
+          "alternatives": [],
+          "changedFields": [],
+          "confidence": "unmatched",
+          "decision": "create",
+          "descriptionContentHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "desiredTitle": "bmad: Add audit-log retention compaction",
+          "expectedMarkdownChanges": [],
+          "featureName": "bmad",
+          "filePath": "docs/bmad/tasks.md",
+          "framework": "bmad",
+          "issueId": null,
+          "lowConfidenceGateStatus": "failed",
+          "margin": 0,
+          "reasons": [],
+          "routing": {
+            "defaulted": true,
+            "matchedPrefix": null,
+            "project": "proj-alpha",
+            "teamKey": "TEAM-A"
+          },
+          "score": 0,
+          "taskUuid": "b0df6fac-fcfb-59a6-8824-06c617ac2287",
+          "unresolvedConflict": false
+        },
+        {
+          "alternatives": [],
+          "changedFields": [],
+          "confidence": "unmatched",
+          "decision": "create",
+          "descriptionContentHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "desiredTitle": "bmad: Add retry policy metrics export",
+          "expectedMarkdownChanges": [],
+          "featureName": "bmad",
+          "filePath": "docs/bmad/tasks.md",
+          "framework": "bmad",
+          "issueId": null,
+          "lowConfidenceGateStatus": "failed",
+          "margin": 0,
+          "reasons": [],
+          "routing": {
+            "defaulted": true,
+            "matchedPrefix": null,
+            "project": "proj-alpha",
+            "teamKey": "TEAM-A"
+          },
+          "score": 0,
+          "taskUuid": "cb1d347f-7199-5c9b-b3c6-314fd9dcad28",
+          "unresolvedConflict": false
+        },
+        {
+          "alternatives": [],
+          "changedFields": [],
+          "confidence": "unmatched",
+          "decision": "create",
+          "descriptionContentHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "desiredTitle": "bmad: Add retry policy runbook documentation",
+          "expectedMarkdownChanges": [],
+          "featureName": "bmad",
+          "filePath": "docs/bmad/tasks.md",
+          "framework": "bmad",
+          "issueId": null,
+          "lowConfidenceGateStatus": "failed",
+          "margin": 0,
+          "reasons": [],
+          "routing": {
+            "defaulted": true,
+            "matchedPrefix": null,
+            "project": "proj-alpha",
+            "teamKey": "TEAM-A"
+          },
+          "score": 0,
+          "taskUuid": "698fdfb5-1b25-514e-95ad-a11ce68af21f",
+          "unresolvedConflict": false
+        }
+      ],
+      "milestone": "bmad",
+      "project": "proj-alpha"
+    }
+  ],
+  "guards": {
+    "fileHashes": {
+      "docs/bmad/tasks.md": "175e1dfe4e743cbb0b5ca0964e9376d38c5bbc223f4aa68aa5812e6e61d39db8"
+    },
+    "headCommit": null
+  },
+  "lowConfidencePresent": true,
+  "schemaVersion": 1,
+  "securityAssertions": [
+    {
+      "detail": "no report property admits raw task-body or issue-description text; content appears only as hashes and screened summaries",
+      "guarantee": "no-raw-body-or-description-fields",
+      "status": "pass"
+    },
+    {
+      "detail": "every entry's descriptionContentHash is a sha256 hex digest (structural content exclusion)",
+      "guarantee": "description-material-hashed-only",
+      "status": "pass"
+    },
+    {
+      "detail": "the run executed only after the gate trio, the advisory lock and the stability read-back passed",
+      "guarantee": "gates-precede-mutation",
+      "status": "pass"
+    },
+    {
+      "detail": "every planned op was materialized with its before-snapshot before the first mutation",
+      "guarantee": "journal-complete-before-first-mutation",
+      "status": "pass"
+    },
+    {
+      "detail": "every create op attempted createIssue at most once; indeterminate outcomes are never replayed (FR-012)",
+      "guarantee": "exactly-one-create-attempt",
+      "status": "pass"
+    },
+    {
+      "detail": "the checkpoint store advanced once, atomically, after the last landed mutation",
+      "guarantee": "checkpoint-advance-atomic-last",
+      "status": "pass"
+    },
+    {
+      "detail": "every planned outcome and channel either landed or converged — the run fully converged",
+      "guarantee": "convergence-honesty",
+      "status": "pass"
+    }
+  ],
+  "suppressedContainers": [
+    {
+      "cleanupCandidate": false,
+      "containerKind": "document-header",
+      "featureName": "bmad",
+      "filePath": "docs/bmad/tasks.md",
+      "framework": "bmad",
+      "project": "proj-alpha",
+      "taskUuid": "c68a8348-bf90-547b-9515-d122789f8346",
+      "teamKey": "TEAM-A",
+      "title": "bmad: Tasks: Payments Hardening"
+    }
+  ],
+  "unmapped": []
+}

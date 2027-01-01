@@ -1144,3 +1144,71 @@ Per explicit direction (spec Clarifications 2026-12-29) every amendment below ca
   gate: `npm test` fully green including 036's spec-kit/kiro corpora byte-unchanged
   (FR-010) · migration: none — reported container issues from released builds ≤ 0.14.1
   surface as flag-only cleanup candidates on the next plan
+
+- 2027-01-01 · **A-039-1** — `bmad` adapter row: current BMAD-method output layout
+  (039 `specs/039-bmad-output-story-tasks/contracts/bmad-output-layout.md` C1/C2/C4) ·
+  `baseDirectories` `["bmad/", "bmad-method/", "docs/"]` →
+  `["bmad/", "bmad-method/", "docs/", "_bmad-output/"]`; `detection.pathContains` gains
+  `"_bmad-output/"` (the output root's name is BMAD-method-specific — unlike the
+  hint-only `docs/`, it IS a selection marker); `taskPathPatterns` added (A-022-1
+  mechanism, spec-kitty precedent): twelve root-anchored globs —
+  `"<root>/**/stories/*.md"`, `"<root>/**/story-*.md"`, `"<root>/**/*-story*.md"` for the
+  four roots; `frameworkSpecificExclusions` becomes
+  `["_bmad/", "bmad/**/templates", "bmad-method/**/templates", "_bmad-output/**/templates"]`
+  — BMAD-surface-anchored, so no directory's skip status changes outside the bmad roots
+  (FR-009); the exclusion grammar gains `**` (zero-or-more path segments, generalizing
+  017 A-3's single-segment `*`; entries without `**` compile byte-identically);
+  `headingGrammar` becomes H1-ONLY (contract C2.5): BMAD stories nest checkbox lists
+  under `## Acceptance Criteria`, and the default grammar + default `maxTaskIssueDepth: 1`
+  would promote section headings to tasks while folding the real checkboxes away ·
+  rationale: BMAD-method repos kept 200–1,800 checkbox lines in story files the tool
+  never saw (spec §Context) · artifacts: `src/discovery/adapters/bmad.ts`,
+  `src/discovery/traverse.ts` (`skipByExclusion` `**` grammar) · gate:
+  `tests/unit/discovery-bmad-039.test.ts`,
+  `tests/unit/discovery-adapters-builtin.test.ts` (row re-pin = the amendment act),
+  `tests/integration/engine-039-*.test.ts`,
+  `tests/contract/report-039-bmad-trio-additivity.test.ts` · migration: none — repos
+  matching today's roots re-parse byte-identically (fixture-proven); newly claimed BMAD
+  repos gain features/tasks, and any row that re-keys relative to a released build lands
+  under the existing durable-anchor-miss posture (research R9): the old issue is never
+  updated again, no bridge, no migration flag, no compatibility mode
+
+- 2027-01-01 · **A-039-2** — `parent-or-basename` feature-name rule: optional
+  `structuralSegments` guard + bmad folder precedence (039 contract C3/C4.1) ·
+  `{ kind: "parent-or-basename" }` → `{ kind: "parent-or-basename",
+  structuralSegments?: string[] }`; with the list, derivation walks UP from the immediate
+  parent past structural segments and returns the first non-structural directory —
+  reaching a base directory or the repo root keeps the basename fallback (file-as-feature),
+  and a structural word is NEVER returned (mirror of 031 C1.2/C1.3); bmad declares
+  `["output", "stories", "planning-artifacts", "implementation-artifacts",
+  "_bmad-output", "bmad-method"]`; WITHOUT the field the rule is the exact 0.13.x
+  behavior (031 matrix unmodified); additionally, inside discovery (bmad rows only): a
+  folder's checkbox task LIST (`tasks.md`-class basename) supersedes story documents
+  claiming the same (base directory, `Feature_Name`) — demoted stories yield zero task
+  documents and ride the winner's `siblingDocuments` evidence lane; purely
+  content-derived: deleting the list file re-binds the stories next run · rationale:
+  BMAD scaffold folders (`stories/`, `*-artifacts/`) must never name features, and one
+  folder holds exactly one task identity set · artifacts: `src/discovery/adapter.ts`,
+  `src/discovery/conventions.ts`, `src/discovery/discover.ts` · gate:
+  `tests/unit/discovery-feature-name-derivation.test.ts`,
+  `tests/unit/feature-name-031-matrix.test.ts` (untouched),
+  `tests/integration/engine-039-bmad-mixed-folder.test.ts` (incl. the DM3.4 flip) ·
+  migration: same durable-anchor-miss posture as A-039-1
+
+- 2027-01-01 · **A-039-3** — additive optional top-level `bmadDiscovery` key in
+  `plan-report.schema.json` (039 contract C5; the `acceptedCreateLosses` A-032-1
+  absent-never-empty posture) · present IFF the run bound ZERO bmad task documents while
+  discovery sighted BMAD evidence (root marker folders `lstat`-probed + template-excluded
+  subtree paths + claimed bmad document paths — DM4, no extra filesystem walk); shape
+  `{ count: ≥1, observations: [{ kind: enum("markers-seen-no-artifacts",
+  "artifacts-seen-none-bound"), seenPaths: string[] (paths only, screened), reason }] }`;
+  projected at the single `buildPlanReportJson` seam so plan reports, apply run reports,
+  CLI, MCP, CI `check`, and the history server agree; markdown gains `## BMAD Discovery`
+  rendered IFF present; gates NOTHING — no exit code, decision, or remediation changes ·
+  rationale: BMAD method/tool-DISTRIBUTION repos (templates only) must report an honest
+  counted zero instead of silence (SC-003/SC-004) · artifacts:
+  `specs/002-core-domain-contracts/contracts/plan-report.schema.json`,
+  `src/discovery/{types,discover}.ts`, `src/engine/{report,build,apply}.ts` · gate:
+  `tests/integration/engine-039-bmad-templates.test.ts` (incl. the C5.2 three-state
+  contrast pins), `tests/contract/engine-plan-report-schema.test.ts` (present/absent
+  validation rows) · migration: none — pre-039 readers round-trip the absent key

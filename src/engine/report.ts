@@ -46,6 +46,8 @@ import {
 } from "../domain/plan.js";
 import type { Confidence, MatchAlternative } from "../domain/match.js";
 import type { FrameworkId } from "../domain/task.js";
+// 039 — discovery's evidence record rides the report seam (DM4 → C5 projection).
+import type { BmadDiscoveryEvidence } from "../discovery/types.js";
 import type { LastRunMarker } from "../domain/run-records.js";
 import type { SecurityScreener } from "../ports/engine.js";
 import { ReportScreeningError, writeRunReports } from "../state/marker.js";
@@ -172,6 +174,30 @@ export interface PlanReportJson {
    * tracker (FR-007: cleanup is operator-driven).
    */
   readonly suppressedContainers?: readonly SuppressedContainerRow[];
+  /**
+   * 039 T019 (A-039-3, contract bmad-output-layout.md C5) — the counted BMAD discovery
+   * observation: present IFF the run bound ZERO bmad task documents while discovery saw
+   * BMAD markers or artifacts. ABSENT (never empty, never `count: 0`) otherwise — the
+   * three maintainer states (synced / declared / genuinely-empty) stay mutually exclusive
+   * (SC-004). Paths only, never file contents; gates NOTHING (R6c).
+   */
+  readonly bmadDiscovery?: BmadDiscovery;
+}
+
+/** 039 — the additive `bmadDiscovery` projection (contract C5.1). */
+export interface BmadDiscovery {
+  /** Number of observations; ≥ 1 whenever the key is present. */
+  readonly count: number;
+  readonly observations: readonly BmadDiscoveryObservation[];
+}
+
+/** One `bmadDiscovery` observation — kind is the fixed enumeration (C5.1). */
+export interface BmadDiscoveryObservation {
+  readonly kind: "markers-seen-no-artifacts" | "artifacts-seen-none-bound";
+  /** Root-relative POSIX paths only — never file contents (C5.4). */
+  readonly seenPaths: readonly string[];
+  /** Fixed enumerated explanation for the kind. */
+  readonly reason: string;
 }
 
 /** One `suppressedContainers` ledger row (036 data-model E3). */
@@ -509,6 +535,46 @@ export interface PlanReportBuildOptions {
   /** 031 T006/T015 — the duplicate-title census; OMITTED ⇒ the assembler computes it from
    *  the plan's entries (the projection is ALWAYS present; C3.1). */
   readonly duplicateTitleCensus?: DuplicateTitleCensus;
+  /** 039 T019 — discovery's BMAD evidence (DM4); omitted or evidence with zero bmad cells
+   *  bound ⇒ `bmadDiscovery` is ABSENT (absent-never-empty, C5.2). */
+  readonly bmadEvidence?: BmadDiscoveryEvidence;
+}
+
+/**
+ * 039 C5 — compose the declared-zero projection from discovery evidence. Present IFF
+ * evidence exists AND the plan binds zero bmad task documents; the observation kind
+ * degrades from artifacts to markers, and artifacts-kind `seenPaths` name EVERYTHING
+ * seen (template skips, claimed-but-empty documents, marker folders — deduplicated,
+ * sorted, trailing slashes normalized away).
+ */
+export function projectBmadDiscovery(
+  evidence: BmadDiscoveryEvidence | undefined,
+  plan: Plan,
+): BmadDiscovery | undefined {
+  if (evidence === undefined) return undefined;
+  if (evidence.markersSeen.length === 0 && evidence.artifactsSeen.length === 0) return undefined;
+  if (plan.entries.some((entry) => entry.frameworkId === "bmad")) return undefined;
+  const markers = evidence.markersSeen.map((path) => path.replace(/\/+$/, ""));
+  const seen = [...new Set([...evidence.artifactsSeen, ...markers])].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const observations: BmadDiscoveryObservation[] =
+    evidence.artifactsSeen.length > 0
+      ? [
+          {
+            kind: "artifacts-seen-none-bound",
+            seenPaths: seen,
+            reason:
+              "BMAD artifacts were sighted under recognized roots but yielded no bindable task documents this run (template trees and grammar-empty documents) — verify the project's BMAD output location and task checkbox grammar",
+          },
+        ]
+      : [
+          {
+            kind: "markers-seen-no-artifacts",
+            seenPaths: seen,
+            reason:
+              "BMAD marker folders exist at the repository root but no BMAD artifact paths were sighted under recognized roots — verify the project's BMAD output location",
+          },
+        ];
+  return { count: observations.length, observations };
 }
 
 /**
@@ -591,6 +657,13 @@ export function buildPlanReportJson(plan: Plan, options?: PlanReportBuildOptions
         });
       }
       return rows.length > 0 ? { suppressedContainers: rows } : {};
+    })(),
+    // 039 T019 (A-039-3, contract bmad-output-layout.md C5) — the declared-zero BMAD
+    // observation; ABSENT (never empty) whenever bmad documents bind or no evidence
+    // exists (C5.2). Projected at THIS single seam so every surface agrees (C5.3).
+    ...(() => {
+      const projection = projectBmadDiscovery(options?.bmadEvidence, plan);
+      return projection === undefined ? {} : { bmadDiscovery: projection };
     })(),
   };
 }
@@ -883,6 +956,23 @@ export function renderPlanReportMarkdown(report: PlanReportJson): string {
         const where =
           row.teamKey !== undefined && row.project !== undefined ? `team \`${row.teamKey}\` · project \`${row.project}\`` : "";
         lines.push(`  - **Cleanup candidate** — an existing issue \`${row.issueId}\`${where === "" ? "" : ` (${where})`} is never updated again; close or delete it by hand if desired`);
+      }
+    }
+    lines.push("");
+  }
+
+  // 039 T019 (contract bmad-output-layout.md C5) — the declared-zero observation renders
+  // IFF present; paths only, informational — it gates no exit code and transmits nothing.
+  if (report.bmadDiscovery !== undefined) {
+    lines.push("## BMAD Discovery", "");
+    lines.push("_BMAD evidence was sighted but ZERO bmad task documents bound this run (039)._");
+    lines.push("_Informational: no exit code, decision, or remediation changes because of_");
+    lines.push("_this section — verify the project's BMAD output location and task grammar._", "");
+    for (const observation of report.bmadDiscovery.observations) {
+      lines.push(`- \`${observation.kind}\` — ${observation.seenPaths.length} path(s) sighted`);
+      lines.push(`  - Reason: ${observation.reason}`);
+      for (const path of observation.seenPaths) {
+        lines.push(`  - \`${path}\``);
       }
     }
     lines.push("");
